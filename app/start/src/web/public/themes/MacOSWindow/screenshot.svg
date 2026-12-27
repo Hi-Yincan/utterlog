@@ -1,0 +1,130 @@
+<svg width="1200" height="760" viewBox="0 0 1200 760" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1200" height="760" fill="#E9EDF3"/>
+  <rect x="60" y="40" width="1080" height="680" rx="15" fill="#F6F6F8"/>
+  <rect x="60.5" y="40.5" width="1079" height="679" rx="14.5" stroke="#000" stroke-opacity="0.12"/>
+
+  <!-- Sidebar -->
+  <path d="M75 40H278V720H75C66.7 720 60 713.3 60 705V55C60 46.7 66.7 40 75 40Z" fill="#ECEEF2"/>
+  <line x1="278" y1="40" x2="278" y2="720" stroke="#D8D9DE"/>
+
+  <!-- Traffic lights -->
+  <circle cx="80" cy="67" r="6" fill="#FF5F57"/>
+  <circle cx="100" cy="67" r="6" fill="#FFBD2E"/>
+  <circle cx="120" cy="67" r="6" fill="#28C840"/>
+
+  <!-- Profile -->
+  <circle cx="97" cy="121" r="20" fill="#DEEFFF"/>
+  <circle cx="97" cy="116" r="6.5" fill="#0066CC"/>
+  <path d="M86 132C88 126 92 123 97 123C102 123 106 126 108 132" fill="#0066CC"/>
+  <rect x="128" y="109" width="98" height="11" rx="3" fill="#1D1D1F"/>
+  <rect x="128" y="127" width="62" height="8" rx="3" fill="#696970"/>
+
+  <!-- Nav section 1 -->
+  <rect x="85" y="170" width="38" height="8" rx="3" fill="#8B8C93"/>
+  <rect x="72" y="191" width="194" height="34" rx="7" fill="#087BF6"/>
+  <rect x="85" y="203" width="12" height="12" rx="2" stroke="#fff" stroke-width="1.6"/>
+  <rect x="105" y="203" width="34" height="10" rx="3" fill="#fff"/>
+  <g stroke="#1479E5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M86 245H98M86 252H98M86 259H98"/>
+    <path d="M87 282L92 277L97 282V292H87Z"/>
+    <path d="M88 310H96L101 315L96 320H88Z"/>
+    <path d="M87 340H97V350H87Z"/>
+  </g>
+  <rect x="105" y="242" width="44" height="9" rx="3" fill="#4B4B52"/>
+  <rect x="105" y="276" width="52" height="9" rx="3" fill="#4B4B52"/>
+  <rect x="105" y="308" width="40" height="9" rx="3" fill="#4B4B52"/>
+  <rect x="105" y="339" width="48" height="9" rx="3" fill="#4B4B52"/>
+
+  <!-- Nav section 2 -->
+  <rect x="85" y="384" width="56" height="8" rx="3" fill="#8B8C93"/>
+  <g stroke="#1479E5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M86 411H97M91.5 411V422"/>
+    <path d="M88 446L99 440L88 434"/>
+    <path d="M88 470H98L101 473L98 476H88Z"/>
+  </g>
+  <rect x="105" y="405" width="38" height="9" rx="3" fill="#4B4B52"/>
+  <rect x="105" y="438" width="50" height="9" rx="3" fill="#4B4B52"/>
+  <rect x="105" y="468" width="44" height="9" rx="3" fill="#4B4B52"/>
+
+  <!-- Nav section 3 -->
+  <rect x="85" y="512" width="66" height="8" rx="3" fill="#8B8C93"/>
+  <g stroke="#1479E5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M88 537H95L98 540H103V550H88Z"/>
+    <path d="M88 572L93 567L98 572L93 577Z"/>
+  </g>
+  <rect x="105" y="534" width="36" height="9" rx="3" fill="#4B4B52"/>
+  <rect x="105" y="566" width="42" height="9" rx="3" fill="#4B4B52"/>
+
+  <!-- Toolbar -->
+  <path d="M278 40H1125C1133.3 40 1140 46.7 1140 55V94H278V40Z" fill="#FAFAFC"/>
+  <line x1="278" y1="94" x2="1140" y2="94" stroke="#E8E8EC"/>
+  <rect x="310" y="61" width="96" height="12" rx="4" fill="#1D1D1F"/>
+  <rect x="986" y="60" width="32" height="28" rx="7" fill="#EFEFF3"/>
+  <circle cx="1002" cy="74" r="6" stroke="#55555B" stroke-width="1.6"/>
+  <rect x="1032" y="58" width="88" height="33" rx="7" fill="#F0F0F3" stroke="#E8E8EC"/>
+  <circle cx="1047" cy="74" r="5" stroke="#696970" stroke-width="1.6"/>
+  <line x1="1051" y1="78" x2="1056" y2="83" stroke="#696970" stroke-width="1.6" stroke-linecap="round"/>
+  <rect x="1064" y="69" width="32" height="9" rx="3" fill="#696970"/>
+
+  <!-- Page heading -->
+  <rect x="334" y="130" width="96" height="22" rx="5" fill="#1D1D1F"/>
+  <rect x="868" y="132" width="158" height="26" rx="7" fill="#E6E6EB"/>
+  <rect x="871" y="135" width="48" height="20" rx="5" fill="#fff"/>
+  <rect x="885" y="141" width="20" height="8" rx="2" fill="#1D1D1F"/>
+  <rect x="932" y="141" width="28" height="8" rx="2" fill="#696970"/>
+  <rect x="975" y="141" width="30" height="8" rx="2" fill="#696970"/>
+
+  <!-- Month title -->
+  <rect x="338" y="192" width="72" height="11" rx="3" fill="#696970"/>
+
+  <!-- Post rows card 1 -->
+  <rect x="334" y="214" width="692" height="196" rx="11" fill="#fff" stroke="#E2E2E7"/>
+  <g>
+    <rect x="349" y="226" width="25" height="25" rx="6" fill="url(#g-code)"/>
+    <rect x="386" y="232" width="314" height="12" rx="4" fill="#1D1D1F"/>
+    <rect x="968" y="234" width="30" height="9" rx="3" fill="#696970"/>
+    <line x1="386" y1="263" x2="1011" y2="263" stroke="#E8E8EC"/>
+
+    <rect x="349" y="275" width="25" height="25" rx="6" fill="url(#g-layers)"/>
+    <rect x="386" y="281" width="402" height="12" rx="4" fill="#1D1D1F"/>
+    <rect x="968" y="283" width="30" height="9" rx="3" fill="#696970"/>
+    <line x1="386" y1="312" x2="1011" y2="312" stroke="#E8E8EC"/>
+
+    <rect x="349" y="324" width="25" height="25" rx="6" fill="url(#g-terminal)"/>
+    <rect x="386" y="330" width="264" height="12" rx="4" fill="#1D1D1F"/>
+    <rect x="968" y="332" width="30" height="9" rx="3" fill="#696970"/>
+    <line x1="386" y1="361" x2="1011" y2="361" stroke="#E8E8EC"/>
+
+    <rect x="349" y="373" width="25" height="25" rx="6" fill="url(#g-essay)"/>
+    <rect x="386" y="379" width="356" height="12" rx="4" fill="#1D1D1F"/>
+    <rect x="968" y="381" width="30" height="9" rx="3" fill="#696970"/>
+  </g>
+
+  <!-- Month title 2 -->
+  <rect x="338" y="438" width="72" height="11" rx="3" fill="#696970"/>
+
+  <!-- Post rows card 2 -->
+  <rect x="334" y="460" width="692" height="98" rx="11" fill="#fff" stroke="#E2E2E7"/>
+  <g>
+    <rect x="349" y="472" width="25" height="25" rx="6" fill="url(#g-sparkle)"/>
+    <rect x="386" y="478" width="292" height="12" rx="4" fill="#1D1D1F"/>
+    <rect x="968" y="480" width="30" height="9" rx="3" fill="#696970"/>
+    <line x1="386" y1="509" x2="1011" y2="509" stroke="#E8E8EC"/>
+    <rect x="349" y="521" width="25" height="25" rx="6" fill="url(#g-layers)"/>
+    <rect x="386" y="527" width="238" height="12" rx="4" fill="#1D1D1F"/>
+    <rect x="968" y="529" width="30" height="9" rx="3" fill="#696970"/>
+  </g>
+
+  <!-- Footer -->
+  <line x1="334" y1="640" x2="1026" y2="640" stroke="#E8E8EC"/>
+  <rect x="334" y="662" width="128" height="9" rx="3" fill="#696970"/>
+  <rect x="910" y="662" width="116" height="9" rx="3" fill="#696970"/>
+
+  <defs>
+    <linearGradient id="g-code" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#67CCFF"/><stop offset="1" stop-color="#0962EB"/></linearGradient>
+    <linearGradient id="g-layers" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#51D6AB"/><stop offset="1" stop-color="#00A578"/></linearGradient>
+    <linearGradient id="g-terminal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#60646C"/><stop offset="1" stop-color="#14151B"/></linearGradient>
+    <linearGradient id="g-essay" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFC057"/><stop offset="1" stop-color="#FF742F"/></linearGradient>
+    <linearGradient id="g-sparkle" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#BA92FF"/><stop offset="1" stop-color="#6742EE"/></linearGradient>
+  </defs>
+</svg>

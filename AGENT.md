@@ -170,6 +170,7 @@ checkout 直接跑 dev，那个文件不存在，Bun.serve 会对所有请求返
 |---|---|---|
 | **ShanYing** | 当前线上主题 | 站点主用主题 |
 | **Azure** | 默认主题 | 蓝 `#0052D9`；`DEFAULT_BLOG_THEME` 指向它，未知主题名一律回落到它 |
+| **MacOSWindow** | 可选主题 | 后台显示名「MacOS窗口」；参考 zishu.me 的 macOS 窗口风格，支持浅色 / 深色 / 跟随系统 |
 
 **Chred 已废弃**，`blog-theme.ts` 把老站点的 `chred` 映射回 Azure + 红色强调。
 

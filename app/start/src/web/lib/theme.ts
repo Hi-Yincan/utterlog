@@ -43,6 +43,7 @@ import {
 } from '@shared/blog-theme';
 import AzureManifest from '@/themes/Azure/theme.json';
 import ShanYingManifest from '@/themes/ShanYing/theme.json';
+import MacOSWindowManifest from '@/themes/MacOSWindow/theme.json';
 
 type ThemeComponent<Props = any> = ComponentType<Props> | LazyExoticComponent<ComponentType<Props>>;
 
@@ -75,6 +76,11 @@ const loadShanYingHeader = () => import('@/themes/ShanYing/Header');
 const loadShanYingFooter = () => import('@/themes/ShanYing/Footer');
 const loadShanYingHome = () => import('@/themes/ShanYing/HomePage');
 
+const loadMacOSWindowLayout = () => import('@/themes/MacOSWindow/Layout');
+const loadMacOSWindowHeader = () => import('@/themes/MacOSWindow/Header');
+const loadMacOSWindowFooter = () => import('@/themes/MacOSWindow/Footer');
+const loadMacOSWindowHome = () => import('@/themes/MacOSWindow/HomePage');
+
 const Azure: ThemeComponents = {
   Layout: lazy(loadAzureLayout),
   HomePage: lazy(loadAzureHome),
@@ -99,6 +105,20 @@ const ShanYing: ThemeComponents = {
   GuestbookPage: lazy(() => import('@/themes/ShanYing/GuestbookPage')),
 };
 
+const MacOSWindow: ThemeComponents = {
+  Layout: lazy(loadMacOSWindowLayout),
+  HomePage: lazy(loadMacOSWindowHome),
+  PostPage: lazy(() => import('@/themes/MacOSWindow/PostPage')),
+  ArchivePage: lazy(() => import('@/themes/MacOSWindow/ArchivePage')),
+  CategoryPage: lazy(() => import('@/themes/MacOSWindow/CategoryPage')),
+  TagPage: lazy(() => import('@/themes/MacOSWindow/TagPage')),
+  CategoriesPage: lazy(() => import('@/themes/MacOSWindow/CategoriesPage')),
+  TagsPage: lazy(() => import('@/themes/MacOSWindow/TagsPage')),
+  NotFoundPage: lazy(() => import('@/themes/MacOSWindow/NotFoundPage')),
+  DashboardPage: lazy(() => import('@/themes/MacOSWindow/DashboardPage')),
+  GuestbookPage: lazy(() => import('@/themes/MacOSWindow/GuestbookPage')),
+};
+
 
 
 /**
@@ -117,6 +137,7 @@ const themeChunkFactories: Record<string, {
 }> = {
   Azure: { Layout: loadAzureLayout, Header: loadAzureHeader, Footer: loadAzureFooter, Home: loadAzureHome },
   ShanYing: { Layout: loadShanYingLayout, Header: loadShanYingHeader, Footer: loadShanYingFooter, Home: loadShanYingHome },
+  MacOSWindow: { Layout: loadMacOSWindowLayout, Header: loadMacOSWindowHeader, Footer: loadMacOSWindowFooter, Home: loadMacOSWindowHome },
 };
 
 /* ── 首屏预热：让激活主题的 chunk 与主 bundle 并行下载 ──────────────
@@ -168,11 +189,13 @@ if (typeof document !== 'undefined') {
 const themeRegistry: Record<string, ThemeComponents> = {
   Azure,
   ShanYing,
+  MacOSWindow,
 };
 
 const manifestRegistry: Record<string, ThemeManifest> = {
   Azure: AzureManifest as ThemeManifest,
   ShanYing: ShanYingManifest as ThemeManifest,
+  MacOSWindow: MacOSWindowManifest as ThemeManifest,
 };
 
 export { DEFAULT_BLOG_THEME, blogThemeAccentAttr, normalizeThemeName, resolveBlogTheme, type BlogThemeAccent };

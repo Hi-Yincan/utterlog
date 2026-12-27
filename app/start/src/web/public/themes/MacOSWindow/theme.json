@@ -1,0 +1,29 @@
+{
+  "id": "MacOSWindow",
+  "name": "MacOS窗口",
+  "version": "1.0.2",
+  "description": "MacOS窗口 · 桌面底色上的圆角窗口，左侧会话侧栏与红黄绿三色灯、顶部 54px 工具栏与 ⌘K 搜索，右侧是干净的文章列表与长文阅读区；参考 zishu.me 的 macOS 窗口风格，支持浅色 / 深色 / 跟随系统",
+  "author": "Utterlog",
+  "screenshot": "screenshot.svg",
+  "colors": {
+    "primary": "#0066CC",
+    "background": "#F6F6F8"
+  },
+  "layout": {
+    "maxWidth": "1080px",
+    "headerStyle": "fixed"
+  },
+  "menuPositions": [
+    {
+      "key": "header",
+      "label": "侧栏导航",
+      "description": "左侧会话侧栏里的主菜单；支持子菜单分组。未配置时回退到首页 / 归档 / 说说 / 留言 / 友链 / 订阅 / 关于 / 分类 / 标签"
+    },
+    {
+      "key": "footer",
+      "label": "页脚导航",
+      "description": "内容区底部页脚里的辅助链接；未配置时回退到 RSS / 归档 / 关于"
+    }
+  ],
+  "adminPanels": []
+}

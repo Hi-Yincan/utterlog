@@ -1,0 +1,4984 @@
+/* 引入主题基线（页面标题 / 图片系统 / 灯箱 / 友链 / 足迹页 / 嵌入卡片等）。
+   构建期由 sync-theme-styles.mjs 展开成真实内容，产出仍是单文件。 */
+/* ↓↓ 构建期内联自 ../_base/blog-components.css ↓↓ */
+/* ═══════════════════════════════════════════════════════════════════
+   Utterlog 主题基线样式（blog base kit）
+   ═══════════════════════════════════════════════════════════════════
+
+   这是**给主题用的**共享博客组件样式：页面标题、图片系统与宫格、灯箱、
+   友链、足迹页、下载卡片、封面 hover、归档分类卡、动态与 X 嵌入卡。
+
+   ── 怎么用 ──────────────────────────────────────────────────────
+
+   在主题的 styles.css **最顶部**写：
+
+       ⟨在最顶部写⟩ @import "../_base/blog-components.css";
+
+   sync-theme-styles.mjs 会在**构建期**把它展开成真实内容，产出仍是单文件，
+   浏览器只看到一个 <link>、零额外请求。**不要**指望浏览器去解析这条
+   @import —— 主题样式表是运行时直接取的裸文件，不进 Vite 依赖图，真让
+   浏览器解析会退化成串行请求（globals.css 顶部记着实测数字：晚 630ms）。
+
+   ── 不想要可以不引 ──────────────────────────────────────────────
+
+   这是 opt-in 的。主题完全可以不写那条 @import，自己从零实现全部组件样式
+   —— 那正是「主题控制前端一切」的意思。引了之后想改哪条，直接在自己的
+   styles.css 里写同名选择器覆盖即可，见下面「为什么整包在 layer 里」。
+
+   ── 为什么整包裹在 @layer blog-base 里 ──────────────────────────
+
+   CSS 层叠规则：**未分层的普通声明胜过任何分层的普通声明**，与特异性、
+   与源码顺序都无关。基线整包在 layer 内，主题自己的规则（未分层）就自动
+   压在它上面 —— 主题写 `.blog-image { ... }` 就能覆盖，不必再套
+   `[data-theme="X"]` 前缀去拼特异性。
+
+   历史包袱说明：这套前缀不是风格洁癖，是被逼的。主题 CSS 的 <link> 排在
+   globals 之前（见 lib/document.ts），等特异性下 globals 恒赢，主题只能提
+   特异性去压。改造前五套主题 1561 条顶层选择器**全部**带前缀。
+
+   ── 下面这行 @layer 顺序声明不能删 ──────────────────────────────
+
+   层的优先级由**首次出现顺序**决定，后声明的赢。主题样式表加载在 globals
+   之前，如果不显式声明，blog-base 会注册在 Tailwind 各层（theme/base/
+   components/utilities，由 globals 里的 @import "tailwindcss" 展开）之前，
+   变成优先级**最低** —— 那样 @layer base 里那条 `* { padding:0; margin:0 }`
+   会把这里所有的 padding / margin 全部压平，页面颜色边框都在、间距全塌。
+   （2026-08-16 踩过一次一模一样的，当时是 reset 留在层外造成的。）
+
+   写死这一行，blog-base 恒排最后 = 分层里最高：压得过 Tailwind 工具类
+   （与改造前行为一致），又让位给主题自己的未分层规则。
+
+   ── !important 的方向是反的 ──────────────────────────────────────
+
+   分层后 important 的优先级反转：**分层的 important 胜过未分层的**。所以
+   往这里加带 !important 的规则前，要先查主题侧有没有同属性的 !important，
+   否则会反过来把主题压住。本文件现有的 !important 都已核实过无冲突。
+   ═══════════════════════════════════════════════════════════════════ */
+
+@layer theme, base, components, utilities, blog-base;
+
+/* 页面级样式：视频文章正文、关于页。原先由 globals.css @import，属于前台
+   内容样式而不是基础设施，2026-08-17 随基线一起归主题。
+   这两份**没有**包进 @layer blog-base —— 它们是整页的专属排版，不是需要被
+   主题逐条覆盖的组件基线；主题要改直接写同名选择器即可（同为未分层，靠源码
+   顺序决定，主题自己的规则在本文件之后）。 */
+/* ↓↓ 构建期内联自 ./video-post.css ↓↓ */
+/* Video post body —— v2.4.2
+   主题无关：6 个主题在 post.type === 'video' 时统一渲染。
+   颜色全用 var(--color-*)，自动跟随主题（深 / 浅 / 强彩色都能匹配）。 */
+
+.ul-video {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 24px 0;
+}
+
+/* ---------- 头部 ---------- */
+.ul-video__head {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 28px;
+  align-items: start;
+}
+.ul-video__poster {
+  width: 220px;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  background: var(--color-bg-soft, #f4f4f5);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.ul-video__poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ul-video__info {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.ul-video__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ul-video__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--color-bg-soft, rgba(0, 0, 0, 0.05));
+  color: var(--color-text-sub, #555);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.ul-video__chip--type {
+  background: var(--color-primary, #2b6cb0);
+  color: #fff;
+}
+.ul-video__chip--rating {
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+}
+.ul-video__chip--rating .fa-star {
+  color: #f59e0b;
+}
+.ul-video__genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ul-video__tag {
+  font-size: 12px;
+  color: var(--color-text-sub, #666);
+  padding: 2px 8px;
+  border: 1px solid var(--color-border, rgba(0, 0, 0, 0.1));
+  border-radius: 4px;
+}
+.ul-video__row {
+  font-size: 13px;
+  color: var(--color-text-main, #333);
+  line-height: 1.7;
+  display: flex;
+  gap: 10px;
+}
+.ul-video__row b {
+  flex-shrink: 0;
+  color: var(--color-text-sub, #666);
+  font-weight: 500;
+  min-width: 36px;
+}
+.ul-video__links {
+  display: flex;
+  gap: 14px;
+  margin-top: 4px;
+}
+.ul-video__links a {
+  font-size: 13px;
+  color: var(--color-primary, #2b6cb0);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ul-video__links a:hover {
+  text-decoration: underline;
+}
+
+/* ---------- 播放器 ---------- */
+.ul-video__player-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.2);
+}
+.ul-video__iframe,
+.ul-video__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #000;
+}
+.ul-video__video {
+  object-fit: contain;
+}
+.ul-video__player-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--color-bg-soft, #f3f4f6);
+  color: var(--color-text-dim, #999);
+  border: 1px dashed var(--color-border, #ddd);
+  border-radius: 6px;
+  padding: 60px 24px;
+}
+.ul-video__player-empty i {
+  font-size: 32px;
+}
+
+/* ---------- 线路切换（主线 + 备线） ---------- */
+.ul-video__sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.ul-video__sources-label {
+  font-size: 13px;
+  color: var(--color-text-sub, #555);
+  margin-right: 2px;
+}
+.ul-video__src {
+  background: var(--color-bg-soft, #f3f4f6);
+  color: var(--color-text-main, #222);
+  border: 1px solid var(--color-border, rgba(0, 0, 0, 0.1));
+  padding: 5px 14px;
+  font-size: 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.ul-video__src:hover {
+  border-color: var(--color-primary, #2b6cb0);
+}
+.ul-video__src.is-active {
+  background: var(--color-primary, #2b6cb0);
+  color: #fff;
+  border-color: var(--color-primary, #2b6cb0);
+}
+
+/* ---------- 集数网格 ---------- */
+.ul-video__episodes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ul-video__episodes-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-main, #222);
+}
+.ul-video__episodes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 8px;
+}
+.ul-video__ep {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 6px;
+  background: var(--color-bg-soft, #f3f4f6);
+  color: var(--color-text-main, #222);
+  border: 1px solid var(--color-border, rgba(0, 0, 0, 0.08));
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.15s;
+  min-height: 44px;
+}
+.ul-video__ep:hover {
+  border-color: var(--color-primary, #2b6cb0);
+  color: var(--color-primary, #2b6cb0);
+}
+.ul-video__ep.is-active {
+  background: var(--color-primary, #2b6cb0);
+  color: #fff;
+  border-color: var(--color-primary, #2b6cb0);
+}
+.ul-video__ep-no {
+  font-variant-numeric: tabular-nums;
+}
+.ul-video__ep-title {
+  font-size: 10px;
+  font-weight: 400;
+  opacity: 0.85;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 提示卡片 ---------- */
+.ul-video__tips {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 16px;
+  background: var(--color-bg-soft, rgba(0, 0, 0, 0.03));
+  border-left: 3px solid var(--color-primary, #2b6cb0);
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--color-text-sub, #555);
+  line-height: 1.7;
+}
+.ul-video__tips i {
+  font-size: 15px;
+  margin-top: 2px;
+  color: var(--color-primary, #2b6cb0);
+}
+
+/* ---------- 移动端 ---------- */
+@media (max-width: 720px) {
+  .ul-video__head {
+    grid-template-columns: 120px 1fr;
+    gap: 16px;
+  }
+  .ul-video__poster {
+    width: 120px;
+  }
+  .ul-video__episodes-grid {
+    grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  }
+  .ul-video__ep {
+    min-height: 38px;
+    font-size: 13px;
+  }
+}
+
+/* ↑↑ ./video-post.css 结束 ↑↑ */
+/* ↓↓ 构建期内联自 ./about-content.css ↓↓ */
+.about-page .about-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 0 32px 32px;
+}
+
+.about-page .about-hero,
+.about-page .about-section {
+  position: relative;
+  border: 1px solid var(--color-border, #d9d9d9);
+  background: var(--color-bg-card, #fff);
+}
+
+.about-page .about-hero {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) 220px;
+  align-items: stretch;
+  min-height: 240px;
+}
+
+.about-page .about-hero::before,
+.about-page .about-section::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 24px;
+  width: 3px;
+  height: 40px;
+  background: var(--color-primary, #0052d9);
+}
+
+.about-page .about-avatar-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid var(--color-border, #d9d9d9);
+  color: var(--color-primary, #0052d9);
+  font-size: 56px;
+}
+
+.about-page .about-avatar {
+  width: 112px;
+  height: 112px;
+  object-fit: cover;
+  border: 3px solid var(--color-primary, #0052d9);
+}
+
+.about-page .about-hero-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 36px 40px;
+}
+
+.about-page .about-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin-bottom: 18px;
+  padding: 7px 12px;
+  border: 1px solid rgba(0, 82, 217, 0.18);
+  color: var(--color-primary, #0052d9);
+  font-size: 13px;
+  font-weight: 600;
+  background: rgba(0, 82, 217, 0.06);
+}
+
+.about-page .about-status-dot {
+  width: 7px;
+  height: 7px;
+  background: #22c55e;
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.14);
+}
+
+.about-page .about-hero-copy h2 {
+  margin: 0;
+  color: var(--color-text-main, #111827);
+  font-size: 42px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0;
+}
+
+.about-page .about-lead {
+  margin: 14px 0 0;
+  color: var(--color-text-sub, #556070);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.about-page .about-bio {
+  max-width: 680px;
+  margin: 14px 0 0;
+  color: var(--color-text-dim, #8a94a6);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.about-page .about-stat-panel {
+  display: grid;
+  grid-template-rows: repeat(3, 1fr);
+  border-left: 1px solid var(--color-border, #d9d9d9);
+}
+
+.about-page .about-stat-panel div {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--color-border, #d9d9d9);
+}
+
+.about-page .about-stat-panel div:last-child {
+  border-bottom: 0;
+}
+
+.about-page .about-stat-panel strong {
+  color: var(--color-primary, #0052d9);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.about-page .about-stat-panel span {
+  margin-top: 8px;
+  color: var(--color-text-dim, #9aa4b2);
+  font-size: 12px;
+}
+
+.about-page .about-section {
+  padding: 28px 32px 32px;
+}
+
+.about-page .about-section-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.about-page .about-section-head i {
+  color: var(--color-primary, #0052d9);
+  font-size: 22px;
+}
+
+.about-page .about-section-head h3 {
+  margin: 0;
+  color: var(--color-text-main, #111827);
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.about-page .about-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--color-border, #d9d9d9);
+  border-left: 1px solid var(--color-border, #d9d9d9);
+}
+
+.about-page .about-detail-item {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 84px) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 72px;
+  padding: 14px 16px;
+  border-right: 1px solid var(--color-border, #d9d9d9);
+  border-bottom: 1px solid var(--color-border, #d9d9d9);
+}
+
+.about-page .about-detail-item i {
+  color: var(--color-primary, #0052d9);
+  font-size: 17px;
+}
+
+.about-page .about-detail-item span {
+  color: var(--color-text-dim, #9aa4b2);
+  font-size: 12px;
+}
+
+.about-page .about-detail-item strong {
+  overflow: hidden;
+  color: var(--color-text-main, #111827);
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.about-page .about-hobby-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.about-page .about-hobby-card {
+  min-height: 160px;
+  padding: 22px;
+  border: 1px solid var(--color-border, #d9d9d9);
+  transition: border-color 0.18s, transform 0.18s;
+}
+
+.about-page .about-hobby-card:hover {
+  border-color: var(--color-primary, #0052d9);
+  transform: translateY(-2px);
+}
+
+.about-page .about-hobby-card i {
+  color: var(--color-primary, #0052d9);
+  font-size: 24px;
+}
+
+.about-page .about-hobby-card h4 {
+  margin: 18px 0 8px;
+  color: var(--color-text-main, #111827);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.about-page .about-hobby-card p {
+  margin: 0;
+  color: var(--color-text-dim, #8a94a6);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.about-page .about-music-list {
+  border-top: 1px solid var(--color-border, #d9d9d9);
+}
+
+.about-page .about-music-item {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) minmax(120px, 180px) minmax(0, 220px);
+  align-items: center;
+  min-height: 58px;
+  border-bottom: 1px solid var(--color-border, #d9d9d9);
+  color: inherit;
+  text-decoration: none;
+}
+
+.about-page .about-music-item:hover .about-music-title {
+  color: var(--color-primary, #0052d9);
+}
+
+.about-page .about-music-index {
+  color: var(--color-primary, #0052d9);
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.about-page .about-music-title {
+  overflow: hidden;
+  color: var(--color-text-main, #111827);
+  font-size: 15px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+
+.about-page .about-music-artist,
+.about-page .about-music-note {
+  overflow: hidden;
+  color: var(--color-text-dim, #9aa4b2);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.about-page .about-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.about-page .about-timeline-item {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 24px;
+  padding: 18px 0;
+  border-top: 1px solid var(--color-border, #d9d9d9);
+}
+
+.about-page .about-timeline-item:last-child {
+  border-bottom: 1px solid var(--color-border, #d9d9d9);
+}
+
+.about-page .about-timeline-item time {
+  color: var(--color-primary, #0052d9);
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.about-page .about-timeline-item span {
+  display: inline-flex;
+  margin-bottom: 8px;
+  padding: 3px 8px;
+  color: var(--color-primary, #0052d9);
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(0, 82, 217, 0.07);
+}
+
+.about-page .about-timeline-item h4 {
+  margin: 0;
+  color: var(--color-text-main, #111827);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.about-page .about-timeline-item p {
+  margin: 8px 0 0;
+  color: var(--color-text-dim, #8a94a6);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+@media (max-width: 1023px) {
+  .about-page .about-hero {
+    grid-template-columns: 132px minmax(0, 1fr);
+  }
+
+  .about-page .about-stat-panel {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: none;
+    border-top: 1px solid var(--color-border, #d9d9d9);
+    border-left: 0;
+  }
+
+  .about-page .about-stat-panel div {
+    border-right: 1px solid var(--color-border, #d9d9d9);
+    border-bottom: 0;
+    padding: 18px;
+  }
+
+  .about-page .about-detail-grid,
+  .about-page .about-hobby-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .about-page .about-wrap {
+    gap: 18px;
+    padding: 0 16px 24px;
+  }
+
+  .about-page .about-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .about-page .about-avatar-box {
+    min-height: 148px;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border, #d9d9d9);
+  }
+
+  .about-page .about-hero-copy,
+  .about-page .about-section {
+    padding: 24px 20px;
+  }
+
+  .about-page .about-hero-copy h2 {
+    font-size: 32px;
+  }
+
+  .about-page .about-lead {
+    font-size: 16px;
+  }
+
+  .about-page .about-stat-panel,
+  .about-page .about-detail-grid,
+  .about-page .about-hobby-grid,
+  .about-page .about-music-item,
+  .about-page .about-timeline-item {
+    grid-template-columns: 1fr;
+  }
+
+  .about-page .about-stat-panel div {
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border, #d9d9d9);
+  }
+
+  .about-page .about-music-item {
+    gap: 6px;
+    padding: 14px 0;
+  }
+}
+
+/* ↑↑ ./about-content.css 结束 ↑↑ */
+
+/* ┌─────────────────────────────────────────────────────────────────────┐
+   │ @layer blog-base —— 把控制权交给主题                                 │
+   └─────────────────────────────────────────────────────────────────────┘
+
+   为什么需要这一层：主题 CSS 的 <link> 排在 globals 之前（见 lib/document.ts
+   的 startDocumentLinks，主题那条在前、Vite 的 manifest CSS 在后），所以**等
+   特异性下 globals 恒赢**。主题想覆盖只能靠提特异性 —— 五套主题 1561 条顶层
+   选择器**全部**带 `[data-theme="X"]` 前缀，不是风格是被逼的。
+
+   CSS 层叠规则：**未分层的普通声明胜过任何分层的普通声明**，与特异性、与源码
+   顺序都无关。所以这一段进了 layer 之后，主题（未分层）自动压在它上面，新写
+   主题规则不必再套前缀去打特异性战争。
+
+   不写 `@layer blog-base;` 顺序声明：那条语句必须在所有规则之前，而本文件顶部
+   的 @import 会被内联展开，声明就落到几千行 CSS 后面成了非法位置，被构建丢弃
+   （实测）。改为靠 block 首次出现的位置定序 —— 本文件的内容恒在内联的 tailwind
+   之后，所以 blog-base 恒排最后 = 分层里优先级最高：对 Tailwind 工具类仍然赢
+   （与分层前行为一致），对主题让位。
+
+   ⚠️ 往这一层里加规则前先查 `!important`。分层后 important 的优先级是**反的**
+   （分层的 important 胜过未分层的），主题里同属性的 !important 会反被压住。
+   已知一处：Nebula 的 .comment-hint（globals:699 vs Nebula:2562），尚未处理，
+   所以评论区那段还没进这一层。
+
+   不该进这一层的：html/body reset、滚动条、.blog-main 滚动容器、CSS 变量 token、
+   路由过渡（.route-*）、滚动显现（[data-reveal]）、图片效果（[data-img-effect]）
+   —— 那些是跨主题基础设施，主题不该覆盖。 */
+@layer blog-base {
+
+/* Shared blog page title. Themes can override this shell without each
+   route re-implementing the same icon/title/count layout. */
+.blog-page-title {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 24px;
+  padding: 24px 32px;
+  border-bottom: 1px solid var(--color-border, #e5e5e5);
+}
+.blog-page-title-rail {
+  display: none;
+}
+.blog-page-title-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.blog-page-title-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--color-primary, #0052D9);
+  font-size: 24px;
+}
+.blog-page-title-copy {
+  min-width: 0;
+}
+.blog-page-title-text {
+  margin: 0;
+  color: var(--color-text-main, #1a1a1a);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.blog-page-title-subtitle {
+  margin-top: 4px;
+  color: var(--color-text-dim, #999);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.blog-page-title-side {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.blog-page-title-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 14px;
+  border: 1px solid var(--color-border, #d9d9d9);
+  color: var(--color-text-sub, #666);
+  font-size: 13px;
+  line-height: 1.3;
+}
+.blog-page-title-meta strong {
+  color: var(--color-text-main, #1a1a1a);
+  font-weight: 600;
+}
+.blog-page-title-stat {
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .blog-page-title {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px 16px;
+  }
+  .blog-page-title-side {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .blog-page-title-meta {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+}
+
+/* Site title — display font for the header brand. Loads the variable
+   Alimama FangYuanTi from static.bluecdn.com (linked in layout.tsx);
+   falls back to Noto Sans SC + system if the woff2 slice for a given
+   character isn't there. Themes apply this class on their site-name
+   <span>; future v1.2.4+ may expose font choice in admin settings. */
+.site-title {
+  font-family: "Alimama FangYuanTi VF", "Noto Sans SC", "Ubuntu",
+               "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-feature-settings: "palt";
+}
+
+} /* ── @layer blog-base 结束 ── */
+
+/* Archive category card — background icon hover
+
+   **别删这段，也别当成后台样式搬走。** 使用者是前台的
+   components/blog/defaults/DefaultArchivePage.tsx，经 PublicPage 的
+   `theme.ArchivePage || DefaultArchivePage` 兜底渲染 —— 现在两套内置主题
+   都没有自带 ArchivePage，全部落到这里。
+
+   主题 CSS 要覆盖这里的规则时，它是**依赖这个基类**的拦截层，不是独立
+   实现：比如 `.archive-cat-card::after { display: none }` 能生效的前提，
+   是下面 `content: ''` 把伪元素生成出来；基类没了，伪元素根本不存在，
+   那条覆盖变成空转（不报错，静默失效）。 */
+@layer blog-base {
+
+.archive-cat-card { transition: box-shadow 0.3s ease; }
+.archive-cat-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+.archive-cat-card:hover > i:first-child {
+  transform: translateY(-50%) scale(1.25);
+  opacity: 0.1;
+}
+.archive-cat-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(255,255,255,0);
+  backdrop-filter: blur(0px);
+  transition: backdrop-filter 0.3s ease, background 0.3s ease;
+  pointer-events: none;
+  z-index: 0;
+}
+.archive-cat-card:hover::after {
+  backdrop-filter: blur(1.5px);
+  background: rgba(255,255,255,0.15);
+}
+
+} /* ── @layer blog-base 结束（归档分类卡）── */
+
+/* ── 进 @layer blog-base（第二批：图片系统）──
+   图片的呈现方式该由主题定：有的想全宽、有的想圆角、有的想换宫格比例。
+   主题侧对 .blog-image / .image-grid* 零处 !important（已核实），本段
+   globals 侧那几处 grid-column: span 1 !important 只在窄屏 media query
+   里压自家的多列布局，分层后仍然有效且更稳。 */
+@layer blog-base {
+
+/* Blog image: lazy load with blur-fade effect.
+   Single image = 80% width centered + 16:9. Multi-image grid images
+   get their own aspect-ratio overrides below.
+
+   结构分两层（2026-12-06）：
+     .blog-image        外层，只管排版（图 + 图注竖排）
+     .blog-image-media  内层，才是图片框：裁切、占位底色、EXIF 按钮定位
+   以前图注是浮在图内右下角的浮层，和图片共用一个盒子；现在图注改成
+   排在图片下面（居中小字），外层 overflow:hidden 会把图注裁掉，所以
+   裁切这层职责整体挪到 .blog-image-media。 */
+.blog-image {
+  position: relative;
+  display: block;
+  margin: 1.5rem 0;
+  cursor: zoom-in;
+}
+.blog-image-media {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  /* 跟随外层圆角（主题给 .blog-image 设了圆角就一起生效） */
+  border-radius: inherit;
+  min-height: 80px;
+  background: var(--color-bg-soft);
+}
+.blog-image img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background-color: var(--color-bg-soft);
+  /* blur 与 transition 已不在这里硬写 —— 改由全局 html[data-img-effect="fade"]
+     的 `img[data-blog-image][data-loaded][data-img-visible]` 规则统一接管，
+     这样文章内图与封面/banner 都走同一条 fade 路径，能正确响应「视口外
+     的 lazy lookahead 不解模糊，进视口才淡入」的需求。`.blog-image.loaded`
+     类仍由 LazyImage 写入，但只用于控制 spinner / caption / EXIF 的显隐
+     （见下方对应规则），不再驱动图本身的模糊。 */
+}
+
+/* Loading spinner — stays mounted; opacity fades in sync with the
+   image's `filter` transition so the two visual states cross-fade
+   instead of the spinner snapping out a frame before the image
+   starts to un-blur (that one-frame gap read as a "double load"). */
+.blog-image-loader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  color: var(--color-text-dim);
+  opacity: 1;
+  transition: opacity 0.35s ease-out;
+  pointer-events: none;
+}
+.blog-image.loaded .blog-image-loader {
+  opacity: 0;
+}
+
+/* Post list hover — title changes to primary color */
+
+/* Image caption — 排在图片下面，居中小灰字，前面带一个 ▲ 标记。
+   以前是浮在图片右下角的白色浮层（position:absolute），现在改成
+   常规流里的块级元素：图注自己占位，不会压到下一段正文上。 */
+.blog-image-caption {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-text-dim);
+  text-align: center;
+  cursor: default;
+}
+.blog-image-caption::before {
+  content: '▲';
+  margin-right: 5px;
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+
+/* ========================================
+   Image Grid Layout
+   ======================================== */
+.image-grid {
+  display: grid;
+  gap: 6px;
+  margin: 1.5rem 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+.image-grid .blog-image {
+  margin: 0;
+  border-radius: 0;
+  min-height: 0;
+  /* Grid children should fill their cell, not inherit the single-
+     image 80% width cap. */
+  width: 100%;
+}
+/* 宫格里的图片框跟着格子走，不留占位高度 */
+.image-grid .blog-image-media {
+  min-height: 0;
+}
+.image-grid .blog-image img {
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+}
+
+/* 1 image: centered, natural aspect ratio */
+.image-grid-1 {
+  max-width: 65%;
+  margin-left: auto;
+  margin-right: auto;
+}
+.image-grid-1 .blog-image img {
+  aspect-ratio: auto;
+  object-fit: contain;
+}
+
+/* 2 images: side by side, 4:3 each */
+.image-grid-2 { grid-template-columns: 1fr 1fr; }
+.image-grid-2 .blog-image img { aspect-ratio: 4 / 3; }
+
+/* 3 images: 3 columns, square each */
+.image-grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+.image-grid-3 .blog-image img { aspect-ratio: 1 / 1; }
+
+/* 4 images: single row */
+.image-grid-4 { grid-template-columns: repeat(4, 1fr); }
+
+/* 5 images: 2 on top (span 3 each) + 3 on bottom (span 2 each) */
+.image-grid-5 { grid-template-columns: repeat(6, 1fr); }
+.image-grid-5 .blog-image:nth-child(-n+2) { grid-column: span 3; }
+.image-grid-5 .blog-image:nth-child(n+3) { grid-column: span 2; }
+
+/* 6 images: 3 + 3 */
+.image-grid-6 { grid-template-columns: repeat(3, 1fr); }
+
+/* 7 images: 3 (top) + 4 (bottom) over 12-col LCM */
+.image-grid-7 { grid-template-columns: repeat(12, 1fr); }
+.image-grid-7 .blog-image:nth-child(-n+3) { grid-column: span 4; }
+.image-grid-7 .blog-image:nth-child(n+4) { grid-column: span 3; }
+
+/* 8 images: 4 + 4 */
+.image-grid-8 { grid-template-columns: repeat(4, 1fr); }
+
+/* 9 images: 3 x 3 */
+.image-grid-9 { grid-template-columns: repeat(3, 1fr); }
+
+/* 10 images: 3 + 3 + 4 over 12-col LCM */
+.image-grid-10 { grid-template-columns: repeat(12, 1fr); }
+.image-grid-10 .blog-image:nth-child(-n+6) { grid-column: span 4; }
+.image-grid-10 .blog-image:nth-child(n+7) { grid-column: span 3; }
+
+/* 11+ images: 3 columns flowing */
+.image-grid-overflow { grid-template-columns: 1fr 1fr 1fr; }
+
+/* Responsive: mobile collapse — single-row layouts (2/3/4) wrap, and
+   the larger custom grids drop back to a plain 2-column flow. */
+@media (max-width: 640px) {
+  .image-grid-3,
+  .image-grid-4,
+  .image-grid-5,
+  .image-grid-6,
+  .image-grid-7,
+  .image-grid-8,
+  .image-grid-9,
+  .image-grid-10,
+  .image-grid-overflow {
+    grid-template-columns: 1fr 1fr;
+  }
+  .image-grid-5 .blog-image,
+  .image-grid-7 .blog-image,
+  .image-grid-10 .blog-image {
+    grid-column: span 1 !important;
+  }
+  .image-grid-1 { max-width: 100%; }
+}
+@media (max-width: 400px) {
+  .image-grid { grid-template-columns: 1fr !important; }
+  .image-grid .blog-image img { aspect-ratio: 16 / 9; }
+  .image-grid-5 .blog-image { grid-column: span 1 !important; }
+}
+
+/* ========================================
+   EXIF Info Overlay
+   ======================================== */
+.blog-image-exif-trigger {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  z-index: 4;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 12px;
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.blog-image:hover .blog-image-exif-trigger { opacity: 1; }
+
+.blog-image-exif-panel {
+  position: absolute;
+  bottom: 44px;
+  left: 8px;
+  z-index: 5;
+  padding: 10px 14px;
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.6;
+  border-radius: 0;
+  white-space: nowrap;
+}
+.blog-image-exif-panel .exif-row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.blog-image-exif-panel .exif-label {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 10px;
+  min-width: 48px;
+}
+.blog-image-exif-panel .exif-params {
+  display: flex;
+  gap: 10px;
+  margin: 4px 0;
+  padding: 4px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  font-weight: 500;
+  font-size: 13px;
+}
+
+} /* ── @layer blog-base 结束（图片系统）── */
+
+/* ── 进 @layer blog-base（第二批：灯箱）──
+   主题侧对 .vi-* 零处 !important（已核实），本段自身也无 !important。 */
+@layer blog-base {
+
+/* Lightbox — ViewImage-inspired layout: backdrop with soft frosted
+   blur, image zone that slides in from above on open / down on close,
+   a bottom toolbar with prev/next/close + image counter, and a thin
+   horizontal loading bar. All corners sharp (border-radius: 0) per
+   the site's overall square-edge aesthetic. */
+.vi-overlay {
+  position: fixed;
+  inset: 0;
+  /* Above AI reader / floating previews, which use 9999-99999 inline z-index. */
+  z-index: 1000000;
+  padding: 5vh 1rem;
+  display: flex;
+  flex-direction: column;
+  /* Solid-ish dark backdrop instead of `backdrop-filter: blur()`.
+     The blur forced a new compositor layer that was re-rasterized
+     every frame of the opacity fade, producing a visible flicker on
+     Chrome + Safari. An almost-opaque color reads as "focused"
+     without any GPU cost. */
+  background: rgba(18, 20, 24, 0.96);
+  /* 开图：稍长的曲线 + spring-out 缓动（cubic-bezier 是 expo-out 的
+     近似），后段慢慢收住，比 linear 视觉重量更"软"。 */
+  animation: vi-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: opacity;
+}
+.vi-overlay.vi-closing {
+  /* 关图：用加速曲线 (ease-in 风) 快收，"果断"感强；JS 端 closeSoft
+     的 setTimeout 与此处时长保持一致（240ms）。 */
+  animation: vi-out 240ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@keyframes vi-in  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes vi-out { from { opacity: 1; } to { opacity: 0; } }
+
+/* Main stage — fills the whole overlay; tools bar is absolutely
+   positioned over the bottom so the stage never loses room to it
+   and the image can always reach the overlay's full inner width. */
+.vi-stage {
+  flex: 1;
+  height: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.vi-stage .vi-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+  border-radius: 0;
+  position: relative;
+  z-index: 1;
+  /* 开图：scale 呼吸 + spring-out 缓动 —— 从 0.92 弹到 1，配合 overlay
+     的 opacity 渐入形成"软弹出"。比原来的 translateY(-20→0) 更有
+     重量感，少了"从天而降"的方向感问题。 */
+  animation: vi-img-in 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+/* 关图：跟随 overlay 一起收缩 + 淡出（240ms 与 vi-out 同步收尾）。 */
+.vi-overlay.vi-closing .vi-img {
+  animation: vi-img-close 240ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+/* 翻页：保留原 300ms 节奏（与 JS step 函数里的 setTimeout 一致），
+   只把 translateY 换成 translateY + 轻微 scale，曲线收尾更软。 */
+.vi-stage.vi-img-out .vi-img {
+  animation: vi-img-out 300ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@keyframes vi-img-in   { from { opacity: 0; transform: scale(0.92); }              to { opacity: 1; transform: scale(1); } }
+@keyframes vi-img-close { from { opacity: 1; transform: scale(1); }                 to { opacity: 0; transform: scale(0.95); } }
+@keyframes vi-img-out  { from { opacity: 1; transform: translateY(0) scale(1); }    to { opacity: 0; transform: translateY(16px) scale(0.98); } }
+
+/* Click-outside catch layer — sits behind the image but above the
+   backdrop, so clicks miss the img and fire a close. */
+.vi-stage .vi-backstop {
+  position: absolute;
+  inset: 0;
+  cursor: zoom-out;
+  z-index: 0;
+}
+
+/* Lightbox loading bar — compact SVG strip shown while the next image
+   is decoding during prev/next navigation. */
+.vi-loading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 4px;
+  margin: -2px -20px;
+  color: rgba(255, 255, 255, 0.88);
+  overflow: visible;
+  z-index: 1;
+  pointer-events: none;
+}
+.vi-loading-react {
+  animation: vi-loading-moving 1s ease-in-out infinite;
+}
+@keyframes vi-loading-moving {
+  0% {
+    width: 0%;
+  }
+  50% {
+    width: 100%;
+    transform: translate(0%, 0);
+  }
+  100% {
+    width: 0;
+    transform: translate(100%, 0);
+  }
+}
+
+/* Bottom toolbar — floats over the stage bottom so the image zone
+   keeps its full width. Capped at 600px and horizontally centered
+   within the viewport. */
+.vi-tools {
+  position: absolute;
+  bottom: calc(clamp(48px, 10vh, 120px) + env(safe-area-inset-bottom));
+  left: 1rem;
+  right: 1rem;
+  max-width: 600px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: rgba(0, 0, 0, 0.26);
+  color: rgba(255, 255, 255, 0.72);
+  border-radius: 0;
+  /* No backdrop-filter here either — matches .vi-overlay removal;
+     keeps a single cheap compositing layer for the whole overlay. */
+  z-index: 2;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+.vi-tools:hover,
+.vi-tools:focus-within {
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+.vi-count {
+  min-width: 60px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.vi-nav {
+  display: flex;
+  gap: 10px;
+}
+.vi-btn {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.1);
+  border: none;
+  color: rgba(255, 255, 255, 0.68);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.vi-tools:hover .vi-btn,
+.vi-tools:focus-within .vi-btn {
+  color: rgba(255, 255, 255, 0.9);
+}
+.vi-btn:hover,
+.vi-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.4);
+  color: #fff;
+}
+.vi-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+} /* ── @layer blog-base 结束（灯箱）── */
+
+/* ── 进 @layer blog-base（下载卡片）──
+   注释里本来就写着「可由主题覆盖」，分层后主题不必再套 [data-theme] 前缀。
+   本段那两处 !important 是**故意**用来压主题的 .blog-prose a 链接样式的，
+   分层不影响它 —— important 永远胜过 normal，与层无关。 */
+@layer blog-base {
+
+.md-download-card {
+  /* 默认视觉：深色 panel + 橙色 accent，跟原 inline 视觉一致 */
+  --md-download-bg: #1a1a1a;
+  --md-download-accent: #f5a623;
+  --md-download-text: #fff;
+  margin: 16px 0;
+  padding: 16px 20px;
+  background: var(--md-download-bg);
+  color: var(--md-download-text);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.md-download-icon {
+  width: 44px;
+  height: 44px;
+  background: var(--md-download-accent);
+  color: var(--md-download-bg);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+.md-download-info {
+  flex: 1;
+  min-width: 0;
+}
+.md-download-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  /* 标题过长时单行省略，避免破坏 layout */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.md-download-desc {
+  font-size: 12px;
+  opacity: 0.7;
+  margin-top: 2px;
+  line-height: 1.5;
+  /* 简介双行省略 */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* `!important` 用于覆盖各主题的 .blog-prose a 链接样式（下划线、prose
+   primary color）。否则 a.md-download-btn 在 Azure 下会被主题加上
+   text-decoration: underline + 主题色 —— 看上去像链接不像按钮。
+   这里是按钮自有视觉，不该被 prose 链接规则染色。 */
+.md-download-btn {
+  padding: 8px 20px;
+  background: var(--md-download-accent);
+  color: var(--md-download-bg) !important;
+  font-weight: 600;
+  font-size: 13px;
+  text-decoration: none !important;
+  border-radius: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+.md-download-btn:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+  color: var(--md-download-bg) !important;
+  text-decoration: none !important;
+}
+.md-download-btn:active {
+  transform: translateY(0);
+}
+/* 移动端窄屏：按钮换行避免挤压标题 */
+@media (max-width: 480px) {
+  .md-download-card {
+    flex-wrap: wrap;
+    padding: 14px;
+    gap: 12px;
+  }
+  .md-download-info {
+    flex-basis: calc(100% - 56px);
+  }
+  .md-download-btn {
+    flex-basis: 100%;
+    text-align: center;
+  }
+}
+
+} /* ── @layer blog-base 结束（下载卡片）── */
+
+/* ── 进 @layer blog-base（封面 hover 放大）──
+   注释里写着这是「theme-agnostic」的统一实现，取代了各主题原来那几个
+   私有类。分层让想改幅度/曲线的主题可以直接覆盖。 */
+@layer blog-base {
+
+.cover-zoom :where([data-blog-image] img, img[data-blog-image]) {
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.cover-zoom:hover :where([data-blog-image] img, img[data-blog-image]) {
+  transform: translate3d(0, 0, 0) scale(1.04);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cover-zoom :where([data-blog-image] img, img[data-blog-image]),
+  .cover-zoom:hover :where([data-blog-image] img, img[data-blog-image]) {
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+} /* ── @layer blog-base 结束（封面 hover 放大）── */
+
+/* ── 进 @layer blog-base（第三批：足迹页）──
+   整页的版式、地图、时间线、卡片，都是主题该能改的东西。
+   主题侧对 .footprint-* 零处 !important（已核实）。
+
+   注意本段里的 `.footprint-page .blog-page-title-side` —— 它和已分层的
+   .blog-page-title-side 在同一层里，靠特异性 (0,2,0) > (0,1,0) 继续赢，
+   层内相对顺序不变，行为与分层前一致。 */
+@layer blog-base {
+
+.footprint-page {
+  background: var(--color-bg-card, #fff);
+}
+
+/* 间距由布局出，不由子元素各自的 margin 出 —— 原来地图靠自己的
+   margin-bottom: 24px 撑开与卡片网格的距离，占位符靠另一个 20px，
+   两个数还不一样；地图有 520px 高，24px 在它下面读起来就是「贴着」。
+   改成 flex 列 + gap，所有直接子元素（禁用提示 / 错误条 / 地图 /
+   时间线）拿到同一个间距，子元素那两处 margin-bottom 已相应删除。 */
+.footprint-page-body {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  padding: 0 32px 40px;
+}
+
+.footprint-page .blog-page-title-side {
+  width: min(420px, 42vw);
+  max-width: 100%;
+}
+
+.footprint-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(420px, 100%);
+  height: 42px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border, #ddd);
+  background: var(--color-bg-soft, #fafafa);
+}
+
+.footprint-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-text-main, #111);
+  font-size: 14px;
+}
+
+.footprint-search button {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--color-primary, #0052d9);
+  color: #fff;
+  background: var(--color-primary, #0052d9);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.footprint-disabled,
+.footprint-empty,
+.footprint-map-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 120px;
+  border: 1px dashed var(--color-border, #ddd);
+  color: var(--color-text-dim, #888);
+  background: var(--color-bg-soft, #fafafa);
+  font-size: 13px;
+}
+
+.footprint-map {
+  position: relative;
+  width: 100%;
+  height: min(56vh, 520px);
+  min-height: 320px;
+  border: 1px solid var(--color-border, #ddd);
+}
+
+.footprint-map-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.footprint-map-provider-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  z-index: 3;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #555;
+  font-size: 10px;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.footprint-map-provider-badge:hover {
+  color: #111;
+}
+
+.footprint-map-marker {
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-primary, #0052d9);
+  border: 3px solid #fff;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary, #0052d9) 28%, transparent), 0 8px 24px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+}
+
+.footprint-map-marker.is-active {
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-primary, #0052d9) 32%, transparent), 0 0 0 11px color-mix(in srgb, var(--color-primary, #0052d9) 14%, transparent), 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.footprint-mapbox-popup {
+  max-width: min(360px, calc(100vw - 36px));
+}
+
+.footprint-mapbox-popup .mapboxgl-popup-content {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-border, #ddd) 78%, #fff);
+  border-radius: 4px;
+  color: var(--color-text-main, #111);
+  background: var(--color-bg-card, #fff);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16);
+}
+
+.footprint-mapbox-popup .mapboxgl-popup-close-button {
+  right: 8px;
+  top: 7px;
+  z-index: 2;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  color: var(--color-text-dim, #888);
+  font-size: 18px;
+  line-height: 20px;
+}
+
+.footprint-mapbox-popup .mapboxgl-popup-close-button:hover {
+  color: var(--color-text-main, #111);
+  background: var(--color-bg-soft, #f5f5f5);
+}
+
+.footprint-amap-popup {
+  position: relative;
+  max-width: min(360px, calc(100vw - 36px));
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-border, #ddd) 78%, #fff);
+  border-radius: 4px;
+  color: var(--color-text-main, #111);
+  background: var(--color-bg-card, #fff);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16);
+}
+
+.footprint-amap-popup-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 2;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-dim, #888);
+  font-size: 18px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.footprint-amap-popup-close:hover {
+  color: var(--color-text-main, #111);
+  background: var(--color-bg-soft, #f5f5f5);
+}
+
+.footprint-map-popup {
+  min-width: 260px;
+}
+
+.footprint-map-popup-card {
+  display: block;
+  min-width: 0;
+  padding: 16px 18px 14px;
+  color: inherit;
+  text-decoration: none;
+  border-top: 1px solid var(--color-border, #e5e7eb);
+  background: var(--color-bg-card, #fff);
+}
+
+.footprint-map-popup-card:first-child {
+  border-top: 0;
+}
+
+.footprint-map-popup-card:hover {
+  background: color-mix(in srgb, var(--color-primary, #0052d9) 5%, var(--color-bg-card, #fff));
+}
+
+.footprint-map-popup-title {
+  display: block;
+  overflow: hidden;
+  padding-right: 22px;
+  color: var(--color-text-main, #111);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footprint-map-popup-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+  margin-top: 9px;
+  color: var(--color-text-sub, #666);
+  font-size: 13px;
+}
+
+.footprint-map-popup-location {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.footprint-map-popup-location img {
+  width: 24px;
+  height: 16px;
+  object-fit: cover;
+  flex: 0 0 auto;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+
+.footprint-map-popup-location span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footprint-map-popup-meta time {
+  flex: 0 0 auto;
+  color: var(--color-text-dim, #9ca3af);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.footprint-timeline-wrap {
+  position: relative;
+}
+
+.footprint-locate-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+
+.footprint-locate-line {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  width: 100%;
+  height: 100%;
+  color: var(--color-primary, #0052d9);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.footprint-locate-path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+  stroke-linecap: round;
+  opacity: 0.9;
+}
+
+.footprint-timeline {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 18px;
+}
+
+.footprint-card {
+  position: relative;
+  color: inherit;
+  text-decoration: none;
+  border: 1px solid var(--color-border, #ddd);
+  background: var(--color-bg-card, #fff);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.footprint-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+.footprint-card.is-active {
+  z-index: 4;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+}
+
+.footprint-card-pulse {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 6;
+  width: 58px;
+  height: 58px;
+  color: var(--color-primary, #0052d9);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.footprint-card-pulse svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  stroke: currentColor;
+  filter: drop-shadow(0 2px 8px rgba(0, 82, 217, 0.2));
+}
+
+.footprint-card-cover {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--color-bg-soft, #f5f5f5);
+}
+
+.footprint-card-cover img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.footprint-card-order {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.footprint-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+}
+
+.footprint-card-body strong {
+  display: block;
+  overflow: hidden;
+  color: var(--color-text-main, #111);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footprint-card-title {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+}
+
+.footprint-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.footprint-card-location {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-sub, #666);
+  font-size: 12px;
+  text-align: left;
+}
+
+.footprint-card-location span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footprint-card-location img {
+  width: 22px;
+  height: 15px;
+  object-fit: cover;
+  flex: 0 0 auto;
+}
+
+.footprint-card-location i {
+  color: var(--color-primary, #0052d9);
+  font-size: 11px;
+  flex: 0 0 auto;
+}
+
+.footprint-card-meta time {
+  flex: 0 0 auto;
+  color: var(--color-text-dim, #999);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+@media (max-width: 720px) {
+  .footprint-page-body {
+    /* 窄屏 gap 收到 28px —— 地图在这里只有 360px 高，40px 会显得散 */
+    gap: 28px;
+    padding: 0 18px 28px;
+  }
+  .footprint-page .blog-page-title-side {
+    width: 100%;
+  }
+  .footprint-locate-wrap {
+    gap: 28px;
+  }
+  .footprint-map {
+    height: 360px;
+  }
+}
+
+} /* ── @layer blog-base 结束（足迹页）── */
+
+/* ── 进 @layer blog-base（第三批：友链徽章 + 友链页）──
+
+   为什么这份共享默认值留在 globals 而不是搬进各主题：同一时刻浏览器只加载
+   **激活主题那一份** styles.css（见 lib/document.ts）。写进 Azure 的表里，
+   站点换到 Nebula 时这条规则根本不存在 —— 不是 FOUC，是永久没有。四份
+   CommentList 都要用它，逐个主题抄一份既重复又必然漏。
+
+   （原注释这里写的是「换主题就会掉样式」，措辞不准：不是切换的瞬间掉，是
+   没写那一份的主题从来就没有。结论没错，理由改准。）
+
+   分层解决的正是这个两难：默认值留在 globals 保证每个主题都有可用基线，但
+   放进 layer 之后，想改的主题直接写 `.friend-badge { ... }` 就能覆盖，不必
+   再靠 [data-theme] 前缀去拼特异性；不想改的自动继承这份。
+
+   主题侧对 .friend-* 零处 !important（已核实），本段自身也无 !important。
+
+   tooltip 走 ::after + data-tip，纯 CSS，不为一枚徽章拖进 tooltip 组件。 */
+@layer blog-base {
+
+.friend-badge {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-primary, #0052d9);
+  color: #fff;
+  font-size: 9px;
+  line-height: 1;
+  cursor: help;
+}
+
+.friend-badge::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #111827;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 400;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.15s ease, visibility 0.15s ease;
+}
+
+.friend-badge:hover::after,
+.friend-badge:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+}
+
+.friend-link-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.friend-link-compact-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.friend-link-card-item,
+.friend-link-compact-item {
+  min-width: 0;
+  border: 1px solid #e5e5e5;
+  background: #fff;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+
+.friend-link-card-item:hover,
+.friend-link-compact-item:hover {
+  border-color: var(--color-primary, #0052D9);
+  box-shadow: 0 2px 12px rgba(0, 82, 217, 0.08);
+}
+
+.friend-link-card-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+}
+
+.friend-link-compact-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.friend-link-logo {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  flex: 0 0 auto;
+  background: #f5f5f5;
+}
+
+.friend-link-compact-item .friend-link-logo {
+  width: 30px;
+  height: 30px;
+}
+
+.friend-link-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #1a1a1a;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.friend-link-description {
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #888;
+  font-size: 12px;
+}
+
+.friend-link-external {
+  color: #ccc;
+  flex: 0 0 auto;
+  font-size: 12px;
+}
+
+/* ---- 友链行式布局：一行一个（图标 · 站名 · 描述 · 最后更新）---- */
+
+.friend-link-row-list {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 用负 margin 折叠相邻边框，避免两行之间出现 2px 的双线 */
+.friend-link-row + .friend-link-row {
+  margin-top: -1px;
+}
+
+.friend-link-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid #e5e5e5;
+  background: #fff;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.friend-link-row:hover {
+  z-index: 1;                        /* 边框变色时压住相邻行，否则被下一行的灰边盖掉 */
+  border-color: var(--color-primary, #0052D9);
+  background: #fbfcff;
+}
+
+.friend-link-row .friend-link-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+.friend-link-row-name {
+  flex: 0 0 auto;
+  max-width: 30%;
+  overflow: hidden;
+  color: #1a1a1a;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 描述吃掉剩余空间并负责收缩 —— min-width:0 不能少，
+   否则 flex 子项按内容撑开，长描述会把时间挤出行外 */
+.friend-link-row-desc {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: #888;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.friend-link-row-time {
+  flex: 0 0 auto;
+  color: #aaa;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;  /* 日期右侧对齐成一列 */
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  /* 窄屏描述先让位，站名和时间是主信息 */
+  .friend-link-row-desc {
+    display: none;
+  }
+  .friend-link-row-name {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+}
+
+} /* ── @layer blog-base 结束（友链）── */
+
+/* ── 进 @layer blog-base（动态嵌入卡）──
+   主题侧对 .utter-moment-embed* 零处 !important（已核实）。Nebula 有一组
+   [data-theme] 覆盖，分层后它照旧赢（未分层胜分层），行为不变。 */
+@layer blog-base {
+
+.blog-prose .utter-moment-embed,
+.utter-moment-embed {
+  --moment-accent: var(--color-primary, #0052d9);
+  margin: 22px 0;
+  padding: 18px 20px;
+  border: 1px solid rgba(0, 82, 217, 0.18);
+  border-left: 4px solid var(--moment-accent);
+  background: linear-gradient(135deg, rgba(0, 82, 217, 0.06), rgba(255, 255, 255, 0.95));
+  color: inherit;
+  overflow: hidden;
+}
+
+.utter-moment-embed__head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.utter-moment-embed__head:hover {
+  color: var(--moment-accent);
+}
+
+.utter-moment-embed__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: var(--moment-accent);
+  color: #fff;
+  font-size: 13px;
+}
+
+.utter-moment-embed__label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.utter-moment-embed__meta {
+  margin-left: auto;
+  color: #8a94a6;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.utter-moment-embed__content {
+  margin-top: 14px;
+  color: #1f2937;
+  font-size: 15px;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.utter-moment-embed__images {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  margin-top: 14px;
+}
+
+.utter-moment-embed__images--1 {
+  grid-template-columns: 1fr;
+}
+
+.utter-moment-embed__images--2,
+.utter-moment-embed__images--3,
+.utter-moment-embed__images--4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.utter-moment-embed__images img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
+
+.utter-moment-embed__more {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 3px 8px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 12px;
+}
+
+.utter-moment-embed__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.utter-moment-embed__footer span {
+  padding: 3px 8px;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.utter-moment-embed--loading,
+.utter-moment-embed--missing {
+  background: #f8fafc;
+  border-left-color: #94a3b8;
+}
+
+} /* ── @layer blog-base 结束（动态嵌入卡）── */
+
+/* ── 进 @layer blog-base（X 帖子嵌入）──
+   主题侧零处 !important。注意本段那两条 text-decoration 的 !important 在
+   globals 侧，是压 .blog-prose a 下划线用的，分层不影响（important 胜过
+   normal 与层无关）。 */
+@layer blog-base {
+
+.blog-prose .x-post-embed,
+.x-post-embed {
+  margin: 24px 0;
+}
+
+.x-post-embed :where(.twitter-tweet) {
+  margin: 0 auto !important;
+}
+
+.blog-prose .x-post-embed__fallback,
+.x-post-embed__fallback {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: #fff;
+  color: #0f172a;
+  text-decoration: none !important;
+}
+
+.x-post-embed__fallback span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #111827;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.x-post-embed__fallback strong {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.x-post-embed.is-loaded .x-post-embed__fallback {
+  display: none;
+}
+
+} /* ── @layer blog-base 结束（X 帖子嵌入）── */
+
+/* 友链网格的窄屏覆盖 —— 跟着上面的基础规则一起进 layer。
+   这两条原先和 github-repo-card 的窄屏覆盖挤在同一个 @media 块里；基础规则
+   分层而响应式覆盖留在层外的话，主题能改宽屏改不了窄屏，迁移只做了一半。
+   github-repo-card 那部分暂不动（它有一批「globals 用 !important 反压主题」
+   的规则，分层后语义会变强，要单独评估），所以这里把 @media 拆成两个。 */
+@layer blog-base {
+
+@media (max-width: 1200px) {
+  .friend-link-compact-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .friend-link-card-grid,
+  .friend-link-compact-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+} /* ── @layer blog-base 结束（友链响应式）── */
+
+
+/* ── GitHub 仓库卡片 ──
+   带 !important 的那组是**有意**压主题的 .blog-prose a 链接样式（卡片是个
+   <a>，被主题的正文链接规则套上下划线会很难看）。进 layer 后这个意图**加强**
+   了：分层的 important 胜过未分层的 important，也胜过一切 normal。
+
+   ⚠️ 代价要说清楚：主题**无法**用普通规则改掉这两条 text-decoration，写
+   !important 也压不过。这是本基线里唯一一处「主题控制不了」的地方，属于
+   组件完整性而非风格选择。真要放开，得把 !important 去掉、改由组件不落在
+   .blog-prose a 的匹配面里解决。 */
+@layer blog-base {
+
+.blog-prose .github-repo-card,
+.github-repo-card {
+  --github-card-height: 176px;
+  --github-language-color: #94a3b8;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--github-card-height);
+  gap: 0;
+  height: var(--github-card-height);
+  margin: 24px 0;
+  padding: 0;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+  color: #0f172a;
+  text-decoration: none;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.06);
+  overflow: hidden;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+/* 这里原本还并列着三条 [data-theme] 前缀的同义选择器，纯粹是为了提特异性
+   压过主题的 .blog-prose a 下划线 —— 军备竞赛的痕迹。进 @layer 之后不需要了：
+   分层的 !important 胜过一切未分层声明，普通选择器已经够。2026-08-17 删。 */
+.blog-prose a.github-repo-card,
+.blog-prose a.github-repo-card:hover,
+.blog-prose a.github-repo-card * {
+  text-decoration: none !important;
+  text-decoration-line: none !important;
+}
+
+.blog-prose .github-repo-card:hover,
+.github-repo-card:hover {
+  border-color: rgba(0, 82, 217, 0.32);
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.1);
+}
+
+.github-repo-card__content {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+}
+
+.github-repo-card__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  margin-bottom: 10px;
+  color: #0052d9;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.github-repo-card__title {
+  overflow: hidden;
+  color: #0f172a;
+  font-size: 20px;
+  font-weight: 750;
+  line-height: 1.28;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.github-repo-card__desc {
+  margin: 10px 0 14px;
+  overflow: hidden;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.65;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.github-repo-card__meta {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin-top: auto;
+  overflow: hidden;
+  color: #64748b;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+}
+
+.github-repo-card__meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(255, 255, 255, 0.76);
+}
+
+.github-repo-card__loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: auto 0;
+  padding: 5px 10px;
+  border: 1px solid rgba(0, 82, 217, 0.16);
+  background: rgba(0, 82, 217, 0.05);
+  color: #0052d9;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.github-repo-card__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  margin: auto 0;
+  padding: 5px 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(255, 255, 255, 0.72);
+  color: #64748b;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.github-repo-card__spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(0, 82, 217, 0.18);
+  border-top-color: #0052d9;
+  border-radius: 999px;
+  animation: github-repo-card-spin 0.75s linear infinite;
+}
+
+@keyframes github-repo-card-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.github-repo-card__visual {
+  position: relative;
+  align-self: stretch;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 1px solid rgba(148, 163, 184, 0.2);
+  background: #f8fafc;
+}
+
+.github-repo-card__avatar-shell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 78px;
+  width: 78px;
+  height: 78px;
+  margin: auto;
+  color: #0f172a;
+  font-size: 38px;
+  overflow: hidden;
+}
+
+.blog-prose .github-repo-card__avatar,
+.github-repo-card__avatar {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  object-fit: cover;
+}
+
+.github-repo-card__language-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  display: flex;
+  overflow: hidden;
+  background: var(--github-language-color);
+  z-index: 2;
+}
+
+.github-repo-card__language-bar span {
+  display: block;
+  height: 100%;
+  min-width: 1px;
+}
+
+
+@media (max-width: 720px) {
+  .blog-prose .github-repo-card,
+  .github-repo-card {
+    grid-template-columns: 1fr;
+    height: auto;
+    gap: 14px;
+    padding: 0;
+  }
+
+  .github-repo-card__title {
+    font-size: 17px;
+    white-space: normal;
+  }
+
+  .github-repo-card__visual {
+    width: 100%;
+    height: 96px;
+    aspect-ratio: auto;
+    min-height: 0;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+  }
+
+  .github-repo-card__avatar-shell {
+    width: 54px;
+    height: 54px;
+    font-size: 28px;
+  }
+
+}
+
+} /* ── @layer blog-base 结束（GitHub 卡片）── */
+
+
+@layer blog-base {
+
+/* 评论 @昵称 悬浮卡片。
+   这里的 !important 不是用来压主题的，是用来压**行内样式**的 ——
+   CommentList.tsx 在元素上直接写了 display:'none'，只有 !important 盖得住。
+   已核实五个主题都不设这个元素的 display（Nebula 只改配色），无冲突。 */
+.reply-mention:hover .reply-mention-card { display: block !important; }
+
+/* 评论区礼仪提示 hover 提亮。
+   **不再需要 !important。** 原来那条 `opacity: .75 !important` 存在的唯一
+   理由是 CommentForm.tsx 把 opacity: 0.55 写在了 style 属性上，行内样式
+   压过一切普通规则。现在把默认值收进这里、组件那行删掉，两边都不用
+   !important 了 —— 这也解开了本基线搬迁的最后一处卡点：分层后 important
+   的优先级是反的（分层的胜过未分层的），globals 那条会反压 Nebula 的
+   `opacity: 1 !important`，让 Nebula 的悬停态静默失效。
+   现在 Nebula 那条（未分层 important）照旧赢，行为不变。 */
+.comment-hint {
+  opacity: 0.55;
+  transition: opacity 0.2s;
+}
+div:hover > .comment-hint { opacity: 0.75; }
+
+/* 评论表单的昵称 / 邮箱 / 网址三格。
+   窄屏改成竖排：三格并排时每格只剩三分之一宽度，中文占位符加图标根本放不下，
+   网址那格直接被挤出屏幕（原因是 flex 项默认 min-width:auto，撑不住就溢出而
+   不是收缩）。布局写在这里而不是内联 style，内联样式没法带媒体查询，
+   优先级还压过类选择器。 */
+.comment-info-fields {
+  display: flex;
+  border-bottom: 1px solid var(--color-border, #eee);
+}
+
+.comment-info-field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px;
+  height: 50px;
+  border-right: 1px solid var(--color-border, #eee);
+}
+
+.comment-info-field:last-child {
+  border-right: none;
+}
+
+/* 输入控件的字号单独拎出来：窄屏下必须 >= 16px。
+   iOS Safari 只要输入框字号小于 16px，聚焦时就会强制放大整个页面，放大后
+   版心被推出视口、要手动缩回去 —— 表单「尺寸不对」多半是这个而不是真的样式写错。
+   桌面端不受影响，仍用 13/14px。 */
+.comment-field-input {
+  font-size: 13px;
+}
+
+.comment-textarea-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 12px 12px 16px;
+  min-height: 250px;
+}
+
+.comment-textarea {
+  font-size: 14px;
+  min-height: 220px;
+}
+
+/* 点「回复」弹出的紧凑表单。字号比完整版还小（12/13px），iOS 上放大得更狠，
+   而移动端恰恰是回复用得最多的地方。 */
+.comment-compact-input {
+  font-size: 12px;
+}
+
+.comment-compact-textarea {
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .comment-info-fields {
+    flex-direction: column;
+  }
+  /* 竖排后格与格之间要横线，右侧竖线反而多余 */
+  .comment-info-field {
+    border-right: none;
+    border-bottom: 1px solid var(--color-border, #eee);
+    /* 54px：原来是 46px，**比桌面端的 50px 还矮** —— 方向反了，触屏上这三格
+       是要用手指点的，理应比鼠标端更高。46px 也压在 44px 触控目标下限的边上，
+       加上 16px 的字（iOS 必须 ≥16px 否则聚焦时整页会被强制放大），行高几乎
+       贴着边框，看起来就是挤。 */
+    height: 54px;
+  }
+  .comment-info-field:last-child {
+    border-bottom: none;
+  }
+
+  .comment-field-input,
+  .comment-textarea,
+  .comment-compact-input,
+  .comment-compact-textarea {
+    font-size: 16px;
+  }
+
+  /* 三格竖排吃掉 162px（3 × 54），输入区再占 250px 的话小屏上整个表单要
+     410px 起，一屏基本只剩表单。缩到 160px，够写几行又不至于挤掉下面的
+     提交按钮。 */
+  .comment-textarea-row {
+    padding: 12px;
+    min-height: 160px;
+  }
+  .comment-textarea {
+    min-height: 130px;
+  }
+}
+
+} /* ── @layer blog-base 结束（评论）── */
+
+/* ↑↑ ../_base/blog-components.css 结束 ↑↑ */
+
+/* ============================================================================
+ *  MacOS窗口 · macOS window theme
+ *  视觉参考 zishu.me：桌面底色 + 圆角窗口、左侧会话侧栏（红黄绿三色灯）、
+ *  顶部 54px 工具栏、可滚动内容区，系统字体与浅色 / 深色两套配色。
+ *
+ *  作用域挂在主题名 html[data-theme='MacOSWindow'] 上；深色模式用
+ *  data-macos-mode（data-theme 已被主题名占用），并补 prefers-color-scheme
+ *  兜底，避免首屏闪浅色。所有自定义 class 统一带 `mac-` 前缀。
+ * ========================================================================= */
+
+/* ═══ 1. 设计令牌 ═══════════════════════════════════════════════════════ */
+
+html[data-theme='MacOSWindow'] {
+  --mac-frame: 1080px;
+  --mac-content: 810px;
+  --mac-sidebar-w: 218px;
+
+  --mac-desktop: #e9edf3;
+  --mac-window: #f6f6f8;
+  --mac-toolbar: #fafafc;
+  --mac-sidebar: #eceef2;
+  --mac-sidebar-line: #d8d9de;
+  --mac-card: #ffffff;
+  --mac-card-line: #e2e2e7;
+  --mac-ink: #1d1d1f;
+  --mac-strong: #1d1d1f;
+  --mac-muted: #696970;
+  --mac-line: #e8e8ec;
+  --mac-divider-strong: #deddd8;
+  --mac-soft: #f2f2f6;
+  --mac-hover: #f2f2f6;
+  --mac-row-hover: #f6f8fc;
+  --mac-segment: #e6e6eb;
+  --mac-segment-active: #ffffff;
+  --mac-active: #eceae7;
+  --mac-blue: #0066cc;
+  --mac-link: #0066cc;
+  --mac-accent-soft: #deeeff;
+  --mac-nav-active: #087bf6;
+  --mac-nav-icon: #1479e5;
+  --mac-side-hover: rgba(0, 0, 0, 0.05);
+  --mac-tool-hover: rgba(0, 0, 0, 0.05);
+  --mac-find-bg: rgba(0, 0, 0, 0.04);
+  --mac-topbar-btn: #55555b;
+  --mac-code-bg: #f2f2f6;
+  --mac-scroll: rgba(0, 0, 0, 0.18);
+  --mac-modal-overlay: rgba(30, 28, 34, 0.35);
+  --mac-shadow-window: 0 0 0 1px rgba(0, 0, 0, 0.13), 0 18px 54px rgba(23, 39, 66, 0.13), 0 3px 10px rgba(23, 39, 66, 0.05);
+
+  --mac-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --mac-mono: ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas, monospace;
+
+  /* 覆盖 Utterlog 通用令牌，让评论 / 摘要 / 目录等共享组件跟随主题配色 */
+  --color-primary: #0066cc;
+  --color-primary-hover: #0055ad;
+  --color-primary-active: #00478f;
+  --color-primary-text: #ffffff;
+  --color-bg-main: var(--mac-window);
+  --color-bg-card: var(--mac-card);
+  --color-bg-soft: var(--mac-soft);
+  --color-border: var(--mac-line);
+  --color-divider: var(--mac-line);
+  --color-text-main: var(--mac-ink);
+  --color-text-sub: var(--mac-muted);
+  --color-text-dim: var(--mac-muted);
+  --color-focus-ring: var(--mac-blue);
+  --font-mono: var(--mac-mono);
+  --font-serif: var(--mac-font);
+
+  color-scheme: light;
+}
+
+html[data-theme='MacOSWindow'][data-macos-mode='dark'] {
+  --mac-desktop: #15161a;
+  --mac-window: #222226;
+  --mac-toolbar: #252529;
+  --mac-sidebar: #2a2b30;
+  --mac-sidebar-line: #151519;
+  --mac-card: #303034;
+  --mac-card-line: #414144;
+  --mac-ink: #f5f5f7;
+  --mac-strong: #f5f5f7;
+  --mac-muted: #ababaf;
+  --mac-line: #333337;
+  --mac-divider-strong: #44443f;
+  --mac-soft: #28282d;
+  --mac-hover: #2f2f34;
+  --mac-row-hover: #39393f;
+  --mac-segment: #39393e;
+  --mac-segment-active: #545459;
+  --mac-active: #363633;
+  --mac-blue: #66b6ff;
+  --mac-link: #66b6ff;
+  --mac-accent-soft: #123c68;
+  --mac-nav-active: #1365cd;
+  --mac-nav-icon: #67b3ff;
+  --mac-side-hover: rgba(255, 255, 255, 0.07);
+  --mac-tool-hover: rgba(255, 255, 255, 0.07);
+  --mac-find-bg: rgba(255, 255, 255, 0.05);
+  --mac-topbar-btn: #ccc;
+  --mac-code-bg: #28282d;
+  --mac-scroll: rgba(255, 255, 255, 0.18);
+  --mac-modal-overlay: rgba(10, 10, 12, 0.65);
+  --mac-shadow-window: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 18px 54px rgba(0, 0, 0, 0.35);
+
+  --color-primary: #0a84ff;
+  --color-primary-hover: #0074e0;
+  --color-primary-active: #0063c2;
+  --color-primary-text: #ffffff;
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme='MacOSWindow']:not([data-macos-mode='light']) {
+    --mac-desktop: #15161a;
+    --mac-window: #222226;
+    --mac-toolbar: #252529;
+    --mac-sidebar: #2a2b30;
+    --mac-sidebar-line: #151519;
+    --mac-card: #303034;
+    --mac-card-line: #414144;
+    --mac-ink: #f5f5f7;
+    --mac-strong: #f5f5f7;
+    --mac-muted: #ababaf;
+    --mac-line: #333337;
+    --mac-divider-strong: #44443f;
+    --mac-soft: #28282d;
+    --mac-hover: #2f2f34;
+    --mac-row-hover: #39393f;
+    --mac-segment: #39393e;
+    --mac-segment-active: #545459;
+    --mac-active: #363633;
+    --mac-blue: #66b6ff;
+    --mac-link: #66b6ff;
+    --mac-accent-soft: #123c68;
+    --mac-nav-active: #1365cd;
+    --mac-nav-icon: #67b3ff;
+    --mac-side-hover: rgba(255, 255, 255, 0.07);
+    --mac-tool-hover: rgba(255, 255, 255, 0.07);
+    --mac-find-bg: rgba(255, 255, 255, 0.05);
+    --mac-topbar-btn: #ccc;
+    --mac-code-bg: #28282d;
+    --mac-scroll: rgba(255, 255, 255, 0.18);
+    --mac-modal-overlay: rgba(10, 10, 12, 0.65);
+    --mac-shadow-window: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 18px 54px rgba(0, 0, 0, 0.35);
+
+    --color-primary: #0a84ff;
+    --color-primary-hover: #0074e0;
+    --color-primary-active: #0063c2;
+    --color-primary-text: #ffffff;
+
+    color-scheme: dark;
+  }
+}
+
+/* ═══ 2. 基础：桌面 + 窗口 ══════════════════════════════════════════════ */
+
+html[data-theme='MacOSWindow'],
+html[data-theme='MacOSWindow'] body {
+  background: var(--mac-desktop);
+  color: var(--mac-ink);
+  font-family: var(--mac-font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html[data-theme='MacOSWindow'] .mac-theme {
+  box-sizing: border-box;
+  display: flex;
+  height: 100dvh;
+  padding: clamp(18px, 5vh, 64px) 4vw;
+  background: var(--mac-desktop);
+  color: var(--mac-ink);
+  font-family: var(--mac-font);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+html[data-theme='MacOSWindow'] .mac-window {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--mac-sidebar-w) minmax(0, 1fr);
+  width: 100%;
+  max-width: var(--mac-frame);
+  height: 100%;
+  max-height: 920px;
+  margin: auto;
+  overflow: hidden;
+  border-radius: 15px;
+  background: var(--mac-window);
+  box-shadow: var(--mac-shadow-window);
+}
+
+html[data-theme='MacOSWindow'] .mac-icon {
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+html[data-theme='MacOSWindow'] :focus-visible {
+  outline: 2px solid var(--mac-blue);
+  outline-offset: 2px;
+}
+
+html[data-theme='MacOSWindow'] ::selection {
+  background: var(--mac-accent-soft);
+  color: var(--mac-ink);
+}
+
+html[data-theme='MacOSWindow'] .mac-sidebar-scrim {
+  display: none;
+}
+
+/* ═══ 3. 左侧会话侧栏 ═══════════════════════════════════════════════════ */
+
+html[data-theme='MacOSWindow'] .mac-sidebar {
+  grid-column: 1;
+  min-height: 0;
+  padding: 0 11px 18px;
+  overflow-y: auto;
+  background: var(--mac-sidebar);
+  border-right: 1px solid var(--mac-sidebar-line);
+  scrollbar-width: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-sidebar::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-lights {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 54px;
+  padding-left: 9px;
+}
+
+html[data-theme='MacOSWindow'] .mac-lights i {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+}
+
+html[data-theme='MacOSWindow'] .mac-lights i:nth-child(2) {
+  background: #ffbd2e;
+}
+
+html[data-theme='MacOSWindow'] .mac-lights i:last-child {
+  background: #28c840;
+}
+
+html[data-theme='MacOSWindow'] .mac-profile {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  color: var(--mac-ink);
+  text-decoration: none;
+  transition: background-color 0.15s;
+}
+
+html[data-theme='MacOSWindow'] .mac-profile:hover {
+  background: var(--mac-side-hover);
+}
+
+html[data-theme='MacOSWindow'] .mac-profile-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--mac-accent-soft);
+  color: var(--mac-link);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+html[data-theme='MacOSWindow'] .mac-profile-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+html[data-theme='MacOSWindow'] .mac-profile-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.45;
+}
+
+html[data-theme='MacOSWindow'] .mac-profile-copy strong {
+  overflow: hidden;
+  color: var(--mac-ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-profile-copy small {
+  overflow: hidden;
+  color: var(--mac-muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-nav {
+  margin-top: 4px;
+}
+
+html[data-theme='MacOSWindow'] .mac-nav-section h2 {
+  margin: 20px 10px 5px;
+  color: var(--mac-muted);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+html[data-theme='MacOSWindow'] .mac-nav-group-title {
+  display: block;
+  margin: 4px 10px 2px;
+  color: var(--mac-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+html[data-theme='MacOSWindow'] .mac-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  margin: 1px 0;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: var(--mac-ink);
+  font-size: 14px;
+  text-decoration: none;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+html[data-theme='MacOSWindow'] .mac-nav-link .mac-icon {
+  color: var(--mac-nav-icon);
+  stroke-width: 1.8;
+}
+
+html[data-theme='MacOSWindow'] .mac-nav-link:hover {
+  background: var(--mac-side-hover);
+}
+
+html[data-theme='MacOSWindow'] .mac-nav-link.active {
+  background: var(--mac-nav-active);
+  color: #fff;
+}
+
+html[data-theme='MacOSWindow'] .mac-nav-link.active .mac-icon {
+  color: inherit;
+}
+
+html[data-theme='MacOSWindow'] .mac-nav-external {
+  margin-left: auto;
+  color: var(--mac-muted) !important;
+}
+
+html[data-theme='MacOSWindow'] .mac-nav-link.active .mac-nav-external {
+  color: rgba(255, 255, 255, 0.85) !important;
+}
+
+/* ═══ 4. 右侧：工具栏 + 滚动内容区 ═════════════════════════════════════ */
+
+html[data-theme='MacOSWindow'] .mac-body {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--mac-window);
+}
+
+html[data-theme='MacOSWindow'] .mac-toolbar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  height: 54px;
+  padding: 0 20px;
+  background: var(--mac-toolbar);
+  border-bottom: 1px solid var(--mac-line);
+}
+
+html[data-theme='MacOSWindow'] .mac-menu-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mac-topbar-btn);
+  cursor: pointer;
+}
+
+html[data-theme='MacOSWindow'] .mac-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mac-topbar-btn);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+html[data-theme='MacOSWindow'] .mac-tool-btn:hover,
+html[data-theme='MacOSWindow'] .mac-menu-toggle:hover {
+  background: var(--mac-tool-hover);
+  color: var(--mac-ink);
+}
+
+html[data-theme='MacOSWindow'] .mac-caption {
+  flex: 1;
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  color: var(--mac-ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-find {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  width: 172px;
+  height: 29px;
+  padding: 0 8px;
+  border: 1px solid var(--mac-line);
+  border-radius: 7px;
+  background: var(--mac-find-bg);
+  color: var(--mac-muted);
+  font: 13px var(--mac-font);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+}
+
+html[data-theme='MacOSWindow'] .mac-find:hover {
+  border-color: var(--mac-divider-strong);
+  background: var(--mac-hover);
+  color: var(--mac-ink);
+}
+
+html[data-theme='MacOSWindow'] .mac-find span {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-find kbd {
+  color: var(--mac-muted);
+  font: 12px var(--mac-font);
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-main {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--mac-window);
+  color: var(--mac-ink);
+  outline: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mac-scroll) transparent;
+}
+
+html[data-theme='MacOSWindow'] .mac-main:focus {
+  outline: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-content-inner {
+  display: flex;
+  flex-direction: column;
+  width: min(100% - 76px, var(--mac-content));
+  min-height: 100%;
+  margin: 0 auto;
+}
+
+html[data-theme='MacOSWindow'] .mac-page-body {
+  flex: 1 0 auto;
+  width: 100%;
+  min-width: 0;
+  margin: 27px auto 38px;
+}
+
+/* ═══ 5. 页脚 ═══════════════════════════════════════════════════════════ */
+
+html[data-theme='MacOSWindow'] .mac-footer {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: auto;
+  padding: 28px 0;
+  border-top: 1px solid var(--mac-line);
+  color: var(--mac-muted);
+  font-size: 12px;
+  line-height: 1.85;
+}
+
+html[data-theme='MacOSWindow'] .mac-footer a {
+  color: inherit;
+  text-decoration: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-footer a:hover {
+  color: var(--mac-strong);
+}
+
+html[data-theme='MacOSWindow'] .mac-footer-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+html[data-theme='MacOSWindow'] .mac-footer-links {
+  display: flex;
+  gap: 21px;
+  padding-bottom: 2px;
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-footer-theme {
+  font-family: var(--mac-mono);
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+/* ═══ 6. 页面标题 / 分段筛选 / 文章行 ══════════════════════════════════ */
+
+html[data-theme='MacOSWindow'] .mac-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+html[data-theme='MacOSWindow'] .mac-heading h1 {
+  margin: 0;
+  color: var(--mac-strong);
+  font-size: 23px;
+  font-weight: 650;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+}
+
+html[data-theme='MacOSWindow'] .mac-heading-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--mac-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-heading-meta strong {
+  color: var(--mac-ink);
+  font-weight: 600;
+}
+
+html[data-theme='MacOSWindow'] .mac-filters {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 3px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--mac-segment);
+  scrollbar-width: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-filters::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-filters button {
+  position: relative;
+  padding: 3px 16px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mac-muted);
+  font: 13px/1.45 var(--mac-font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.16s, background-color 0.16s, box-shadow 0.16s, transform 0.12s ease-out;
+}
+
+html[data-theme='MacOSWindow'] .mac-filters button:hover {
+  color: var(--mac-strong);
+}
+
+html[data-theme='MacOSWindow'] .mac-filters button[aria-pressed='true'] {
+  background: var(--mac-segment-active);
+  color: var(--mac-ink);
+  font-weight: 550;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+html[data-theme='MacOSWindow'] .mac-filters button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+html[data-theme='MacOSWindow'] .mac-month {
+  margin-bottom: 22px;
+}
+
+html[data-theme='MacOSWindow'] .mac-year-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 8px 3px;
+  color: var(--mac-muted);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+
+html[data-theme='MacOSWindow'] .mac-year-title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-year-title a:hover {
+  color: var(--mac-ink);
+}
+
+html[data-theme='MacOSWindow'] .mac-year-title span {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-rows {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  background: var(--mac-card);
+  border: 1px solid var(--mac-card-line);
+  border-radius: 11px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+}
+
+html[data-theme='MacOSWindow'] .mac-post-row a.mac-post-row-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 49px;
+  padding: 9px 15px;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 0.15s;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-row:not(:last-child) a.mac-post-row-link::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 52px;
+  height: 1px;
+  background: var(--mac-line);
+}
+
+html[data-theme='MacOSWindow'] .mac-post-row a.mac-post-row-link:hover {
+  background: var(--mac-row-hover);
+}
+
+html[data-theme='MacOSWindow'] .mac-post-row a.mac-post-row-link:focus-visible {
+  outline-offset: -2px;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 25px;
+  height: 25px;
+  border-radius: 6px;
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.02);
+}
+
+html[data-theme='MacOSWindow'] .mac-post-icon svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.8;
+}
+
+html[data-theme='MacOSWindow'] .mac-tone-layers { background: linear-gradient(150deg, #51d6ab, #00a578); }
+html[data-theme='MacOSWindow'] .mac-tone-terminal { background: linear-gradient(145deg, #60646c, #14151b); }
+html[data-theme='MacOSWindow'] .mac-tone-code { background: linear-gradient(145deg, #67ccff, #0962eb); }
+html[data-theme='MacOSWindow'] .mac-tone-essay { background: linear-gradient(145deg, #ffc057, #ff742f); }
+html[data-theme='MacOSWindow'] .mac-tone-sparkle,
+html[data-theme='MacOSWindow'] .mac-tone-video { background: linear-gradient(145deg, #ba92ff, #6742ee); }
+
+html[data-theme='MacOSWindow'] .mac-post-row b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--mac-ink);
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 1.55;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-row time {
+  flex: none;
+  margin-left: auto;
+  color: var(--mac-muted);
+  font-family: var(--mac-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme='MacOSWindow'] .mac-empty {
+  margin: 0;
+  padding: 46px 16px;
+  color: var(--mac-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+html[data-theme='MacOSWindow'] .mac-inline-link {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mac-link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+html[data-theme='MacOSWindow'] .mac-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 22px 0 4px;
+}
+
+html[data-theme='MacOSWindow'] .mac-pager-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 14px;
+  border: 1px solid var(--mac-card-line);
+  border-radius: 7px;
+  background: var(--mac-card);
+  color: var(--mac-ink);
+  font: 13px/1.45 var(--mac-font);
+  text-decoration: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+html[data-theme='MacOSWindow'] .mac-pager-btn:hover:not(.is-disabled):not(:disabled) {
+  border-color: var(--mac-divider-strong);
+  background: var(--mac-row-hover);
+}
+
+html[data-theme='MacOSWindow'] .mac-pager-btn.is-disabled,
+html[data-theme='MacOSWindow'] .mac-pager-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+html[data-theme='MacOSWindow'] .mac-pager-status {
+  color: var(--mac-muted);
+  font-family: var(--mac-mono);
+  font-size: 12px;
+}
+
+/* ═══ 7. 归档 / 分类 / 标签 ═════════════════════════════════════════════ */
+
+html[data-theme='MacOSWindow'] .mac-taxonomy-desc {
+  margin: -8px 0 20px;
+  color: var(--mac-muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+html[data-theme='MacOSWindow'] .mac-archive-year {
+  margin-bottom: 8px;
+}
+
+html[data-theme='MacOSWindow'] .mac-year-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 26px 0 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-year-heading .mac-year-title {
+  margin: 0;
+  color: var(--mac-strong);
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+html[data-theme='MacOSWindow'] .mac-year-heading > span {
+  color: var(--mac-muted);
+  font-size: 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-archive-block {
+  margin-top: 28px;
+}
+
+html[data-theme='MacOSWindow'] .mac-archive-back {
+  margin-top: 24px;
+}
+
+html[data-theme='MacOSWindow'] .mac-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 10px;
+}
+
+html[data-theme='MacOSWindow'] .mac-block-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--mac-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+html[data-theme='MacOSWindow'] .mac-block-head h2 svg {
+  color: var(--mac-nav-icon);
+}
+
+html[data-theme='MacOSWindow'] .mac-block-head > span {
+  color: var(--mac-muted);
+  font-size: 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-panel-more {
+  color: var(--mac-link);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-tag-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 10px 0 0;
+}
+
+html[data-theme='MacOSWindow'] .mac-tag-cloud a {
+  color: var(--mac-muted);
+  font-family: var(--mac-mono);
+  font-size: 14px;
+  text-decoration: none;
+  transition: color 0.15s;
+}
+
+html[data-theme='MacOSWindow'] .mac-tag-cloud a:hover {
+  color: var(--mac-ink);
+}
+
+html[data-theme='MacOSWindow'] .mac-tag-cloud sup {
+  margin-left: 3px;
+  color: var(--mac-muted);
+  font-size: 10px;
+}
+
+html[data-theme='MacOSWindow'] .mac-tag-cloud--large a {
+  padding: 4px 0;
+  font-size: 15px;
+}
+
+html[data-theme='MacOSWindow'] .mac-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-cat-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--mac-card-line);
+  border-radius: 11px;
+  background: var(--mac-card);
+  color: inherit;
+  text-decoration: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+  transition: border-color 0.15s, background-color 0.15s, transform 0.15s;
+}
+
+html[data-theme='MacOSWindow'] .mac-cat-card:hover {
+  border-color: var(--mac-divider-strong);
+  background: var(--mac-row-hover);
+  transform: translateY(-1px);
+}
+
+html[data-theme='MacOSWindow'] .mac-cat-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--mac-accent-soft);
+  color: var(--mac-link);
+}
+
+html[data-theme='MacOSWindow'] .mac-cat-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+html[data-theme='MacOSWindow'] .mac-cat-copy strong {
+  overflow: hidden;
+  color: var(--mac-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-cat-copy small {
+  overflow: hidden;
+  color: var(--mac-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-cat-count {
+  flex: none;
+  color: var(--mac-muted);
+  font-family: var(--mac-mono);
+  font-size: 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-tag-search {
+  margin-bottom: 18px;
+}
+
+html[data-theme='MacOSWindow'] .mac-tag-search input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--mac-line);
+  border-radius: 7px;
+  background: var(--mac-card);
+  color: var(--mac-ink);
+  font: 14px var(--mac-font);
+  outline: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-tag-search input:focus {
+  border-color: var(--mac-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mac-blue) 18%, transparent);
+}
+
+/* ═══ 8. 文章页 ═════════════════════════════════════════════════════════ */
+
+html[data-theme='MacOSWindow'] .mac-post-detail {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 0 0 40px;
+}
+
+html[data-theme='MacOSWindow'] .mac-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 22px;
+  color: var(--mac-muted);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-back-link:hover {
+  color: var(--mac-link);
+}
+
+html[data-theme='MacOSWindow'] .mac-post-header {
+  margin-bottom: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--mac-line);
+}
+
+html[data-theme='MacOSWindow'] .mac-post-title {
+  margin: 0 0 14px;
+  color: var(--mac-strong);
+  font-size: clamp(21px, 2.2vw, 27px);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-time {
+  color: var(--mac-muted);
+  font-size: 14px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-tag {
+  color: var(--mac-muted);
+  font-family: var(--mac-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  text-decoration: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-tag:hover {
+  color: var(--mac-link);
+}
+
+html[data-theme='MacOSWindow'] .mac-post-stats {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--mac-muted);
+  font-family: var(--mac-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-stats > span,
+html[data-theme='MacOSWindow'] .mac-post-stat-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-stat-link:hover {
+  color: var(--mac-ink);
+}
+
+html[data-theme='MacOSWindow'] .mac-post-summary {
+  margin: 0 0 1.6em;
+  color: var(--mac-muted);
+  font-size: 16px;
+  line-height: 1.8;
+}
+
+/* ── 正文排版 ── */
+
+html[data-theme='MacOSWindow'] .mac-prose {
+  min-width: 0;
+  color: var(--mac-ink);
+  font-size: 16px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose .blog-prose {
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose p {
+  margin: 20px 0;
+  color: var(--mac-ink);
+}
+
+html[data-theme='MacOSWindow'] .mac-prose h1,
+html[data-theme='MacOSWindow'] .mac-prose h2,
+html[data-theme='MacOSWindow'] .mac-prose h3,
+html[data-theme='MacOSWindow'] .mac-prose h4,
+html[data-theme='MacOSWindow'] .mac-prose h5,
+html[data-theme='MacOSWindow'] .mac-prose h6 {
+  color: var(--mac-strong);
+  font-weight: 600;
+  line-height: 1.5;
+  scroll-margin-top: 20px;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose h2 { margin: 32px 0 16px; font-size: 22px; }
+html[data-theme='MacOSWindow'] .mac-prose h3 { margin: 28px 0 14px; font-size: 20px; }
+html[data-theme='MacOSWindow'] .mac-prose h4 { margin: 24px 0 12px; font-size: 18px; }
+html[data-theme='MacOSWindow'] .mac-prose h5,
+html[data-theme='MacOSWindow'] .mac-prose h6 { margin: 24px 0 12px; font-size: 16px; }
+
+html[data-theme='MacOSWindow'] .mac-prose a {
+  color: var(--mac-link);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--mac-link) 45%, transparent);
+  text-underline-offset: 3px;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose a:hover {
+  text-decoration-color: currentColor;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose strong {
+  color: var(--mac-strong);
+  font-weight: 600;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose em {
+  color: var(--mac-muted);
+}
+
+html[data-theme='MacOSWindow'] .mac-prose ul,
+html[data-theme='MacOSWindow'] .mac-prose ol {
+  margin: 20px 0;
+  padding-left: 24px;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose ul { list-style: disc; }
+html[data-theme='MacOSWindow'] .mac-prose ol { list-style: decimal; }
+
+html[data-theme='MacOSWindow'] .mac-prose li {
+  margin: 0.4em 0;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose li::marker {
+  color: var(--mac-muted);
+}
+
+html[data-theme='MacOSWindow'] .mac-prose blockquote {
+  margin: 24px 0;
+  padding: 14px 20px;
+  border-left: 3px solid var(--mac-blue);
+  border-radius: 0 6px 6px 0;
+  background: var(--mac-soft);
+  color: var(--mac-muted);
+  font-style: normal;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose blockquote p {
+  margin: 0 0 0.6em;
+  color: var(--mac-muted);
+}
+
+html[data-theme='MacOSWindow'] .mac-prose blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose hr {
+  margin: 32px 0;
+  border: 0;
+  border-top: 1px solid var(--mac-line);
+}
+
+html[data-theme='MacOSWindow'] .mac-prose img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose .blog-image {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 24px 0;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose .blog-image img {
+  display: block;
+  margin: 0;
+  border-radius: 10px;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose .blog-image-caption {
+  margin-top: 8px;
+  color: var(--mac-muted);
+  font-size: 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose :not(pre) > code,
+html[data-theme='MacOSWindow'] .mac-prose code:not(.code-block-wrapper code) {
+  padding: 0.15em 0.35em;
+  border-radius: 3px;
+  background: var(--mac-code-bg);
+  color: var(--mac-ink);
+  font-family: var(--mac-mono);
+  font-size: 0.88em;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose .code-block-wrapper {
+  margin: 24px 0;
+  overflow: hidden;
+  border: 1px solid var(--mac-card-line);
+  border-radius: 10px;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin: 20px 0;
+  overflow-x: auto;
+  border: 1px solid var(--mac-line);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 6px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose th,
+html[data-theme='MacOSWindow'] .mac-prose td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--mac-line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose tr:last-child td {
+  border-bottom: 0;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose th {
+  background: var(--mac-soft);
+  color: var(--mac-ink);
+  font-weight: 500;
+}
+
+html[data-theme='MacOSWindow'] .mac-prose iframe,
+html[data-theme='MacOSWindow'] .mac-prose video {
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+/* ── 上一篇 / 下一篇 + 相关文章（共享 PostNavigation） ── */
+
+html[data-theme='MacOSWindow'] .mac-post-nav {
+  margin-top: 34px;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-nav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-prev-next {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-prev-next-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 104px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--mac-soft);
+  color: #fff;
+  text-decoration: none;
+  isolation: isolate;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-prev-next-link.next {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-prev-next-cover {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-prev-next-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-prev-next-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(10, 14, 22, 0.68), rgba(10, 14, 22, 0.38));
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-prev-next-link.next .post-prev-next-cover::after {
+  background: linear-gradient(270deg, rgba(10, 14, 22, 0.68), rgba(10, 14, 22, 0.38));
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-prev-next-text {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-width: 78%;
+  padding: 16px 20px;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-prev-next-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-prev-next-link.next .post-prev-next-label {
+  justify-content: flex-end;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-prev-next-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-tab {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--mac-segment);
+  color: var(--mac-muted);
+  font: 12px var(--mac-font);
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-tab:hover:not(:disabled) {
+  color: var(--mac-strong);
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-tab.active {
+  background: var(--mac-segment-active);
+  color: var(--mac-ink);
+  font-weight: 550;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-tab:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-refresh {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mac-muted);
+  cursor: pointer;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-refresh:hover {
+  background: var(--mac-soft);
+  color: var(--mac-ink);
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-card {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--mac-soft);
+  text-decoration: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-card-cover {
+  position: absolute;
+  inset: 0;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-card-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-card-date,
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-card-cat {
+  position: absolute;
+  top: 8px;
+  z-index: 2;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: rgba(12, 16, 24, 0.5);
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 11px;
+  backdrop-filter: blur(6px);
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-card-date { right: 8px; }
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-card-cat {
+  left: 8px;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-card-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  background: linear-gradient(transparent 35%, rgba(8, 12, 20, 0.68));
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-card-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  color: #fff;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-card-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-card-stats {
+  flex: none;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 11px;
+}
+
+html[data-theme='MacOSWindow'] .mac-post-nav .post-related-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 26px 12px;
+  color: var(--mac-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ── 评论区（共享 CommentList / CommentForm 贴合窗口配色） ── */
+
+html[data-theme='MacOSWindow'] .mac-comments {
+  margin-top: 34px;
+  padding-top: 24px;
+  border-top: 1px solid var(--mac-line);
+}
+
+html[data-theme='MacOSWindow'] .mac-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+html[data-theme='MacOSWindow'] .mac-section-head h2 {
+  margin: 0;
+  color: var(--mac-strong);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+html[data-theme='MacOSWindow'] .mac-section-head span {
+  color: var(--mac-muted);
+  font-family: var(--mac-mono);
+  font-size: 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-comments .comment-list-header {
+  margin-right: 0 !important;
+  margin-left: 0 !important;
+  padding: 10px 0 !important;
+  border-bottom-color: var(--mac-line) !important;
+}
+
+html[data-theme='MacOSWindow'] .mac-comments .comment-card {
+  border-radius: 10px !important;
+}
+
+html[data-theme='MacOSWindow'] .mac-comments .comment-card--reply {
+  border-color: var(--mac-line) !important;
+  background: var(--mac-soft) !important;
+}
+
+html[data-theme='MacOSWindow'] .mac-comments .comment-thread {
+  border-radius: 11px;
+}
+
+html[data-theme='MacOSWindow'] .mac-comments .comment-form {
+  overflow: hidden;
+  border-color: var(--mac-card-line) !important;
+  border-radius: 11px;
+  background: var(--mac-card);
+}
+
+html[data-theme='MacOSWindow'] .mac-comments .comment-submit-button {
+  border-radius: 7px !important;
+}
+
+html[data-theme='MacOSWindow'] .mac-comments .comment-compact-input,
+html[data-theme='MacOSWindow'] .mac-comments .comment-compact-textarea {
+  border-radius: 6px !important;
+}
+
+/* ═══ 9. 留言板 ═════════════════════════════════════════════════════════ */
+
+html[data-theme='MacOSWindow'] .mac-guestbook-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 22px;
+  padding: 16px 18px;
+  border: 1px solid var(--mac-card-line);
+  border-radius: 11px;
+  background: var(--mac-card);
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook-intro-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--mac-accent-soft);
+  color: var(--mac-link);
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook-intro h2 {
+  margin: 0 0 4px;
+  color: var(--mac-strong);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook-intro p {
+  margin: 0;
+  color: var(--mac-muted);
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+/* ═══ 10. 站点概览（/dashboard） ════════════════════════════════════════ */
+
+html[data-theme='MacOSWindow'] .mac-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 14px 16px;
+  border: 1px solid var(--mac-card-line);
+  border-radius: 11px;
+  background: var(--mac-card);
+  color: var(--mac-muted);
+  font-size: 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-stat-card svg {
+  margin-bottom: 2px;
+  color: var(--mac-nav-icon);
+}
+
+html[data-theme='MacOSWindow'] .mac-stat-card strong {
+  color: var(--mac-strong);
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme='MacOSWindow'] .mac-dash-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-panel {
+  min-width: 0;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--mac-card-line);
+  border-radius: 11px;
+  background: var(--mac-card);
+}
+
+html[data-theme='MacOSWindow'] .mac-mini-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-mini-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--mac-line);
+  font-size: 13px;
+}
+
+html[data-theme='MacOSWindow'] .mac-mini-list li:last-child {
+  border-bottom: 0;
+}
+
+html[data-theme='MacOSWindow'] .mac-mini-list a {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--mac-ink);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-mini-list a:hover {
+  color: var(--mac-link);
+}
+
+html[data-theme='MacOSWindow'] .mac-mini-list time {
+  flex: none;
+  color: var(--mac-muted);
+  font-family: var(--mac-mono);
+  font-size: 11px;
+}
+
+html[data-theme='MacOSWindow'] .mac-mini-empty {
+  justify-content: center;
+  color: var(--mac-muted);
+}
+
+html[data-theme='MacOSWindow'] .mac-mini-list--comments li {
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+html[data-theme='MacOSWindow'] .mac-mini-list--comments strong {
+  color: var(--mac-ink);
+  font-size: 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-mini-list--comments p {
+  flex: 1;
+  min-width: 120px;
+  margin: 0;
+  overflow: hidden;
+  color: var(--mac-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-dash-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 6px 0 2px;
+}
+
+html[data-theme='MacOSWindow'] .mac-dash-cats a {
+  color: var(--mac-ink);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-dash-cats a:hover {
+  color: var(--mac-link);
+}
+
+html[data-theme='MacOSWindow'] .mac-dash-cats sup {
+  margin-left: 2px;
+  color: var(--mac-muted);
+  font-size: 10px;
+}
+
+/* ═══ 11. 404 页 ════════════════════════════════════════════════════════ */
+
+html[data-theme='MacOSWindow'] .mac-notfound {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  padding: 40px 0 80px;
+  text-align: center;
+}
+
+html[data-theme='MacOSWindow'] .mac-notfound-code {
+  margin: 0;
+  color: var(--mac-muted);
+  font-family: var(--mac-mono);
+  font-size: 64px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  opacity: 0.35;
+}
+
+html[data-theme='MacOSWindow'] .mac-notfound h1 {
+  margin: 14px 0 8px;
+  color: var(--mac-strong);
+  font-size: 23px;
+  font-weight: 650;
+}
+
+html[data-theme='MacOSWindow'] .mac-notfound p {
+  margin: 0;
+  color: var(--mac-muted);
+  font-size: 14px;
+}
+
+html[data-theme='MacOSWindow'] .mac-notfound-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+html[data-theme='MacOSWindow'] .mac-notfound-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border: 1px solid var(--mac-card-line);
+  border-radius: 7px;
+  background: var(--mac-card);
+  color: var(--mac-ink);
+  font-size: 13px;
+  text-decoration: none;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+html[data-theme='MacOSWindow'] .mac-notfound-btn:hover {
+  border-color: var(--mac-divider-strong);
+  background: var(--mac-row-hover);
+}
+
+html[data-theme='MacOSWindow'] .mac-notfound-btn--solid {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+}
+
+html[data-theme='MacOSWindow'] .mac-notfound-btn--solid:hover {
+  border-color: var(--color-primary-hover);
+  background: var(--color-primary-hover);
+  color: var(--color-primary-text);
+}
+
+/* ═══ 12. 搜索弹窗（⌘K） ════════════════════════════════════════════════ */
+
+html[data-theme='MacOSWindow'] .mac-search-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding-top: 10vh;
+}
+
+html[data-theme='MacOSWindow'] .mac-search-modal-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: var(--mac-modal-overlay);
+  backdrop-filter: blur(5px);
+  cursor: default;
+  animation: mac-fade-in 0.16s ease-out;
+}
+
+html[data-theme='MacOSWindow'] .mac-search-modal-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: 90%;
+  max-width: 580px;
+  max-height: 80vh;
+  overflow: hidden;
+  border: 1px solid var(--mac-divider-strong);
+  border-radius: 10px;
+  background: var(--mac-card);
+  color: var(--mac-ink);
+  box-shadow: 0 24px 90px rgba(0, 0, 0, 0.25);
+  animation: mac-modal-in 0.18s ease-out;
+}
+
+html[data-theme='MacOSWindow'] .mac-search-modal-header {
+  flex-shrink: 0;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--mac-line);
+}
+
+html[data-theme='MacOSWindow'] .mac-search-box {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+html[data-theme='MacOSWindow'] .mac-search-icon {
+  flex-shrink: 0;
+  color: var(--mac-muted);
+}
+
+html[data-theme='MacOSWindow'] .mac-search-box input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--mac-ink);
+  font: 16px var(--mac-font);
+}
+
+html[data-theme='MacOSWindow'] .mac-search-box input::placeholder {
+  color: var(--mac-muted);
+}
+
+html[data-theme='MacOSWindow'] .mac-search-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 8px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--mac-muted);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+html[data-theme='MacOSWindow'] .mac-search-close:hover {
+  background: var(--mac-soft);
+  color: var(--mac-ink);
+}
+
+html[data-theme='MacOSWindow'] .mac-search-results {
+  flex: 1;
+  padding: 6px 18px 18px;
+  overflow-y: auto;
+}
+
+html[data-theme='MacOSWindow'] .mac-search-tip,
+html[data-theme='MacOSWindow'] .mac-search-tips {
+  color: var(--mac-muted);
+  font-size: 14px;
+  line-height: 1.9;
+  padding: 16px 0;
+}
+
+html[data-theme='MacOSWindow'] .mac-search-tips p {
+  margin: 8px 0;
+}
+
+html[data-theme='MacOSWindow'] .mac-search-tips kbd {
+  padding: 2px 6px;
+  border: 1px solid var(--mac-divider-strong);
+  border-radius: 3px;
+  background: var(--mac-soft);
+  color: var(--mac-ink);
+  font-family: var(--mac-mono);
+  font-size: 12px;
+}
+
+html[data-theme='MacOSWindow'] .mac-search-result {
+  padding: 16px 0;
+  border-top: 1px solid var(--mac-line);
+}
+
+html[data-theme='MacOSWindow'] .mac-search-result:first-child {
+  border-top: 0;
+}
+
+html[data-theme='MacOSWindow'] .mac-search-result-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+html[data-theme='MacOSWindow'] .mac-search-result-title {
+  flex: 1;
+  color: var(--mac-strong);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.6;
+  text-decoration: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-search-result-title:hover {
+  color: var(--mac-link);
+}
+
+html[data-theme='MacOSWindow'] .mac-search-result-date {
+  flex: none;
+  color: var(--mac-muted);
+  font-family: var(--mac-mono);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+html[data-theme='MacOSWindow'] .mac-search-result-desc {
+  margin: 8px 0 0;
+  color: var(--mac-muted);
+  font-size: 14px;
+  line-height: 1.9;
+}
+
+@keyframes mac-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes mac-modal-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ═══ 13. 共享页面标题 / 基础页面适配 ══════════════════════════════════ */
+
+html[data-theme='MacOSWindow'] .blog-page-title {
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 22px;
+  padding: 0 0 14px;
+  border-bottom: 1px solid var(--mac-line);
+  background: transparent;
+}
+
+html[data-theme='MacOSWindow'] .blog-page-title-rail {
+  display: none;
+}
+
+html[data-theme='MacOSWindow'] .blog-page-title-icon {
+  color: var(--mac-link);
+}
+
+html[data-theme='MacOSWindow'] .blog-page-title-text {
+  color: var(--mac-strong);
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+html[data-theme='MacOSWindow'] .blog-page-title-subtitle,
+html[data-theme='MacOSWindow'] .blog-page-title-meta {
+  color: var(--mac-muted);
+  font-size: 12px;
+}
+
+html[data-theme='MacOSWindow'] .blog-page-title-side {
+  flex-wrap: wrap;
+}
+
+html[data-theme='MacOSWindow'] .about-page .about-wrap {
+  padding: 0 0 32px;
+}
+
+html[data-theme='MacOSWindow'] .about-page .about-hero,
+html[data-theme='MacOSWindow'] .about-page .about-section {
+  border-color: var(--mac-card-line);
+  border-radius: 11px;
+  background: var(--mac-card);
+}
+
+html[data-theme='MacOSWindow'] .about-page .about-hero::before,
+html[data-theme='MacOSWindow'] .about-page .about-section::before {
+  display: none;
+}
+
+html[data-theme='MacOSWindow'] .footprint-page {
+  background: transparent;
+}
+
+/* ═══ 14. 响应式 ════════════════════════════════════════════════════════ */
+
+@media (max-width: 960px), (max-height: 650px) {
+  html[data-theme='MacOSWindow'] .mac-theme {
+    padding: 0;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-window {
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-window {
+    grid-template-columns: 193px minmax(0, 1fr);
+  }
+
+  html[data-theme='MacOSWindow'] .mac-content-inner {
+    width: calc(100% - 44px);
+  }
+}
+
+@media (max-width: 760px) {
+  html[data-theme='MacOSWindow'] .mac-window {
+    grid-template-columns: 0 minmax(0, 1fr);
+  }
+
+  html[data-theme='MacOSWindow'] .mac-sidebar {
+    position: absolute;
+    top: 54px;
+    left: 0;
+    z-index: 50;
+    width: min(300px, 85vw);
+    height: calc(100% - 54px);
+    padding-top: 10px;
+    border-right: 1px solid var(--mac-sidebar-line);
+    box-shadow: 10px 16px 36px rgba(0, 0, 0, 0.18);
+    transform: translateX(-105%);
+    transition: transform 0.22s ease;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-window[data-sidebar-open='1'] .mac-sidebar {
+    transform: translateX(0);
+  }
+
+  html[data-theme='MacOSWindow'] .mac-lights {
+    display: none;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-sidebar {
+    scrollbar-width: none;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-sidebar-scrim {
+    position: absolute;
+    inset: 54px 0 0;
+    z-index: 49;
+    display: block;
+    padding: 0;
+    border: 0;
+    background: var(--mac-modal-overlay);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-window[data-sidebar-open='1'] .mac-sidebar-scrim {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-menu-toggle {
+    display: inline-flex;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-toolbar {
+    gap: 6px;
+    padding: 0 10px;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-tool-btn,
+  html[data-theme='MacOSWindow'] .mac-find {
+    width: 38px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-find span,
+  html[data-theme='MacOSWindow'] .mac-find kbd {
+    display: none;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-nav-link {
+    height: 42px;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-content-inner {
+    width: calc(100% - 32px);
+  }
+
+  html[data-theme='MacOSWindow'] .mac-page-body {
+    margin: 20px auto 32px;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-heading {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 10px 16px;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-heading h1 {
+    font-size: 19px;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-filters button {
+    padding: 4px 10px;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-post-row a.mac-post-row-link {
+    gap: 9px;
+    padding: 11px;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-post-row b {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-post-row:not(:last-child) a.mac-post-row-link::after {
+    left: 45px;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-footer {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-footer-side {
+    align-items: flex-start;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-footer-links {
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-cat-grid {
+    grid-template-columns: 1fr;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-dash-grid {
+    grid-template-columns: 1fr;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  html[data-theme='MacOSWindow'] .mac-post-detail {
+    max-width: none;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-post-nav .post-prev-next {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html[data-theme='MacOSWindow'] .mac-post-nav .post-related-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  html[data-theme='MacOSWindow'] .mac-post-nav .post-prev-next-text {
+    max-width: 88%;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-search-modal {
+    padding-top: 5vh;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-search-modal-content {
+    width: 95%;
+    max-height: 85vh;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-search-modal-header {
+    padding: 1rem;
+  }
+
+  html[data-theme='MacOSWindow'] .mac-search-results {
+    padding: 0.75rem 1rem 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme='MacOSWindow'] *,
+  html[data-theme='MacOSWindow'] *::before,
+  html[data-theme='MacOSWindow'] *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

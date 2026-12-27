@@ -7,6 +7,8 @@
 
 ## 未发布
 
+- **新增内置主题「MacOS窗口」**：参考 zishu.me 的 macOS 窗口风格定制。桌面底色上是一扇圆角窗口，左侧会话侧栏带红黄绿三色灯与站点资料，顶部 54px 工具栏提供浅色 / 深色 / 跟随系统切换和 ⌘K 搜索弹窗，右侧内容区为最近文章月度分组列表、归档 / 分类 / 标签页、长文阅读页与评论区、留言板和站点概览。主题注册进 `BLOG_THEME_NAMES`（id 为 `MacOSWindow`，后台显示名「MacOS窗口」），同步 public 样式与 `.br` / `.gz` 预压缩产物。
+
 - **足迹页地图也不再是白底**：站长反馈顶端透明后地图那一块仍是一整张白纸。CDP 实测 `.footprint-map` / `.footprint-map-layer` 本身透明，白底来自高德 `AMap.Map` 注入容器的 `#f1f1f1` + 网格占位图，以及瓦片自身的米白陆地；只把容器背景改透明（对照实验）地图仍是米白。现于 ShanYing 浅色模式下把 `.footprint-map-layer` 设为 `mix-blend-mode: multiply`，白/米白与网格纸相乘后透出纸色，而国界、海洋、定位点照常保留；高德容器占位背景一并置透明，暗色模式（`data-shanying-mode=dark` 或系统深色）不混合以免地图发黑，Azure 不受影响。山映主题版本升 1.3.86 并同步 public 样式及 .br/.gz；静态守卫增 1 条，全套 680 测试 + 109 守卫 + `bun run verify` 全绿。
 
 - **足迹页顶端区域改为透明背景**：站长截图指出「足迹」标题栏那一块仍是白底。CDP 实测 `.footprint-search` 与 `.blog-page-title` 本就透明，白色来自 `globals.css` / `_base` 基线给 `.footprint-page` 铺的 `--color-bg-card`（山映下纯白），把 `.sy-main` 的网格纸背景整块盖住，顶端因此像一张白卡片、与归档 / 说说 / 订阅的 bar 型标题栏不一致。现只在 ShanYing 主题下把 `.footprint-page` 背景设为 `transparent`，网格纸透出来；地图与时间线卡片自带底色不受影响，Azure 仍走自己的白底卡片。山映主题版本升 1.3.85 并同步 public 样式及 .br/.gz；`web-guards.lint.test.ts` 增 1 条静态守卫钉住这条覆盖规则，全套 680 测试 + 108 守卫 + `bun run verify` 全绿。
