@@ -145,7 +145,7 @@ function GoodsSection({ items }: { items?: AboutGoodsItem[] }) {
 }
 
 export default function AboutContent({ goodsItems, musicItems }: { goodsItems?: AboutGoodsItem[]; musicItems?: any[] } = {}) {
-  const { options, owner, site, archiveStats } = useThemeContext();
+  const { options, owner, site, archiveStats, pages } = useThemeContext();
   const config = parseAboutConfig(options.page_about_config);
   const aboutMode = config.mode === 'markdown' ? 'markdown' : 'template';
   const profile = config.profile || {};
@@ -185,7 +185,7 @@ export default function AboutContent({ goodsItems, musicItems }: { goodsItems?: 
               ) : null}
             </div>
           </section>
-          <GoodsSection items={goodsItems} />
+          {pages['/goods'] && <GoodsSection items={goodsItems} />}
         </div>
       ) : (
         <div className="about-wrap about-page-body">
@@ -276,17 +276,19 @@ export default function AboutContent({ goodsItems, musicItems }: { goodsItems?: 
           </div>
         </section>
 
-        <GoodsSection items={goodsItems} />
+        {pages['/goods'] && <GoodsSection items={goodsItems} />}
 
-<section className="about-section">
-          <div className="about-section-head">
-            <i className="fa-sharp fa-light fa-music" aria-hidden="true" />
-            <h3>最近喜欢</h3>
-          </div>
-          <Suspense fallback={null}>
-            <AboutMusicPlayer items={musicItems} />
-          </Suspense>
-        </section>
+        {pages['/music'] && (
+          <section className="about-section">
+            <div className="about-section-head">
+              <i className="fa-sharp fa-light fa-music" aria-hidden="true" />
+              <h3>最近喜欢</h3>
+            </div>
+            <Suspense fallback={null}>
+              <AboutMusicPlayer items={musicItems} />
+            </Suspense>
+          </section>
+        )}
         </div>
       )}
     </div>

@@ -72,8 +72,18 @@ function buildSections(menu: MenuItem[] | undefined): SidebarSection[] {
 
 export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  const { site, owner, menus } = useThemeContext();
-  const sections = buildSections(menus.header);
+  const { site, owner, menus, pages } = useThemeContext();
+  const visibleFallback = FALLBACK_SECTIONS
+    .map((section) => ({
+      ...section,
+      links: section.links.filter((link) => {
+        if (!link.href.startsWith('/') || link.href.startsWith('//')) return true;
+        const path = `/${link.href.replace(/^\/+/, '').split(/[?#]/, 1)[0].replace(/\/+$/, '')}`;
+        return (pages as Record<string, boolean>)[path] !== false;
+      }),
+    }))
+    .filter((section) => section.links.length > 0);
+  const sections = menus.header?.length ? buildSections(menus.header) : visibleFallback;
 
   const siteName = site.title || 'Utterlog';
   const avatar = owner.avatar || site.logo || '';

@@ -7,6 +7,8 @@
 
 ## 未发布
 
+- **后台关闭的内置页面现在真正 404**：此前后台「页面」管理的启用开关（`page_about`、`page_moments` 等）只有留言板 / Coding 零星判断，且留言板读取的白名单上下文里根本没有 `page_guestbook`，导致关闭「关于」「音乐」「影视」「相册」「足迹」等页面后直链仍能打开、菜单和 sitemap 里也照常出现。现新增 `app/shared/page-visibility.ts` 作为唯一口径（缺省启用，足迹需 `footprint_enabled === 'true'`）：公共页 loader 对已关闭的内置页面统一返回 not-found（404），服务端构建主题上下文时过滤所有菜单（含子菜单）里指向已关闭页面的条目并通过 `ctx.pages` 下发开关状态，sitemap 同步剔除已关闭页面；关于页里的好物 / 音乐板块跟随 `page_goods` / `page_music` 隐藏；MacOSWindow 侧栏与页脚的内置兜底链接也按开关过滤。新增页面开关与菜单过滤回归测试、sitemap 关闭页面用例；全套 685 测试 + 109 守卫全绿。
+
 - **新增内置主题「MacOS窗口」**：参考 zishu.me 的 macOS 窗口风格定制。桌面底色上是一扇圆角窗口，左侧会话侧栏带红黄绿三色灯与站点资料，顶部 54px 工具栏提供浅色 / 深色 / 跟随系统切换和 ⌘K 搜索弹窗，右侧内容区为最近文章月度分组列表、归档 / 分类 / 标签页、长文阅读页与评论区、留言板和站点概览。主题注册进 `BLOG_THEME_NAMES`（id 为 `MacOSWindow`，后台显示名「MacOS窗口」），同步 public 样式与 `.br` / `.gz` 预压缩产物。
 
 - **足迹页地图也不再是白底**：站长反馈顶端透明后地图那一块仍是一整张白纸。CDP 实测 `.footprint-map` / `.footprint-map-layer` 本身透明，白底来自高德 `AMap.Map` 注入容器的 `#f1f1f1` + 网格占位图，以及瓦片自身的米白陆地；只把容器背景改透明（对照实验）地图仍是米白。现于 ShanYing 浅色模式下把 `.footprint-map-layer` 设为 `mix-blend-mode: multiply`，白/米白与网格纸相乘后透出纸色，而国界、海洋、定位点照常保留；高德容器占位背景一并置透明，暗色模式（`data-shanying-mode=dark` 或系统深色）不混合以免地图发黑，Azure 不受影响。山映主题版本升 1.3.86 并同步 public 样式及 .br/.gz；静态守卫增 1 条，全套 680 测试 + 109 守卫 + `bun run verify` 全绿。

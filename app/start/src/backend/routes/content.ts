@@ -3,6 +3,7 @@ import { config, table } from '../config';
 import { many, one } from '../db/helpers';
 import { readResolvedOptionMap } from '../services/options';
 import { naiveWallClockString } from '../wall-clock';
+import { isBuiltinPagePathDisabled } from '@shared/page-visibility';
 
 async function optionMap(includeSensitive: boolean) {
   return readResolvedOptionMap(includeSensitive);
@@ -595,7 +596,8 @@ export async function sitemapXmlResponse() {
   // 一起下发），独立的 /goods 页面早已下线。留在 sitemap 里就是一条必然 404
   // 的死链，搜索引擎抓一次扣一次分。
   for (const path of ['/about', '/archives', '/films', '/moments', '/guestbook', '/footprints', '/coding', '/links', '/albums', '/music', '/books', '/games', '/movies', '/feeds']) {
-    if (path === '/guestbook' && opts.page_guestbook === 'false') continue;
+    // 后台关闭的内置页面不出现在 sitemap 里（与前台 404 口径一致）。
+    if (isBuiltinPagePathDisabled(path, opts)) continue;
     items.push({ loc: `${site}${path}`, lastmod: staticLastmod, changefreq: 'weekly', priority: '0.6' });
   }
   const posts = await many<Record<string, unknown>>(

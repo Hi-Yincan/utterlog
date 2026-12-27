@@ -15,6 +15,7 @@ import {
   searchPublicPosts,
 } from '@backend/public-read';
 import { requestIp } from '@backend/request-ip';
+import { builtinPageVisibility, type BuiltinPagePath } from '@shared/page-visibility';
 import { codingPayload } from '@backend/routes/coding';
 import { table } from '@backend/config';
 import { many } from '@backend/db/helpers';
@@ -445,19 +446,22 @@ export const loadStartPublicPage = createServerFn({ method: 'GET' })
   });
 
 async function resolvePublicPage(ctx: ThemeContextData | null, data: PublicPageRequest): Promise<PublicPageBody> {
+    // 内置页面在后台「页面」管理里的开关：关闭后直接 404，不再渲染页面。
+    const pages = ctx?.pages ?? builtinPageVisibility(await optionsFallback());
 
     if (data.kind === 'home') {
       return homeRoute(ctx, Math.max(1, Number(data.page) || 1));
     }
 
     if (data.kind === 'post' || data.kind === 'film') {
+      if (data.kind === 'film' && !pages['/films']) return { kind: 'not-found', pathname: `/films/${data.slug}` };
       const post = await postBySlug(data.slug, data.kind === 'post' ? postReader() : null);
       if (!post) return { kind: 'not-found', pathname: data.kind === 'film' ? `/films/${data.slug}` : `/posts/${data.slug}` };
       return { kind: 'post', post };
     }
 
     if (data.kind === 'archives') {
-      if (!ctx) return { kind: 'not-found', pathname: '/archives' };
+      if (!ctx || !pages['/archives']) return { kind: 'not-found', pathname: '/archives' };
       const res = await safe((signal) => listPosts({ perPage: 500, status: 'publish', fields: 'summary', signal }), emptyPostList(1, 500));
       return { kind: 'archives', posts: dataOf<any[]>(res, []) };
     }
@@ -497,12 +501,13 @@ async function resolvePublicPage(ctx: ThemeContextData | null, data: PublicPageR
     }
 
     if (data.kind === 'about') {
+      if (!pages['/about']) return { kind: 'not-found', pathname: '/about' };
       // 「最近更新」列表：随页面一起下发最新三篇文章，主题的关于页直接渲染。
-      // 好物板块（原独立 /goods 页并入关于页）也在此一并下发。
+      // 好物板块（原独立 /goods 页并入关于页）与音乐板块同样受各自页面开关控制。
       const [res, goodsRes, musicRes] = await Promise.all([
         safe((signal) => listPosts({ perPage: 3, status: 'publish', fields: 'summary', signal }), emptyPostList(1, 3)),
-        safe((signal) => listPublicContent('goods', { perPage: 60, signal }), emptyContentList(1, 60)),
-        safe((signal) => listPublicContent('music', { perPage: 60, signal }), emptyContentList(1, 60)),
+        pages['/goods'] ? safe((signal) => listPublicContent('goods', { perPage: 60, signal }), emptyContentList(1, 60)) : Promise.resolve(emptyContentList(1, 60)),
+        pages['/music'] ? safe((signal) => listPublicContent('music', { perPage: 60, signal }), emptyContentList(1, 60)) : Promise.resolve(emptyContentList(1, 60)),
       ]);
       return {
         kind: 'about',
@@ -513,7 +518,7 @@ async function resolvePublicPage(ctx: ThemeContextData | null, data: PublicPageR
     }
 
     if (data.kind === 'guestbook') {
-      if (ctx?.options.page_guestbook === 'false') return { kind: 'not-found', pathname: '/guestbook' };
+      if (!pages['/guestbook']) return { kind: 'not-found', pathname: '/guestbook' };
       const thread = await guestbookThread();
       const stats = await safe(guestbookStats(thread.id), { authors: 0, lastAt: 0 });
       return {
@@ -526,16 +531,19 @@ async function resolvePublicPage(ctx: ThemeContextData | null, data: PublicPageR
     }
 
     if (data.kind === 'coding') {
+      if (!pages['/coding']) return { kind: 'not-found', pathname: '/coding' };
       const coding = await safe(codingPayload(false), {}, 10_000);
       return { kind: 'coding', data: coding, timeZone: ctx?.timeZone || 'UTC' };
     }
 
     if (data.kind === 'footprints') {
+      if (!pages['/footprints']) return { kind: 'not-found', pathname: '/footprints' };
       const footprints = await safe((signal) => listPublicFootprints({ signal }), []);
       return { kind: 'footprints', rows: footprints };
     }
 
     if (data.kind === 'moments') {
+      if (!pages['/moments']) return { kind: 'not-found', pathname: '/moments' };
       const res = await safe((signal) => listMoments({ perPage: 50, signal }), emptyMomentList(1, 50));
       const body = dataOf<any>(res, []);
       const moments = Array.isArray(body) ? body : body.moments || [];
@@ -543,10 +551,12 @@ async function resolvePublicPage(ctx: ThemeContextData | null, data: PublicPageR
     }
 
     if (data.kind === 'links') {
+      if (!pages['/links']) return { kind: 'not-found', pathname: '/links' };
       const res = await safe((signal) => listPublicContent('links', { perPage: 500, signal }), emptyContentList(1, 500));
       return { kind: 'client', page: 'links', items: dataOf<any[]>(res, []) };
     }
     if (data.kind === 'feeds') {
+      if (!pages['/feeds']) return { kind: 'not-found', pathname: '/feeds' };
       // 订阅页。这一页整页都是客户端自己取数渲染的（三套主题视图都在
       // 挂载后调 /api/v1/... 拉条目），SSR 阶段塞进来的分组数据从头到尾
       // 没有消费方 —— 78 个订阅 × 3 条的摘要文本曾占掉整页 93% 的字节，
@@ -560,20 +570,27 @@ async function resolvePublicPage(ctx: ThemeContextData | null, data: PublicPageR
       return { kind: 'friends', friends: feed.friends, total: feed.total, withPosts: feed.withPosts };
     }
     if (data.kind === 'albums') {
+      if (!pages['/albums']) return { kind: 'not-found', pathname: '/albums' };
       const res = await safe((signal) => listPublicContent('albums', { perPage: 500, signal }), emptyContentList(1, 500));
       return { kind: 'client', page: 'albums', items: dataOf<any[]>(res, []) };
     }
     if (data.kind === 'music') {
+      if (!pages['/music']) return { kind: 'not-found', pathname: '/music' };
       const res = await safe((signal) => listPublicContent('music', { perPage: 100, signal }), emptyContentList(1, 100));
       return { kind: 'client', page: 'music', items: dataOf<any[]>(res, []) };
     }
 
     if (data.kind === 'shelf') {
+      if (data.shelf !== 'games') {
+        const shelfPage = `/${data.shelf}` as BuiltinPagePath;
+        if (!pages[shelfPage]) return { kind: 'not-found', pathname: shelfPage };
+      }
       const res = await safe((signal) => listPublicContent(data.shelf, { perPage: 60, signal }), emptyContentList(1, 60));
       return { kind: 'shelf', shelf: data.shelf, items: dataOf<any[]>(res, []) };
     }
 
     if (data.kind === 'films') {
+      if (!pages['/films']) return { kind: 'not-found', pathname: '/films' };
       const page = Math.max(1, Number(data.page) || 1);
       const perPage = 24;
       const filters = {

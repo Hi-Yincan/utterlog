@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from 'react';
 import type { BlogThemeAccent } from '@shared/blog-theme';
+import { builtinPageVisibility, type BuiltinPagePath } from '@shared/page-visibility';
 
 export interface MenuItem {
   href: string;
@@ -57,6 +58,8 @@ export interface ThemeContextData {
     socials: Record<string, string>;
   };
   menus: Record<string, MenuItem[]>;
+  /** 后台「页面」管理的内置页面开关状态（服务端已按选项算好）。 */
+  pages: Record<BuiltinPagePath, boolean>;
   categories: Category[];
   tags: Tag[];
   archiveStats: ArchiveStats;
@@ -98,6 +101,7 @@ export function useThemeContext(): ThemeContextData {
       site: { title: 'Utterlog', subtitle: '', description: '', url: '', logo: '', darkLogo: '', favicon: '' },
       owner: { nickname: '', bio: '', avatar: '', url: '', socials: {} },
       menus: {},
+      pages: builtinPageVisibility({}),
       categories: [],
       tags: [],
       archiveStats: { post_count: 0, comment_count: 0, word_count: 0, days: 0, total_views: 0, heatmap: [] },

@@ -4,7 +4,7 @@ import Link from '@/components/AppLink';
 import { useThemeContext } from '@/lib/theme-context';
 
 export default function Footer() {
-  const { site, menus } = useThemeContext();
+  const { site, menus, pages } = useThemeContext();
   const footerItems = menus.footer || [];
   const year = new Date().getFullYear();
   const siteName = site.title || 'Utterlog';
@@ -13,7 +13,7 @@ export default function Footer() {
     { href: '/feed', label: 'RSS' },
     { href: '/archives', label: '归档' },
     { href: '/about', label: '关于' },
-  ];
+  ].filter((item) => (pages as Record<string, boolean>)[item.href] !== false);
   const items = footerItems.length ? footerItems : fallbackItems;
 
   return (

@@ -15,6 +15,7 @@ import { beforeAll, describe, expect, mock, test } from 'bun:test';
 
 /** 记录后端实际发出的 SQL，用来断言过滤条件确实下到了数据库那一层。 */
 const capturedQueries: string[] = [];
+let mockedOptions: Record<string, string> = { site_url: 'https://example.test' };
 
 mock.module('../src/backend/db/helpers', () => ({
   one: async () => null,
@@ -38,8 +39,8 @@ mock.module('../src/backend/db/helpers', () => ({
 }));
 
 mock.module('../src/backend/services/options', () => ({
-  readResolvedOptionMap: async () => ({ site_url: 'https://example.test' }),
-  readOptionMap: async () => ({ site_url: 'https://example.test' }),
+  readResolvedOptionMap: async () => mockedOptions,
+  readOptionMap: async () => mockedOptions,
   isSensitiveOptionName: () => false,
   optionValue: async (_name: string, fallback = '') => fallback,
 }));
@@ -72,5 +73,22 @@ describe('sitemap 的 URL 集合', () => {
     const xml = await response.text();
     expect(xml).toContain('https://example.test/tags/workbuddy');
     expect(xml).toContain('https://example.test/categories/travel');
+  });
+
+  test('后台关闭的内置页面不出现在 sitemap 里', async () => {
+    mockedOptions = { site_url: 'https://example.test', page_about: 'false', page_moments: 'false', page_music: 'false' };
+    try {
+      const response = await content.sitemapXmlResponse();
+      const xml = await response.text();
+      expect(xml).not.toContain('https://example.test/about<');
+      expect(xml).not.toContain('https://example.test/moments<');
+      expect(xml).not.toContain('https://example.test/music<');
+      // 未关闭的页面照常保留（足迹缺省未启用，不在 sitemap 里）
+      expect(xml).toContain('https://example.test/archives<');
+      expect(xml).toContain('https://example.test/links<');
+      expect(xml).not.toContain('https://example.test/footprints<');
+    } finally {
+      mockedOptions = { site_url: 'https://example.test' };
+    }
   });
 });

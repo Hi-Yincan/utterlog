@@ -6,6 +6,7 @@ import {
   THEME_TAG_FIELDS,
 } from '@backend/theme-context-fields';
 import type { MenuItem, ThemeContextData } from '@/lib/theme-context';
+import { builtinPageVisibility, filterMenuForVisibility } from '@shared/page-visibility';
 import { DEFAULT_THEME, getThemeManifest, resolveBlogTheme } from '@/lib/theme';
 import { resolveSiteTimeZone } from '@/lib/timezone';
 
@@ -123,9 +124,13 @@ export async function loadStartThemeContextDirect(): Promise<ThemeContextData> {
   const stats = snap.stats;
   const ownerData = snap.owner;
 
+  const pages = builtinPageVisibility(opts);
   const menus: Record<string, MenuItem[]> = {};
   for (const key of Object.keys(opts)) {
-    if (key.startsWith('menu_')) menus[key.replace('menu_', '')] = parseMenu(opts[key]);
+    if (key.startsWith('menu_')) {
+      // 后台关闭的内置页面不进任何菜单（即使菜单配置里还留着旧条目）。
+      menus[key.replace('menu_', '')] = filterMenuForVisibility(parseMenu(opts[key]), opts);
+    }
   }
 
   expandSocialLinks(opts);
@@ -172,6 +177,7 @@ export async function loadStartThemeContextDirect(): Promise<ThemeContextData> {
       socials,
     },
     menus,
+    pages,
     categories: pickThemeMetas(categories, THEME_CATEGORY_FIELDS) as unknown as ThemeContextData['categories'],
     tags: pickThemeMetas(tags, THEME_TAG_FIELDS) as unknown as ThemeContextData['tags'],
     locale: opts.site_locale || 'zh-CN',
