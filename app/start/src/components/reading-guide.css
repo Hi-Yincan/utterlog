@@ -1,0 +1,174 @@
+/* Contain the navigation decision to the actual space left by the blog sidebar. */
+.reading-guide {
+  --rg-text: var(--mac-ink, var(--color-text-main, #202124));
+  --rg-muted: var(--mac-muted, var(--color-text-sub, #62626b));
+  --rg-line: var(--mac-line, var(--color-border, #e4e5e9));
+  --rg-tint: var(--mac-soft, var(--color-bg-soft, #f3f4f6));
+  --rg-paper: var(--mac-card, var(--color-bg-card, #fff));
+  --rg-link: var(--mac-link, var(--color-primary, #065eb5));
+  --rg-mono: var(--mac-mono, ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace);
+  container: reading / inline-size;
+  color: var(--rg-text);
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.reading-guide :is(h1, h2, h3, p, dl, dd, pre) { margin: 0; }
+.reading-guide :is(h1, h2, h3) { font-weight: 620; line-height: 1.5; }
+.reading-guide :is(a, button, select, pre, summary):focus-visible { outline: 2px solid var(--rg-link); outline-offset: 2px; }
+.reading-guide a { color: var(--rg-link); text-decoration: none; }
+.reading-guide a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.reading-guide button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+}
+.reading-guide code { background: none; padding: 0; font-family: var(--rg-mono); font-size: .94em; color: inherit; }
+.reading-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--rg-line);
+}
+.reading-heading h1 { font-size: var(--mac-page-title, 23px); letter-spacing: -.02em; }
+.reading-heading a { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; font-size: 13px; }
+.reading-heading p { flex: 1 0 100%; color: var(--rg-muted); font-size: 13px; }
+
+.reading-layout {
+  display: grid;
+  grid-template-columns: 142px minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+  padding-top: 22px;
+}
+.reading-nav { display: grid; gap: 17px; }
+.reading-nav h2 {
+  padding: 2px 10px 5px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--rg-muted);
+}
+.reading-nav a {
+  display: block;
+  border-radius: 6px;
+  color: var(--rg-text);
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.reading-nav a:hover { background: var(--rg-tint); text-decoration: none; }
+.reading-nav a[aria-current='page'] {
+  background: var(--mac-accent-soft, var(--rg-tint));
+  color: var(--rg-link);
+  font-weight: 570;
+}
+.reading-select { display: none; }
+.reading-detail { min-width: 0; }
+.reading-detail h2 { font-size: 19px; letter-spacing: -.015em; }
+.reading-detail h3 { font-size: 14px; }
+.reading-detail > p { margin: 8px 0 0; }
+.reading-path, .reading-controls { display: flex; align-items: center; gap: 8px; }
+.reading-path { margin-top: 5px; font-size: 14px; }
+.reading-path strong { color: var(--rg-link); letter-spacing: .04em; margin-right: 4px; }
+.reading-guide .reading-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  flex: none;
+  min-height: 32px;
+  width: 32px;
+  color: var(--rg-muted);
+  border-radius: 6px;
+}
+.reading-guide .reading-copy:hover { background: var(--rg-tint); color: var(--rg-text); }
+.reading-copy span:not(:empty) {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  padding: 3px 8px;
+  background: var(--rg-text);
+  color: var(--rg-paper);
+  border-radius: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.reading-example, .reading-fields { margin-top: 23px; }
+.reading-controls { margin-bottom: 6px; }
+.reading-controls h3 { margin-right: auto; }
+.reading-options { display: flex; gap: 2px; font-size: 12px; color: var(--rg-muted); }
+.reading-options :is(button, span) { padding: 4px 8px; border-radius: 5px; }
+.reading-options button:hover { color: var(--rg-text); }
+.reading-options button[aria-pressed='true'] { background: var(--rg-tint); color: var(--rg-text); font-weight: 550; }
+.reading-example pre {
+  font-family: var(--rg-mono);
+  font-size: 13px;
+  line-height: 1.7;
+  padding: 14px 16px;
+  background: var(--rg-tint);
+  border-radius: 8px;
+  color: var(--rg-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+  user-select: text;
+}
+.reading-fields summary {
+  cursor: pointer;
+  font-weight: 570;
+  padding: 9px 0;
+  border-block: 1px solid var(--rg-line);
+}
+.reading-fields[open] summary { border-bottom: none; }
+.reading-fields summary::marker { color: var(--rg-muted); }
+.reading-fields summary code { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--rg-muted); }
+.reading-fields dl { margin-top: 8px; }
+.reading-fields dl > div {
+  display: grid;
+  grid-template-columns: minmax(114px, 25%) 1fr;
+  gap: 12px;
+  padding: 10px 0;
+  font-size: 13px;
+  border-top: 1px solid var(--rg-line);
+}
+.reading-fields dt { font-weight: 560; }
+.reading-fields small { display: block; font-size: 11px; font-family: var(--rg-mono); color: var(--rg-muted); font-weight: 400; }
+.reading-choices { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 5px; color: var(--rg-muted); }
+.reading-notes { font-size: 13px; color: var(--rg-muted); }
+
+@container reading (max-width: 620px) {
+  .reading-layout { display: block; padding-top: 14px; }
+  .reading-nav { display: none; }
+  .reading-select { display: flex; align-items: center; gap: 14px; font-size: 13px; color: var(--rg-muted); margin-bottom: 18px; }
+  .reading-select select {
+    flex: 1;
+    min-width: 0;
+    min-height: 42px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--rg-line);
+    color: var(--rg-text);
+    background: var(--rg-paper);
+    font-size: 16px;
+    cursor: pointer;
+  }
+  .reading-guide .reading-copy { min-height: 38px; width: 36px; }
+  .reading-path { justify-content: space-between; font-size: 13px; }
+  .reading-options button { min-height: 36px; }
+  .reading-example pre { padding: 12px; }
+  .reading-fields dl > div { grid-template-columns: minmax(92px, 30%) 1fr; }
+}
+
+@container reading (max-width: 365px) {
+  .reading-controls { gap: 3px; }
+  .reading-options button { padding-inline: 5px; }
+  .reading-fields dl > div { display: block; }
+  .reading-fields small { display: inline; margin-left: 8px; }
+  .reading-fields dd { margin-top: 3px; }
+}

@@ -14,7 +14,17 @@ export default function Footer() {
     { href: '/archives', label: '归档' },
     { href: '/about', label: '关于' },
   ].filter((item) => (pages as Record<string, boolean>)[item.href] !== false);
-  const items = footerItems.length ? footerItems : fallbackItems;
+  const links = footerItems.length ? footerItems : fallbackItems;
+  const hasGuide = links.some(({ href }) => {
+    try {
+      const base = new URL(site.url || 'https://example.com');
+      const target = new URL(href, base);
+      return target.origin === base.origin && target.pathname.replace(/\/$/, '') === '/api-docs';
+    } catch {
+      return false;
+    }
+  });
+  const items = hasGuide ? links : [...links, { href: '/api-docs', label: 'API 文档' }];
 
   return (
     <footer className="mac-footer">

@@ -40,7 +40,7 @@ probe() {
   for c in "${codes[@]}"; do
     [[ "$code" == "$c" ]] && ok=1 && break
   done
-  if [[ "$path" == /api/v1/* && "$code" != 204 ]]; then
+  if [[ ( "$path" == /api/v1/* || "$path" == /api-docs/openapi.json ) && "$code" != 204 ]]; then
     if [[ "$path" == /api/v1/feed ]]; then
       [[ "$media" == application/rss+xml* ]] || ok=0
     else
@@ -140,6 +140,8 @@ check GET /sitemap.xml
 # Publication of these files is optional in the site settings.
 check GET /llms.txt 200,404
 check GET /llms-full.txt 200,404
+check GET /api-docs
+check GET /api-docs/openapi.json
 
 log ""
 log "--- Track & misc POST (public) ---"

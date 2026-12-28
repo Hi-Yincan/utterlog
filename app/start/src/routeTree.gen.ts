@@ -45,6 +45,8 @@ import { Route as RssDotxmlRouteImport } from './routes/rss[.]xml'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as AdminSplatRouteImport } from './routes/admin/$'
+import { Route as ApiDocsIndexRouteImport } from './routes/api-docs/index'
+import { Route as ApiDocsOpenapiDotjsonRouteImport } from './routes/api-docs/openapi[.]json'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiRevalidateRouteImport } from './routes/api/revalidate'
 import { Route as AssetsSplatRouteImport } from './routes/assets/$'
@@ -402,6 +404,16 @@ const AdminSplatRoute = AdminSplatRouteImport.update({
   id: '/$',
   path: '/$',
   getParentRoute: () => AdminRoute,
+} as any)
+const ApiDocsIndexRoute = ApiDocsIndexRouteImport.update({
+  id: '/api-docs/',
+  path: '/api-docs/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDocsOpenapiDotjsonRoute = ApiDocsOpenapiDotjsonRouteImport.update({
+  id: '/api-docs/openapi.json',
+  path: '/api-docs/openapi.json',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSplatRoute = ApiSplatRouteImport.update({
   id: '/api/$',
@@ -1356,6 +1368,7 @@ export interface FileRoutesByFullPath {
   '/search': typeof SearchRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/$': typeof AdminSplatRoute
+  '/api-docs/openapi.json': typeof ApiDocsOpenapiDotjsonRoute
   '/api/$': typeof ApiSplatRoute
   '/api/revalidate': typeof ApiRevalidateRoute
   '/assets/$': typeof AssetsSplatRoute
@@ -1372,6 +1385,7 @@ export interface FileRoutesByFullPath {
   '/tags/$slug': typeof TagsSlugRoute
   '/themes/$': typeof ThemesSplatRoute
   '/uploads/$': typeof UploadsSplatRoute
+  '/api-docs/': typeof ApiDocsIndexRoute
   '/categories/': typeof CategoriesIndexRoute
   '/films/': typeof FilmsIndexRoute
   '/tags/': typeof TagsIndexRoute
@@ -1571,6 +1585,7 @@ export interface FileRoutesByTo {
   '/search': typeof SearchRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/$': typeof AdminSplatRoute
+  '/api-docs/openapi.json': typeof ApiDocsOpenapiDotjsonRoute
   '/api/$': typeof ApiSplatRoute
   '/api/revalidate': typeof ApiRevalidateRoute
   '/assets/$': typeof AssetsSplatRoute
@@ -1587,6 +1602,7 @@ export interface FileRoutesByTo {
   '/tags/$slug': typeof TagsSlugRoute
   '/themes/$': typeof ThemesSplatRoute
   '/uploads/$': typeof UploadsSplatRoute
+  '/api-docs': typeof ApiDocsIndexRoute
   '/categories': typeof CategoriesIndexRoute
   '/films': typeof FilmsIndexRoute
   '/tags': typeof TagsIndexRoute
@@ -1787,6 +1803,7 @@ export interface FileRoutesById {
   '/search': typeof SearchRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/$': typeof AdminSplatRoute
+  '/api-docs/openapi.json': typeof ApiDocsOpenapiDotjsonRoute
   '/api/$': typeof ApiSplatRoute
   '/api/revalidate': typeof ApiRevalidateRoute
   '/assets/$': typeof AssetsSplatRoute
@@ -1803,6 +1820,7 @@ export interface FileRoutesById {
   '/tags/$slug': typeof TagsSlugRoute
   '/themes/$': typeof ThemesSplatRoute
   '/uploads/$': typeof UploadsSplatRoute
+  '/api-docs/': typeof ApiDocsIndexRoute
   '/categories/': typeof CategoriesIndexRoute
   '/films/': typeof FilmsIndexRoute
   '/tags/': typeof TagsIndexRoute
@@ -2004,6 +2022,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/sitemap.xml'
     | '/admin/$'
+    | '/api-docs/openapi.json'
     | '/api/$'
     | '/api/revalidate'
     | '/assets/$'
@@ -2020,6 +2039,7 @@ export interface FileRouteTypes {
     | '/tags/$slug'
     | '/themes/$'
     | '/uploads/$'
+    | '/api-docs/'
     | '/categories/'
     | '/films/'
     | '/tags/'
@@ -2219,6 +2239,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/sitemap.xml'
     | '/admin/$'
+    | '/api-docs/openapi.json'
     | '/api/$'
     | '/api/revalidate'
     | '/assets/$'
@@ -2235,6 +2256,7 @@ export interface FileRouteTypes {
     | '/tags/$slug'
     | '/themes/$'
     | '/uploads/$'
+    | '/api-docs'
     | '/categories'
     | '/films'
     | '/tags'
@@ -2434,6 +2456,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/sitemap.xml'
     | '/admin/$'
+    | '/api-docs/openapi.json'
     | '/api/$'
     | '/api/revalidate'
     | '/assets/$'
@@ -2450,6 +2473,7 @@ export interface FileRouteTypes {
     | '/tags/$slug'
     | '/themes/$'
     | '/uploads/$'
+    | '/api-docs/'
     | '/categories/'
     | '/films/'
     | '/tags/'
@@ -2649,6 +2673,7 @@ export interface RootRouteChildren {
   RssDotxmlRoute: typeof RssDotxmlRoute
   SearchRoute: typeof SearchRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  ApiDocsOpenapiDotjsonRoute: typeof ApiDocsOpenapiDotjsonRoute
   ApiSplatRoute: typeof ApiSplatRoute
   ApiRevalidateRoute: typeof ApiRevalidateRoute
   AssetsSplatRoute: typeof AssetsSplatRoute
@@ -2665,6 +2690,7 @@ export interface RootRouteChildren {
   TagsSlugRoute: typeof TagsSlugRoute
   ThemesSplatRoute: typeof ThemesSplatRoute
   UploadsSplatRoute: typeof UploadsSplatRoute
+  ApiDocsIndexRoute: typeof ApiDocsIndexRoute
   CategoriesIndexRoute: typeof CategoriesIndexRoute
   FilmsIndexRoute: typeof FilmsIndexRoute
   TagsIndexRoute: typeof TagsIndexRoute
@@ -3047,6 +3073,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/$'
       preLoaderRoute: typeof AdminSplatRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/api-docs/': {
+      id: '/api-docs/'
+      path: '/api-docs'
+      fullPath: '/api-docs/'
+      preLoaderRoute: typeof ApiDocsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api-docs/openapi.json': {
+      id: '/api-docs/openapi.json'
+      path: '/api-docs/openapi.json'
+      fullPath: '/api-docs/openapi.json'
+      preLoaderRoute: typeof ApiDocsOpenapiDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/$': {
       id: '/api/$'
@@ -4636,6 +4676,7 @@ const rootRouteChildren: RootRouteChildren = {
   RssDotxmlRoute: RssDotxmlRoute,
   SearchRoute: SearchRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  ApiDocsOpenapiDotjsonRoute: ApiDocsOpenapiDotjsonRoute,
   ApiSplatRoute: ApiSplatRoute,
   ApiRevalidateRoute: ApiRevalidateRoute,
   AssetsSplatRoute: AssetsSplatRoute,
@@ -4652,6 +4693,7 @@ const rootRouteChildren: RootRouteChildren = {
   TagsSlugRoute: TagsSlugRoute,
   ThemesSplatRoute: ThemesSplatRoute,
   UploadsSplatRoute: UploadsSplatRoute,
+  ApiDocsIndexRoute: ApiDocsIndexRoute,
   CategoriesIndexRoute: CategoriesIndexRoute,
   FilmsIndexRoute: FilmsIndexRoute,
   TagsIndexRoute: TagsIndexRoute,

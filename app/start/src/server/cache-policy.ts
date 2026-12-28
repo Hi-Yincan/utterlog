@@ -14,6 +14,7 @@ export function isVisitorPersonalizedPage(_pathname: string) {
 const PUBLIC_CACHEABLE_EXACT = new Set([
   '/',
   '/about',
+  '/api-docs',
   '/moments',
   '/footprints',
   '/albums',

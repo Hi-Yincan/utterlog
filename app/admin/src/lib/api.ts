@@ -224,7 +224,7 @@ export const mediaApi = {
 //
 // tags 让服务端丢掉对应的进程内临时缓存；设置项本身的缓存由后端写库后清掉。
 const REVALIDATE_PATHS = [
-  '/', '/about', '/archives', '/moments', '/footprints', '/albums', '/music',
+  '/', '/about', '/api-docs', '/archives', '/moments', '/footprints', '/albums', '/music',
   '/movies', '/films', '/books', '/goods', '/games', '/links', '/feeds',
   '/categories', '/tags', '/friends', '/coding', '/dashboard',
   '/page/', '/categories/', '/tags/', '/date/', '/films/',
