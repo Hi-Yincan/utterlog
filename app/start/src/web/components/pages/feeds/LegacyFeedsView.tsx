@@ -25,6 +25,9 @@ interface FeedItem {
   sourceUrl?: string;
   /** 服务端抓回来并缓存到本站的站点图标（/uploads/feed-icons/…） */
   iconUrl?: string;
+  /** 原文热度：从原文站点的公开 API 读取并缓存的浏览量 / 评论量 */
+  view_count?: number;
+  comment_count?: number;
 }
 
 function timeAgo(val: string | number): string {
@@ -57,9 +60,11 @@ function decodeEntities(s: string): string {
 }
 
 type FeedStats = { rss_count: number; count_total: number; last_fetched_at: number };
+type FeedSort = 'latest' | 'hot';
 
 export default function LegacyFeedsView() {
   const [items, setItems] = useState<FeedItem[]>([]);
+  const [sort, setSort] = useState<FeedSort>('latest');
   // 订阅源数 / 总文章数 / 最后抓取时间。标题栏原本只显示 items.length，
   // 那是「当前已加载」的条数，滚动加载时会一直变，看不出订阅规模。
   const [stats, setStats] = useState<FeedStats | null>(null);
@@ -92,7 +97,7 @@ export default function LegacyFeedsView() {
   }, []);
 
   useEffect(() => {
-    loadFeeds(1, true);
+    loadFeeds(1, true, 'latest');
     // 统计单独取：接口很轻（四个 count），失败也不该影响文章列表渲染
     api.get('/social/feed-stats')
       .then((r: any) => setStats(r.data || r))
@@ -109,20 +114,20 @@ export default function LegacyFeedsView() {
       (entries) => {
         if (entries[0].isIntersecting) {
           setAutoLoadExhausted(true);
-          loadFeeds(page + 1, false);
+          loadFeeds(page + 1, false, sort);
         }
       },
       { rootMargin: '200px' }
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [autoLoadExhausted, hasMore, loading, loadingMore, page]);
+  }, [autoLoadExhausted, hasMore, loading, loadingMore, page, sort]);
 
-  const loadFeeds = async (targetPage: number, reset: boolean) => {
+  const loadFeeds = async (targetPage: number, reset: boolean, sortMode: FeedSort = sort) => {
     if (reset) setLoading(true);
     else setLoadingMore(true);
     try {
-      const r: any = await api.get(`/social/feed-timeline?page=${targetPage}`);
+      const r: any = await api.get(`/social/feed-timeline?page=${targetPage}&sort=${sortMode}`);
       const data = r.data || [];
       const meta = r.meta || {};
       const mapped: FeedItem[] = data.map((item: any) => ({
@@ -133,6 +138,8 @@ export default function LegacyFeedsView() {
         sourceName: item.site_name,
         sourceUrl: item.site_url,
         iconUrl: item.icon_url,
+        view_count: Number(item.view_count) || 0,
+        comment_count: Number(item.comment_count) || 0,
       }));
       setItems((prev) => (reset ? mapped : [...prev, ...mapped]));
       setPage(targetPage);
@@ -172,6 +179,44 @@ export default function LegacyFeedsView() {
     setLoadingMore(false);
   };
 
+  const changeSort = (next: FeedSort) => {
+    if (next === sort) return;
+    setSort(next);
+    setActiveCard(null);
+    setAutoLoadExhausted(false);
+    loadFeeds(1, true, next);
+  };
+
+  const sortSwitch = (
+    <div role="group" aria-label="订阅排序" style={{
+      display: 'inline-flex', alignItems: 'center', padding: '3px',
+      borderRadius: '8px', background: 'var(--community-soft, #f2f2f6)',
+    }}>
+      {([['latest', '最新'], ['hot', '最热']] as const).map(([key, label]) => {
+        const selected = sort === key;
+        return (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => changeSort(key)}
+            style={{
+              padding: '4px 16px', border: 0, borderRadius: '6px',
+              background: selected ? 'var(--community-surface, #fff)' : 'transparent',
+              color: selected ? 'var(--community-text, #1a1a1a)' : 'var(--community-muted, #888)',
+              fontSize: '13px', fontWeight: selected ? 600 : 400, lineHeight: 1.45,
+              cursor: 'pointer', whiteSpace: 'nowrap',
+              boxShadow: selected ? '0 1px 4px rgba(0, 0, 0, 0.12)' : 'none',
+              transition: 'color 0.16s, background-color 0.16s, box-shadow 0.16s',
+            }}
+          >
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div
       onClick={() => setActiveCard(null)}
@@ -196,6 +241,9 @@ export default function LegacyFeedsView() {
       />
 
       <div style={{ padding: isMobile ? '24px 16px 80px' : '32px 32px 80px' }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '20px' }}>
+        {sortSwitch}
+      </div>
       {loading ? (
         <div style={{ textAlign: 'center', padding: '80px 0' }}>
           <p style={{ fontSize: '13px', color: 'var(--community-muted, #999)' }}>加载中…</p>
@@ -241,7 +289,14 @@ export default function LegacyFeedsView() {
                       </div>
                       <span style={{ fontSize: '12px', color: 'var(--community-muted, #7a7670)', fontWeight: 500 }}>{name}</span>
                     </div>
-                    <span style={{ fontSize: '10px', color: 'var(--community-muted, #b8b4ad)' }}>{timeAgo(date)}</span>
+                    <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px', flexShrink: 0 }}>
+                      <span style={{ fontSize: '10px', color: 'var(--community-muted, #b8b4ad)' }}>{timeAgo(date)}</span>
+                      {((item.view_count || 0) > 0 || (item.comment_count || 0) > 0) && (
+                        <span style={{ fontSize: '10px', color: 'var(--community-muted, #b8b4ad)', whiteSpace: 'nowrap' }}>
+                          浏览 {item.view_count || 0} · 评论 {item.comment_count || 0}
+                        </span>
+                      )}
+                    </span>
                   </div>
                   <h3 style={{ fontSize: '15px', fontWeight: 700, lineHeight: 1.5, color: 'var(--community-text, #2b2a28)', marginBottom: '8px' }}>{decodeEntities(item.title)}</h3>
                   {item.description && (
@@ -367,8 +422,15 @@ export default function LegacyFeedsView() {
                         </div>
                         <span style={{ fontSize: '12px', color: 'var(--community-muted, #7a7670)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
                       </div>
-                      <span style={{ fontSize: '10px', color: 'var(--community-muted, #b8b4ad)', letterSpacing: '0.05em', flexShrink: 0 }}>
-                        {timeAgo(date)}
+                      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px', flexShrink: 0 }}>
+                        <span style={{ fontSize: '10px', color: 'var(--community-muted, #b8b4ad)', letterSpacing: '0.05em' }}>
+                          {timeAgo(date)}
+                        </span>
+                        {((item.view_count || 0) > 0 || (item.comment_count || 0) > 0) && (
+                          <span style={{ fontSize: '10px', color: 'var(--community-muted, #b8b4ad)', whiteSpace: 'nowrap' }}>
+                            浏览 {item.view_count || 0} · 评论 {item.comment_count || 0}
+                          </span>
+                        )}
                       </span>
                     </div>
 
@@ -413,7 +475,7 @@ export default function LegacyFeedsView() {
             </span>
           ) : autoLoadExhausted ? (
             <button
-              onClick={() => loadFeeds(page + 1, false)}
+              onClick={() => loadFeeds(page + 1, false, sort)}
               style={{
                 padding: '10px 28px', fontSize: '13px', fontWeight: 500,
                 background: 'var(--community-surface, #fff)', color: 'var(--color-primary, #0052D9)', border: '1px solid var(--color-primary, #0052D9)',

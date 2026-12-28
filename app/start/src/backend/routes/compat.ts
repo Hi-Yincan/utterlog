@@ -10,6 +10,7 @@ import { optionValue } from '../db/options';
 import { createNotification } from '../services/notifications';
 import { assignNextDisplayId, contentWordCount } from '../services/posts';
 import { findFeedIcon, refreshFeedIcons } from '../services/feed-icons';
+import { ensureFeedMetrics, feedHeat } from '../services/feed-metrics';
 import { normalizePublicHttpUrl } from '../http/public-url';
 import { fetchPublicUrl, PublicFetchError, type FetchPublicResult } from '../http/fetch-public';
 import { ephemeral } from '../store/ephemeral';
@@ -2229,19 +2230,16 @@ export function normalizeFeedLink(raw: string): string {
 }
 
 /** 合并 RSS 与外部 JSON 条目并跨源去重：同归一化 link 只留一条，RSS 源优先。 */
-function dedupeFeedRows(rows: Record<string, unknown>[], perPage: number, offset: number) {
-  const seen = new Map<string, Record<string, unknown>>();
-  const ordered: Record<string, unknown>[] = [];
-  const byDateDesc = (a: Record<string, unknown>, b: Record<string, unknown>) =>
-    Number(b.pub_date || 0) - Number(a.pub_date || 0);
+function dedupeFeedRows(rows: Record<string, unknown>[]) {
+  const seen = new Set<string>();
+  const unique: Record<string, unknown>[] = [];
   for (const row of rows) {
     const key = normalizeFeedLink(String(row.link || ''));
-    if (!key) continue;
-    if (seen.has(key)) continue;
-    seen.set(key, row);
-    ordered.push(row);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    unique.push(row);
   }
-  return { rows: ordered.sort(byDateDesc).slice(offset, offset + perPage), total: seen.size };
+  return unique;
 }
 
 /** 今天 00:00 的 unix 秒（服务器本地时区）。订阅页的「今日更新」用它做下界。 */
@@ -2279,12 +2277,20 @@ function decorateFeedRow(row: Record<string, unknown>) {
   const host = normalizeSiteHost(siteUrl || link);
   // www 与非 www 是同一个站点，图标只抓到其中一种写法时也要认出来
   const iconUrl = host ? findFeedIcon(host) : '';
-  return { ...row, site_url: siteUrl, icon_url: iconUrl };
+  const { metrics_updated_at: _metricsUpdatedAt, ...publicRow } = row;
+  return {
+    ...publicRow,
+    view_count: Math.max(0, Number(row.view_count) || 0),
+    comment_count: Math.max(0, Number(row.comment_count) || 0),
+    site_url: siteUrl,
+    icon_url: iconUrl,
+  };
 }
 
 export async function socialFeedTimeline(userId: number, query: URLSearchParams) {
   const page = Math.max(1, intParam(query.get('page') || undefined, 1));
   const perPage = Math.min(500, Math.max(1, intParam(query.get('per_page') || undefined, 20)));
+  const sort = query.get('sort') === 'hot' ? 'hot' : 'latest';
   // period=today 只取今天发布的；不带或 all 时仍是最近 30 天窗口（旧行为不变）
   const since = query.get('period') === 'today' ? startOfTodayUnix() : nowUnix() - FEED_WINDOW_SECONDS;
   // 多源合并：RSS（ul_feed_items）+ 外部 JSON 聚合（ul_feed_external_items），
@@ -2293,6 +2299,7 @@ export async function socialFeedTimeline(userId: number, query: URLSearchParams)
   const [rssRows, externalRows] = await Promise.all([
     many<Record<string, unknown>>(
       `select fi.id, fi.title, fi.link, fi.description, fi.pub_date, fi.guid,
+              fi.view_count, fi.comment_count, fi.metrics_updated_at,
               rs.site_name, rs.site_url, 'rss' as origin
        from ${table('feed_items')} fi
        join ${table('rss_subscriptions')} rs on fi.subscription_id = rs.id
@@ -2302,6 +2309,7 @@ export async function socialFeedTimeline(userId: number, query: URLSearchParams)
     ).catch(() => []),
     many<Record<string, unknown>>(
       `select fei.id, fei.title, fei.link, fei.description, fei.pub_date, fei.guid,
+              fei.view_count, fei.comment_count, fei.metrics_updated_at,
               coalesce(nullif(fei.site_name, ''), fes.name) as site_name,
               '' as site_url, 'external' as origin
        from ${table('feed_external_items')} fei
@@ -2310,11 +2318,24 @@ export async function socialFeedTimeline(userId: number, query: URLSearchParams)
       [since],
     ).catch(() => []),
   ]);
-  // RSS 先入 map 占位 → 天然 RSS 优先；同归一化 link 的外部条目被丢弃
-  const merged = dedupeFeedRows([...rssRows, ...externalRows], perPage, (page - 1) * perPage);
+  // RSS 先入集合占位 → 天然 RSS 优先；同归一化 link 的外部条目被丢弃
+  const uniqueRows = dedupeFeedRows([...rssRows, ...externalRows]);
+  if (sort === 'hot') {
+    // 最热排序必须拿到最新热度：缓存过期时同步刷新（有 in-flight 去重）。
+    await ensureFeedMetrics(uniqueRows as any);
+  } else {
+    // 最新排序不等外站：后台悄悄预热热度缓存，下次切「最热」直接命中。
+    void ensureFeedMetrics(uniqueRows as any).catch(() => {});
+  }
+  const byDateDesc = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+    Number(b.pub_date || 0) - Number(a.pub_date || 0);
+  uniqueRows.sort(sort === 'hot'
+    ? (a, b) => (feedHeat(b.view_count, b.comment_count) - feedHeat(a.view_count, a.comment_count)) || byDateDesc(a, b)
+    : byDateDesc);
+  const rows = uniqueRows.slice((page - 1) * perPage, page * perPage).map(decorateFeedRow);
   return {
-    rows: merged.rows.map(decorateFeedRow),
-    meta: { total: merged.total, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(merged.total / perPage)) },
+    rows,
+    meta: { total: uniqueRows.length, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(uniqueRows.length / perPage)) },
   };
 }
 

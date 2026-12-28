@@ -2768,6 +2768,17 @@ html[data-theme='MacOSWindow'] {
   --font-mono: var(--mac-mono);
   --font-serif: var(--mac-font);
 
+  /* 共享内联样式页面（说说 / 友链 / 订阅 / 相册等 Legacy 视图）的配色变量 */
+  --community-surface: var(--mac-card);
+  --community-soft: var(--mac-soft);
+  --community-text: var(--mac-ink);
+  --community-muted: var(--mac-muted);
+  --community-border: var(--mac-card-line);
+  --community-glass: rgba(246, 248, 252, 0.9);
+  --community-active: rgba(0, 102, 204, 0.1);
+  --community-hover: rgba(0, 0, 0, 0.05);
+  --community-on-accent: #ffffff;
+
   color-scheme: light;
 }
 
@@ -2808,6 +2819,16 @@ html[data-theme='MacOSWindow'][data-macos-mode='dark'] {
   --color-primary-hover: #0074e0;
   --color-primary-active: #0063c2;
   --color-primary-text: #ffffff;
+
+  --community-surface: var(--mac-card);
+  --community-soft: var(--mac-soft);
+  --community-text: var(--mac-ink);
+  --community-muted: var(--mac-muted);
+  --community-border: var(--mac-card-line);
+  --community-glass: rgba(37, 37, 41, 0.92);
+  --community-active: rgba(102, 182, 255, 0.12);
+  --community-hover: rgba(255, 255, 255, 0.07);
+  --community-on-accent: #ffffff;
 
   color-scheme: dark;
 }
@@ -2850,6 +2871,16 @@ html[data-theme='MacOSWindow'][data-macos-mode='dark'] {
     --color-primary-hover: #0074e0;
     --color-primary-active: #0063c2;
     --color-primary-text: #ffffff;
+
+    --community-surface: var(--mac-card);
+    --community-soft: var(--mac-soft);
+    --community-text: var(--mac-ink);
+    --community-muted: var(--mac-muted);
+    --community-border: var(--mac-card-line);
+    --community-glass: rgba(37, 37, 41, 0.92);
+    --community-active: rgba(102, 182, 255, 0.12);
+    --community-hover: rgba(255, 255, 255, 0.07);
+    --community-on-accent: #ffffff;
 
     color-scheme: dark;
   }
@@ -3131,18 +3162,6 @@ html[data-theme='MacOSWindow'] .mac-tool-btn {
 html[data-theme='MacOSWindow'] .mac-tool-btn:hover,
 html[data-theme='MacOSWindow'] .mac-menu-toggle:hover {
   background: var(--mac-tool-hover);
-  color: var(--mac-ink);
-}
-
-html[data-theme='MacOSWindow'] .mac-theme-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  flex: none;
-}
-
-html[data-theme='MacOSWindow'] .mac-theme-toggle[aria-pressed='true'] {
-  background: var(--mac-active);
   color: var(--mac-ink);
 }
 
@@ -4759,6 +4778,51 @@ html[data-theme='MacOSWindow'] .blog-page-title-meta {
 
 html[data-theme='MacOSWindow'] .blog-page-title-side {
   flex-wrap: wrap;
+}
+
+/* 友链页 LegacyLinksView：共享 .friend-link-row 之前是写死白底 / 黑字，
+   在 MacOSWindow 深色模式下整张卡片发白；这里接入主题令牌。 */
+html[data-theme='MacOSWindow'] .friend-link-row-list {
+  overflow: hidden;
+  border: 1px solid var(--mac-card-line);
+  border-radius: 11px;
+  background: var(--mac-card);
+}
+
+html[data-theme='MacOSWindow'] .friend-link-row {
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mac-ink);
+}
+
+html[data-theme='MacOSWindow'] .friend-link-row + .friend-link-row {
+  margin-top: 0;
+  border-top: 1px solid var(--mac-line);
+}
+
+html[data-theme='MacOSWindow'] .friend-link-row:hover {
+  border-color: transparent;
+  background: var(--mac-row-hover);
+}
+
+html[data-theme='MacOSWindow'] .friend-link-row .friend-link-logo {
+  background: var(--mac-soft);
+  color: var(--mac-muted);
+}
+
+html[data-theme='MacOSWindow'] .friend-link-row-name {
+  color: var(--mac-ink);
+}
+
+html[data-theme='MacOSWindow'] .friend-link-row-desc {
+  color: var(--mac-muted);
+}
+
+html[data-theme='MacOSWindow'] .friend-link-row-time {
+  color: var(--mac-muted);
+  opacity: 0.8;
 }
 
 html[data-theme='MacOSWindow'] .about-page .about-wrap {

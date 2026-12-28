@@ -1,6 +1,7 @@
 import { optionValue } from '../db/options';
 import { recordFeedFetchFailure, runFeedFetch } from '../routes/compat';
 import { refreshFeedIcons } from '../services/feed-icons';
+import { refreshRecentFeedMetrics } from '../services/feed-metrics';
 import { runExternalFeedFetch } from './external-feeds';
 
 const initialDelayMs = 60 * 1000;
@@ -26,6 +27,12 @@ export function startFeedFetchCron() {
       if (external.failed > 0) console.error('[external-feeds] partial failure:', external.errors);
     } catch (err) {
       console.error('[external-feeds] cron failed:', err);
+    }
+    // 订阅原文热度预热：把最近 30 天窗口内条目的浏览量 / 评论量缓存进库。
+    try {
+      await refreshRecentFeedMetrics();
+    } catch (err) {
+      console.error('[feed-metrics] cron failed:', err);
     }
     // 站点图标补齐：订阅源和外部聚合源里出现的站点，第一次见到时抓一次并缓存。
     // 已经抓过的会跳过，所以这里只是增量。

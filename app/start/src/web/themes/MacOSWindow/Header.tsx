@@ -196,28 +196,15 @@ export default function Header({
 
         <div className="mac-caption">{siteName}</div>
 
-        <div className="mac-theme-switch" role="group" aria-label="配色">
-          <button
-            type="button"
-            className="mac-tool-btn mac-theme-toggle"
-            title="浅色"
-            aria-label="浅色"
-            aria-pressed={mode === 'light'}
-            onClick={() => setMode('light')}
-          >
-            <MacIcon name="sun" size={18} />
-          </button>
-          <button
-            type="button"
-            className="mac-tool-btn mac-theme-toggle"
-            title="深色"
-            aria-label="深色"
-            aria-pressed={mode === 'dark'}
-            onClick={() => setMode('dark')}
-          >
-            <MacIcon name="moon" size={18} />
-          </button>
-        </div>
+        <button
+          type="button"
+          className="mac-tool-btn mac-theme-toggle"
+          title={mode === 'dark' ? '配色：深色（点击切换到浅色）' : '配色：浅色（点击切换到深色）'}
+          aria-label={mode === 'dark' ? '当前深色，点击切换到浅色' : '当前浅色，点击切换到深色'}
+          onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}
+        >
+          <MacIcon name={mode === 'dark' ? 'moon' : 'sun'} size={18} />
+        </button>
 
         <button
           type="button"

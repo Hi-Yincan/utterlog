@@ -330,10 +330,21 @@ async function runCoreMigrations(sql: TransactionSql, fresh: boolean) {
     pub_date bigint not null default 0,
     guid varchar(800) not null default '',
     site_name varchar(200) not null default '',
+    view_count integer not null default 0,
+    comment_count integer not null default 0,
+    metrics_updated_at bigint not null default 0,
     created_at bigint not null default 0
   )`);
   await sql.unsafe(`create unique index if not exists idx_feed_external_items_guid on ${table('feed_external_items')} (source_id, guid)`);
   await sql.unsafe(`create index if not exists idx_feed_external_items_pub on ${table('feed_external_items')} (pub_date desc)`);
+  // 订阅原文热度缓存（浏览量 / 评论量 / 上次更新时间）。feed_items 来自
+  // schema.sql，老库和新库都在这里统一补列；external_items 上面新建时已带。
+  await sql.unsafe(`alter table if exists ${table('feed_items')} add column if not exists view_count integer not null default 0`);
+  await sql.unsafe(`alter table if exists ${table('feed_items')} add column if not exists comment_count integer not null default 0`);
+  await sql.unsafe(`alter table if exists ${table('feed_items')} add column if not exists metrics_updated_at bigint not null default 0`);
+  await sql.unsafe(`alter table if exists ${table('feed_external_items')} add column if not exists view_count integer not null default 0`);
+  await sql.unsafe(`alter table if exists ${table('feed_external_items')} add column if not exists comment_count integer not null default 0`);
+  await sql.unsafe(`alter table if exists ${table('feed_external_items')} add column if not exists metrics_updated_at bigint not null default 0`);
   // comment_id 要唯一：原来的去重是「先查后插」，两步之间没有锁，并发重复提交
   // （双击 / 客户端重试）会给同一条评论生成两次回复。换成唯一索引 + insert 端
   // on conflict do nothing，数据库层兜底。先清掉可能已存在的重复行（保留最早的）。
