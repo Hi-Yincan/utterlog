@@ -74,6 +74,9 @@ export default function HomePage({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const requestId = useRef(0);
+  // 分类结果按「分类 + 页码」缓存；悬停/聚焦按钮时提前请求，点击即命中。
+  const categoryCache = useRef(new Map<string, FilteredState>());
+  const categoryRequests = useRef(new Map<string, Promise<FilteredState>>());
 
   useEffect(() => {
     requestId.current += 1;
@@ -83,39 +86,73 @@ export default function HomePage({
     setError(false);
   }, [page]);
 
+  // 有文章的正式分类都显示；默认分类只在有文章时出现，避免首页多出一个
+  // 「默认分类」按钮；其它新建的空分类（比如还在准备的 HGC）也要能看到。
   const visibleCategories = useMemo(
-    () => categories.filter((category: any) => Number(category.count) > 0),
+    () => categories.filter((category: any) => {
+      if (Number(category.count) > 0) return true;
+      return String(category.slug || '').toLowerCase() !== 'default';
+    }),
     [categories],
   );
+
+  const fetchCategory = useCallback((categoryId: number, pageNumber: number): Promise<FilteredState> => {
+    const key = `${categoryId}:${pageNumber}`;
+    const cached = categoryCache.current.get(key);
+    if (cached) return Promise.resolve(cached);
+    const pending = categoryRequests.current.get(key);
+    if (pending) return pending;
+    const params = new URLSearchParams({
+      type: 'post',
+      status: 'publish',
+      page: String(pageNumber),
+      per_page: String(perPage || 10),
+      category_id: String(categoryId),
+    });
+    const request = fetch(`${API}/posts?${params}`, { credentials: 'omit' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('request failed');
+        const payload = await response.json();
+        if (!payload?.success || !Array.isArray(payload.data)) throw new Error('bad payload');
+        const state: FilteredState = {
+          posts: payload.data,
+          page: pageNumber,
+          totalPages: Math.max(1, Number(payload.meta?.total_pages) || 1),
+        };
+        categoryCache.current.set(key, state);
+        return state;
+      })
+      .finally(() => {
+        categoryRequests.current.delete(key);
+      });
+    categoryRequests.current.set(key, request);
+    return request;
+  }, [perPage]);
+
+  const prefetchCategory = useCallback((categoryId: number) => {
+    void fetchCategory(categoryId, 1).catch(() => {});
+  }, [fetchCategory]);
 
   const loadCategory = useCallback(async (categoryId: number | 'all', pageNumber: number) => {
     const current = ++requestId.current;
     setError(false);
+    setActive(categoryId);
     if (categoryId === 'all') {
       setLoading(false);
       setFiltered(null);
       return;
     }
-    setActive(categoryId);
+    const cached = categoryCache.current.get(`${categoryId}:${pageNumber}`);
+    if (cached) {
+      setFiltered(cached);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
-      const params = new URLSearchParams({
-        type: 'post',
-        status: 'publish',
-        page: String(pageNumber),
-        per_page: String(perPage || 10),
-        category_id: String(categoryId),
-      });
-      const response = await fetch(`${API}/posts?${params}`, { credentials: 'omit' });
-      if (!response.ok) throw new Error('request failed');
-      const payload = await response.json();
-      if (!payload?.success || !Array.isArray(payload.data)) throw new Error('bad payload');
+      const state = await fetchCategory(categoryId, pageNumber);
       if (current !== requestId.current) return;
-      setFiltered({
-        posts: payload.data,
-        page: pageNumber,
-        totalPages: Math.max(1, Number(payload.meta?.total_pages) || 1),
-      });
+      setFiltered(state);
     } catch {
       if (current !== requestId.current) return;
       setError(true);
@@ -123,7 +160,7 @@ export default function HomePage({
     } finally {
       if (current === requestId.current) setLoading(false);
     }
-  }, [perPage]);
+  }, [fetchCategory]);
 
   const currentPosts = active === 'all' ? posts : (filtered?.posts || []);
   const currentPage = active === 'all' ? page : (filtered?.page || 1);
@@ -135,7 +172,7 @@ export default function HomePage({
   const canNext = currentPage < currentTotalPages;
 
   return (
-    <div className="mac-home">
+    <div className="mac-home" aria-busy={loading || undefined}>
       <div className="mac-heading">
         <h1>最近文章</h1>
         {visibleCategories.length > 0 && (
@@ -153,6 +190,8 @@ export default function HomePage({
                 type="button"
                 aria-pressed={active === category.id}
                 disabled={loading && active === category.id}
+                onPointerEnter={() => prefetchCategory(category.id)}
+                onFocus={() => prefetchCategory(category.id)}
                 onClick={() => loadCategory(category.id, 1)}
               >
                 {category.name}
