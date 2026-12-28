@@ -277,7 +277,7 @@ const REVALIDATE_PATHS = [
  * 失败必须让用户看见：设置已经写进库了，但前台还拿着旧缓存，站长会以为
  * 「保存没生效」而反复改。这里走后台统一的 toast 提示，把后端给的原因带回来。
  */
-async function revalidateCache(): Promise<void> {
+export async function revalidateCache(): Promise<void> {
   const token = useAuthStore.getState().accessToken;
   try {
     const response = await fetch('/api/revalidate', {

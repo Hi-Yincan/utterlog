@@ -1,5 +1,5 @@
 
-import { useState, useEffect} from 'react';
+import { useState, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import {
   Button, Input, Label, Textarea, Callout, Card, Badge, ConfirmDialog,
@@ -8,10 +8,10 @@ import {
 import { RowAction } from '@/components/ui/row-actions';
 import {
   Plus, QrCode, Eraser, X, ShieldCheck, ShieldOff,
-  TriangleAlert, Copy, KeyRound, Fingerprint, Trash2, Save, Loader2,
+  TriangleAlert, Copy, KeyRound, Fingerprint, Trash2, Save, Loader2, Upload,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import api, { authApi, optionsApi } from '@/lib/api';
+import api, { authApi, mediaApi, optionsApi, revalidateCache } from '@/lib/api';
 import { useForm } from 'react-hook-form';
 import { useI18n } from '@/lib/i18n';
 import { formatWithAdminTimeZone } from '@/lib/timezone';
@@ -39,6 +39,8 @@ export default function ProfilePage() {
   const [changingPassword, setChangingPassword] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState('');
   const [gravatarUrl, setGravatarUrl] = useState('');
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   // Original values for detecting changes
   const [origEmail, setOrigEmail] = useState('');
@@ -187,7 +189,8 @@ export default function ProfilePage() {
     // No sensitive change, save directly
     setSaving(true);
     try {
-      await api.put('/profile', { ...data, avatar: avatarUrl || undefined });
+      await api.put('/profile', { ...data, avatar: avatarUrl.trim() });
+      await revalidateCache();
       toast.success(t('admin.profile.toast.saved', '资料已保存'));
     } catch { toast.error(t('admin.settings.toast.saveFailed', '保存失败')); }
     finally { setSaving(false); }
@@ -215,10 +218,11 @@ export default function ProfilePage() {
     try {
       await api.put('/profile', {
         ...pendingData,
-        avatar: avatarUrl || undefined,
+        avatar: avatarUrl.trim(),
         password: verifyPassword,
         verify_code: verifyCode,
       });
+      await revalidateCache();
       toast.success(t('admin.profile.toast.saved', '资料已保存'));
       setOrigEmail(pendingData.email);
       setOrigUsername(pendingData.username);
@@ -275,6 +279,30 @@ export default function ProfilePage() {
     finally { setSocialSaving(false); }
   };
 
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('请选择图片文件');
+      return;
+    }
+    setAvatarUploading(true);
+    try {
+      const r: any = await mediaApi.upload(file, 'avatars');
+      const url = r.data?.url || r.url;
+      if (!url) throw new Error('no url');
+      setAvatarUrl(url);
+      await api.put('/profile', { avatar: url });
+      await revalidateCache();
+      toast.success('头像已上传并保存');
+    } catch {
+      toast.error(t('admin.common.uploadFailed', '上传失败'));
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
   const handleSocialQr = async (e: React.ChangeEvent<HTMLInputElement>, idx: number) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -297,12 +325,44 @@ export default function ProfilePage() {
 
           {/* Avatar */}
           <div className="mb-5 flex items-start gap-4">
-            {/* Gravatar */}
-            <div className="text-center">
-              <div className="size-18 overflow-hidden rounded-full border-2 border-border bg-muted">
-                {gravatarUrl && <img src={gravatarUrl} alt="" className="size-full object-cover" />}
+            <div className="size-18 shrink-0 overflow-hidden rounded-full border-2 border-border bg-muted">
+              {(avatarUrl || gravatarUrl) && <img src={avatarUrl || gravatarUrl} alt="" className="size-full object-cover" />}
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <Label className="text-xs-plus text-foreground">头像</Label>
+              <div className="flex gap-2">
+                <Input
+                  value={avatarUrl}
+                  onChange={(e) => setAvatarUrl(e.target.value)}
+                  placeholder="图片 URL，留空使用 Gravatar"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="shrink-0"
+                  onClick={() => avatarInputRef.current?.click()}
+                  disabled={avatarUploading}
+                >
+                  {avatarUploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+                  {avatarUploading ? '上传中' : '上传'}
+                </Button>
+                {avatarUrl && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0"
+                    onClick={() => setAvatarUrl('')}
+                    title="清除自定义头像"
+                  >
+                    <Eraser className="size-4" />
+                  </Button>
+                )}
               </div>
-              <span className="mt-1 block text-3xs text-muted-foreground">Gravatar</span>
+              <p className="text-2xs text-muted-foreground">
+                上传后自动保存；手动填写或清除 URL 后点击下方「保存」生效。留空则使用邮箱对应的 Gravatar。
+              </p>
+              <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
             </div>
           </div>
 

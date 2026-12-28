@@ -121,9 +121,10 @@ async function authUser(user: AuthUserRow) {
   const hash = emailHash(user.email);
   return {
     ...publicAuthUser(user),
-    avatar: source === 'utterlog'
-      ? `https://id.utterlog.com/avatar/${hash}`
-      : gravatarUrl(user.email, 256),
+    avatar: user.avatar
+      || (source === 'utterlog'
+        ? `https://id.utterlog.com/avatar/${hash}`
+        : gravatarUrl(user.email, 256)),
   };
 }
 

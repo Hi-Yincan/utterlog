@@ -274,19 +274,22 @@ async function ownerPublicPayload(user: Record<string, unknown> | null) {
   const avatarSource = await optionValue('avatar_source', 'auto');
   const ownerAvatarOption = await optionValue('owner_avatar', '');
 
-  let avatar = '';
-  switch (avatarSource) {
-    case 'profile':
-      avatar = profileAvatar;
-      break;
-    case 'utterlog':
-      avatar = utterlogAvatar;
-      break;
-    case 'gravatar':
-      avatar = gravatarUrl;
-      break;
-    default:
-      avatar = profileAvatar || utterlogAvatar || gravatarUrl || ownerAvatarOption;
+  // 后台个人资料里手动上传 / 填写的头像优先；没设置时才按 avatar_source 走默认来源。
+  let avatar = profileAvatar;
+  if (!avatar) {
+    switch (avatarSource) {
+      case 'profile':
+        avatar = '';
+        break;
+      case 'utterlog':
+        avatar = utterlogAvatar;
+        break;
+      case 'gravatar':
+        avatar = gravatarUrl;
+        break;
+      default:
+        avatar = utterlogAvatar || gravatarUrl || ownerAvatarOption;
+    }
   }
 
   return {
