@@ -40,7 +40,7 @@ export default function PostPage({ post, options }: { post: any; options?: Recor
   return (
     <article className="mac-post-detail" id="post-detail">
       <div className="mac-post-header">
-        <Link href="/" prefetch={false} className="mac-back-link">
+        <Link href="/" className="mac-back-link">
           <MacIcon name="chevron-left" size={16} /> 返回文章列表
         </Link>
 
@@ -57,7 +57,6 @@ export default function PostPage({ post, options }: { post: any; options?: Recor
               <Link
                 key={`cat-${category.id}`}
                 href={`/categories/${encodeURIComponent(category.slug)}`}
-                prefetch={false}
                 className="mac-post-tag"
               >
                 {category.name}
@@ -67,7 +66,6 @@ export default function PostPage({ post, options }: { post: any; options?: Recor
               <Link
                 key={`tag-${tag.id || tag.slug}`}
                 href={`/tags/${encodeURIComponent(tag.slug)}`}
-                prefetch={false}
                 className="mac-post-tag mac-post-tag--hash"
               >
                 #{tag.name}

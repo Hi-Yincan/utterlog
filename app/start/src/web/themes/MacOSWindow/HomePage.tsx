@@ -192,7 +192,7 @@ export default function HomePage({
         <nav className="mac-pager" aria-label="分页">
           {active === 'all' ? (
             canPrev ? (
-              <Link href={pagerLink(currentPage - 1)} prefetch={false} className="mac-pager-btn">
+              <Link href={pagerLink(currentPage - 1)} className="mac-pager-btn">
                 <MacIcon name="chevron-left" size={14} /> 上一页
               </Link>
             ) : (
@@ -213,7 +213,7 @@ export default function HomePage({
           <span className="mac-pager-status">{currentPage} / {currentTotalPages}</span>
           {active === 'all' ? (
             canNext ? (
-              <Link href={pagerLink(currentPage + 1)} prefetch={false} className="mac-pager-btn">
+              <Link href={pagerLink(currentPage + 1)} className="mac-pager-btn">
                 下一页 <MacIcon name="chevron-right" size={14} />
               </Link>
             ) : (

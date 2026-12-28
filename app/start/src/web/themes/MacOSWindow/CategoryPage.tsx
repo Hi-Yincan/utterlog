@@ -29,7 +29,7 @@ export default function CategoryPage({
 
       {posts.length === 0 && (
         <p className="mac-empty">
-          这个分类还没有文章，去 <Link href="/archives" prefetch={false}>归档</Link> 看看别的吧。
+          这个分类还没有文章，去 <Link href="/archives">归档</Link> 看看别的吧。
         </p>
       )}
 
@@ -49,7 +49,7 @@ export default function CategoryPage({
       ))}
 
       <div className="mac-archive-back">
-        <Link href="/categories" prefetch={false} className="mac-pager-btn">
+        <Link href="/categories" className="mac-pager-btn">
           <MacIcon name="chevron-left" size={14} /> 全部分类
         </Link>
       </div>

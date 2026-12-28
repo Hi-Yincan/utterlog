@@ -19,7 +19,7 @@ export default function Footer() {
   return (
     <footer className="mac-footer">
       <div className="mac-footer-copy">
-        © {year} <Link href="/" prefetch={false}>{siteName}</Link>
+        © {year} <Link href="/">{siteName}</Link>
       </div>
       <div className="mac-footer-side">
         <nav className="mac-footer-links" aria-label="页脚导航">
@@ -27,7 +27,6 @@ export default function Footer() {
             <Link
               key={`${item.href}-${item.label}-${index}`}
               href={item.href || '#'}
-              prefetch={false}
             >
               {item.label}
             </Link>

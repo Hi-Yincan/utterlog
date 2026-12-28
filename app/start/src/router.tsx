@@ -11,6 +11,12 @@ export function getRouter() {
     rewrite: homePagePathRewrite,
     scrollRestoration: true,
     defaultPreload: 'intent',
+    // 悬停/聚焦 50ms 就开始预取，命中后点击基本是即时的。
+    defaultPreloadDelay: 50,
+    // 预取结果保留 5 分钟：空闲预取的导航页不会在点开前一刻失效。
+    defaultPreloadStaleTime: 5 * 60_000,
+    // 已访问过的页面 30 秒内返回不重新请求；超过后在后台刷新，不挡住切换。
+    defaultStaleTime: 30_000,
     // 切页面时让浏览器原生做交叉淡化，动画跑在合成器上不占主线程。
     // 不支持的浏览器（目前是 Firefox）自动退回瞬间切换，不用写兼容分支。
     //

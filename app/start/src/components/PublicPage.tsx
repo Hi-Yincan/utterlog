@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { Link, rootRouteId, useLoaderData } from '@tanstack/react-router';
+import { Link, rootRouteId, useLoaderData, useRouter } from '@tanstack/react-router';
 import { getThemeComponents } from '@/lib/theme';
 import PageTitle from '@/components/blog/PageTitle';
 import PostLink from '@/components/blog/PostLink';
@@ -140,11 +140,18 @@ const PATH_TO_KIND: Record<string, string> = {
  * loader 里的按需预取（preloadPageChunk）只能让组件和数据并行，实测
  * 组件仍比数据慢 300 多毫秒 —— 首次进某个页面还是会看到内容区空一下。
  * 这里补一刀：空闲时把白名单里的页面预取，之后点它们都是命中缓存，
- * 组件即时可用，页面整块出现。
+ * 组件即时可用，页面整块出现。后台关掉的内置页面不再预取。
  *
  * 走 requestIdleCallback，不跟首屏抢带宽；失败静默。
  */
-function useIdlePreloadPages() {
+const IDLE_PRELOAD_KIND_PAGES: Record<(typeof IDLE_PRELOAD_KINDS)[number], string> = {
+  moments: '/moments',
+  links: '/links',
+  feeds: '/feeds',
+  about: '/about',
+};
+
+function useIdlePreloadPages(ctx: ThemeContextData | null) {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const idle: (cb: () => void) => number =
@@ -154,10 +161,63 @@ function useIdlePreloadPages() {
     const id = idle(() => {
       // 走 preloadPageChunk 而不是直接调 pageImports —— 前者会把解析好的
       // 组件存进 readyPages，后者只是让浏览器缓存 chunk，渲染时仍要挂起。
-      for (const kind of IDLE_PRELOAD_KINDS) preloadPageChunk(kind);
+      for (const kind of IDLE_PRELOAD_KINDS) {
+        const path = IDLE_PRELOAD_KIND_PAGES[kind];
+        if (ctx && (ctx.pages as Record<string, boolean>)[path] === false) continue;
+        preloadPageChunk(kind);
+      }
     });
     return () => cancel(id);
-  }, []);
+  }, [ctx]);
+}
+
+/**
+ * 这些路径是站点的公开 SPA 页面，空闲时可以直接 router.preloadRoute 预取
+ * 路由数据。页脚里 /feed 之类的服务端文档路由不在其中。
+ */
+const PRELOADABLE_NAV_PATH = /^\/(?:$|archives(?:\/|$)|moments(?:\/|$)|guestbook(?:\/|$)|links(?:\/|$)|feeds(?:\/|$)|about(?:\/|$)|albums(?:\/|$)|music(?:\/|$)|friends(?:\/|$)|coding(?:\/|$)|footprints(?:\/|$)|categories(?:\/|$)|tags(?:\/|$)|date(?:\/|$)|movies(?:\/|$)|books(?:\/|$)|goods(?:\/|$)|games(?:\/|$)|films(?:\/|$)|dashboard(?:\/|$))/;
+
+/**
+ * 空闲预取导航路由的数据。
+ *
+ * 悬停预取（defaultPreload: 'intent'）对桌面端有效，但侧栏链接、触摸设备
+ * 的首点、以及「看两秒就点」的快速操作仍要等一次 serverFn 往返（跨境
+ * 约 300ms）。这里在首屏安顿后，把当前页面导航/页脚里的站内公开链接用
+ * router.preloadRoute 提前加载数据 —— 体积都很小，点击时直接命中路由缓存。
+ */
+function useIdlePreloadRoutes() {
+  const router = useRouter();
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const idle: (cb: () => void) => number =
+      (window as any).requestIdleCallback || ((cb: () => void) => window.setTimeout(cb, 2000));
+    const cancel: (id: number) => void =
+      (window as any).cancelIdleCallback || window.clearTimeout;
+    const id = idle(() => {
+      const seen = new Set<string>();
+      const current = window.location.pathname.replace(/\/+$/, '') || '/';
+      const anchors = document.querySelectorAll<HTMLAnchorElement>('aside a[href], footer a[href], header a[href], nav a[href]');
+      for (const anchor of anchors) {
+        if (seen.size >= 12) break;
+        const href = anchor.getAttribute('href') || '';
+        if (!href.startsWith('/') || href.startsWith('//') || href.startsWith('/admin')) continue;
+        const clean = href.split('#')[0];
+        const q = clean.indexOf('?');
+        const rawTo = q === -1 ? clean : clean.slice(0, q) || '/';
+        const to = rawTo.replace(/\/+$/, '') || '/';
+        if (to === current || seen.has(clean) || !PRELOADABLE_NAV_PATH.test(to)) continue;
+        seen.add(clean);
+        const search = q === -1 ? undefined : Object.fromEntries(
+          [...new URLSearchParams(clean.slice(q + 1))].map(([k, v]) => [
+            k,
+            /^-?\d+$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : v,
+          ]),
+        );
+        void router.preloadRoute({ to, search } as any).catch(() => {});
+      }
+    });
+    return () => cancel(id);
+  }, [router]);
 }
 
 /**
@@ -257,7 +317,8 @@ function RouteFallback() {
 }
 
 function Shell({ ctx, children }: { ctx: ThemeContextData | null; children: React.ReactNode }) {
-  useIdlePreloadPages();
+  useIdlePreloadPages(ctx);
+  useIdlePreloadRoutes();
   useIntentPreloadPages();
   const content = (
     <Suspense fallback={<RouteFallback />}>

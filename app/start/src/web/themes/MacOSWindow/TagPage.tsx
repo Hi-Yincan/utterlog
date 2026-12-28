@@ -46,7 +46,7 @@ export default function TagPage({
         <p className="mac-empty">
           {query.trim()
             ? '没有找到匹配的文章，换个关键词试试。'
-            : <>这个标签还没有文章，去 <Link href="/archives" prefetch={false}>归档</Link> 看看别的吧。</>}
+            : <>这个标签还没有文章，去 <Link href="/archives">归档</Link> 看看别的吧。</>}
         </p>
       )}
 

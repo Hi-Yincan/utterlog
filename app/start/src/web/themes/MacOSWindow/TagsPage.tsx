@@ -18,7 +18,7 @@ export default function TagsPage({ tags = [] }: { tags?: any[] }) {
 
       <div className="mac-tag-cloud mac-tag-cloud--large">
         {sorted.map((tag: any) => (
-          <Link key={tag.id} href={`/tags/${encodeURIComponent(tag.slug)}`} prefetch={false}>
+          <Link key={tag.id} href={`/tags/${encodeURIComponent(tag.slug)}`}>
             #{tag.name}
             <sup>{tag.count || 0}</sup>
           </Link>

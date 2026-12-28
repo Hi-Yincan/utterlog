@@ -104,7 +104,6 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <Link
         key={key}
         href={link.href}
-        prefetch={false}
         onClick={onNavigate}
         className={`mac-nav-link${active ? ' active' : ''}`}
         aria-current={active ? 'page' : undefined}
@@ -125,7 +124,7 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <i />
       </div>
 
-      <Link href="/" prefetch={false} className="mac-profile" onClick={onNavigate}>
+      <Link href="/" className="mac-profile" onClick={onNavigate}>
         <span className="mac-profile-avatar" aria-hidden="true">
           {avatar ? <img src={avatar} alt="" width={40} height={40} loading="eager" decoding="async" /> : (siteName.slice(0, 1) || 'U')}
         </span>

@@ -24,7 +24,6 @@ export default function CategoriesPage({ categories = [] }: { categories?: any[]
           <Link
             key={category.id}
             href={`/categories/${encodeURIComponent(category.slug)}`}
-            prefetch={false}
             className="mac-cat-card"
           >
             <span className="mac-cat-icon" aria-hidden="true">

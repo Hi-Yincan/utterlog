@@ -38,7 +38,7 @@ export default function ArchivePage({
       {years.map((year) => (
         <section className="mac-archive-year" key={year.year}>
           <div className="mac-year-heading">
-            <Link href={`/date/${year.year}`} prefetch={false} className="mac-year-title">
+            <Link href={`/date/${year.year}`} className="mac-year-title">
               {year.year}年
             </Link>
             <span>{year.months.reduce((sum, month) => sum + month.posts.length, 0)} 篇</span>
@@ -46,7 +46,7 @@ export default function ArchivePage({
           {year.months.map((month) => (
             <div className="mac-month" key={`${year.year}-${month.month}`}>
               <h2 className="mac-year-title">
-                <Link href={`/date/${year.year}/${String(month.month).padStart(2, '0')}`} prefetch={false}>
+                <Link href={`/date/${year.year}/${String(month.month).padStart(2, '0')}`}>
                   {month.label}
                 </Link>
                 <span>{month.posts.length} 篇</span>
@@ -65,7 +65,7 @@ export default function ArchivePage({
           </div>
           <div className="mac-tag-cloud">
             {sortedTags.map((tag: any) => (
-              <Link key={tag.id} href={`/tags/${encodeURIComponent(tag.slug)}`} prefetch={false}>
+              <Link key={tag.id} href={`/tags/${encodeURIComponent(tag.slug)}`}>
                 #{tag.name}
                 <sup>{tag.count || 0}</sup>
               </Link>

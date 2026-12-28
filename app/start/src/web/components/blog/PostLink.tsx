@@ -33,7 +33,7 @@ interface PostLinkProps extends LinkPropsNoHref {
  * Lives outside the `(blog)` group so PostNavigation (shared with
  * admin previews) can import it without a circular path.
  */
-export default function PostLink({ post, hash, children, prefetch = false, ...rest }: PostLinkProps) {
+export default function PostLink({ post, hash, children, prefetch = true, ...rest }: PostLinkProps) {
   const { options } = useThemeContext();
   let href = buildPermalink(post, options?.permalink_structure);
   if (hash) href += '#' + hash;

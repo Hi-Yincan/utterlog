@@ -102,31 +102,40 @@ function StartNotFound() {
  * 也都不翻。真正可靠的是 router 自己发的这两个事件，实测
  * onBeforeLoad 在点击后 3ms 触发、onRendered 在 355ms，正好圈住那段空窗。
  *
- * 150ms 延迟是为了不让快导航闪一下进度条 —— 一帧的闪烁比不显示更难受。
+ * 顶部细进度条 150ms 后出现，足够让读者知道「在加载」；全屏磨砂层
+ * 则要等到 700ms 才出现 —— 普通的 300ms 级导航已经切完，不该每次都
+ * 被整屏转圈挡一下。700ms 以上的慢导航（弱网/冷缓存）才值得盖磨砂层
+ * 吃掉点击、明确提示等待。
  */
 function NavProgress() {
   const router = useRouter();
-  const [visible, setVisible] = useState(false);
+  const [barVisible, setBarVisible] = useState(false);
+  const [veilVisible, setVeilVisible] = useState(false);
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const clearTimer = () => {
-      if (timer) clearTimeout(timer);
-      timer = null;
+    let barTimer: ReturnType<typeof setTimeout> | null = null;
+    let veilTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearTimers = () => {
+      if (barTimer) clearTimeout(barTimer);
+      if (veilTimer) clearTimeout(veilTimer);
+      barTimer = null;
+      veilTimer = null;
     };
 
     const offStart = router.subscribe('onBeforeLoad', () => {
-      clearTimer();
-      timer = setTimeout(() => setVisible(true), 150);
+      clearTimers();
+      barTimer = setTimeout(() => setBarVisible(true), 150);
+      veilTimer = setTimeout(() => setVeilVisible(true), 700);
     });
     // onRendered 而不是 onResolved：数据到位不等于画面画出来了
     const offEnd = router.subscribe('onRendered', () => {
-      clearTimer();
-      setVisible(false);
+      clearTimers();
+      setBarVisible(false);
+      setVeilVisible(false);
     });
 
     return () => {
-      clearTimer();
+      clearTimers();
       offStart();
       offEnd();
     };
@@ -137,10 +146,10 @@ function NavProgress() {
   // 地盖上一层。留在 DOM 里改属性才有真正的渐变。
   return (
     <>
-      <div className="route-veil" data-active={visible ? '1' : undefined} aria-hidden={!visible}>
+      <div className="route-veil" data-active={veilVisible ? '1' : undefined} aria-hidden={!veilVisible}>
         <LoadingSquares size={44} color="var(--color-primary, #0052D9)" />
       </div>
-      <div className="route-pending" data-active={visible ? '1' : undefined} role="status" aria-label="加载中">
+      <div className="route-pending" data-active={barVisible ? '1' : undefined} role="status" aria-label="加载中">
         <div className="route-pending-bar" />
       </div>
     </>

@@ -62,7 +62,7 @@ export default function DashboardPage({
         <section className="mac-panel">
           <header className="mac-block-head">
             <h2><MacIcon name="article" size={16} /> 最新文章</h2>
-            <Link href="/archives" prefetch={false} className="mac-panel-more">全部</Link>
+            <Link href="/archives" className="mac-panel-more">全部</Link>
           </header>
           <ul className="mac-mini-list">
             {posts.slice(0, 8).map((post: any) => (
@@ -112,14 +112,14 @@ export default function DashboardPage({
           </header>
           <div className="mac-dash-cats">
             {categories.filter((category: any) => Number(category.count) > 0).map((category: any) => (
-              <Link key={category.id} href={`/categories/${encodeURIComponent(category.slug)}`} prefetch={false}>
+              <Link key={category.id} href={`/categories/${encodeURIComponent(category.slug)}`}>
                 {category.name} <sup>{category.count}</sup>
               </Link>
             ))}
           </div>
           <div className="mac-tag-cloud">
             {sortedTags.map((tag: any) => (
-              <Link key={tag.id} href={`/tags/${encodeURIComponent(tag.slug)}`} prefetch={false}>
+              <Link key={tag.id} href={`/tags/${encodeURIComponent(tag.slug)}`}>
                 #{tag.name}<sup>{tag.count || 0}</sup>
               </Link>
             ))}

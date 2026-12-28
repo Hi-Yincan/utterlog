@@ -7,6 +7,8 @@
 
 ## 未发布
 
+- **切页面提速：预取路由数据并延后全屏加载遮罩**：此前每点一个站内页面都要等一次跨境 serverFn 往返（约 300–600ms），MacOSWindow 侧栏 / 页脚 / 返回 / 分页等链接全部显式关闭了预取，且导航 150ms 后就盖上全屏磨砂转圈层，所以每次切页都「转一下」。现在：`PostLink` 默认开启 intent 预取，移除 MacOSWindow 各页面链接上的 `prefetch={false}`；首屏空闲时通过 `router.preloadRoute` 预取导航 / 页脚里的公开页面数据（跳过后台已关闭页面），`defaultPreloadDelay: 50`、`defaultPreloadStaleTime` 5 分钟、`defaultStaleTime` 30 秒；顶部细进度条仍在 150ms 后出现，全屏磨砂遮罩延后到 700ms，普通导航不再被整屏转圈打断，仅弱网或冷缓存等 700ms 以上才显示。
+
 - **后台关闭的内置页面现在真正 404**：此前后台「页面」管理的启用开关（`page_about`、`page_moments` 等）只有留言板 / Coding 零星判断，且留言板读取的白名单上下文里根本没有 `page_guestbook`，导致关闭「关于」「音乐」「影视」「相册」「足迹」等页面后直链仍能打开、菜单和 sitemap 里也照常出现。现新增 `app/shared/page-visibility.ts` 作为唯一口径（缺省启用，足迹需 `footprint_enabled === 'true'`）：公共页 loader 对已关闭的内置页面统一返回 not-found（404），服务端构建主题上下文时过滤所有菜单（含子菜单）里指向已关闭页面的条目并通过 `ctx.pages` 下发开关状态，sitemap 同步剔除已关闭页面；关于页里的好物 / 音乐板块跟随 `page_goods` / `page_music` 隐藏；MacOSWindow 侧栏与页脚的内置兜底链接也按开关过滤。新增页面开关与菜单过滤回归测试、sitemap 关闭页面用例；全套 685 测试 + 109 守卫全绿。
 
 - **新增内置主题「MacOS窗口」**：参考 zishu.me 的 macOS 窗口风格定制。桌面底色上是一扇圆角窗口，左侧会话侧栏带红黄绿三色灯与站点资料，顶部 54px 工具栏提供浅色 / 深色 / 跟随系统切换和 ⌘K 搜索弹窗，右侧内容区为最近文章月度分组列表、归档 / 分类 / 标签页、长文阅读页与评论区、留言板和站点概览。主题注册进 `BLOG_THEME_NAMES`（id 为 `MacOSWindow`，后台显示名「MacOS窗口」），同步 public 样式与 `.br` / `.gz` 预压缩产物。
