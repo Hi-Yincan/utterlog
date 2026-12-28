@@ -319,6 +319,9 @@ async function updatePostRecord(postId: number, body: Record<string, unknown>) {
       for (const name of relations) {
         if (present.has(table(name))) await tx.unsafe(`update ${table(name)} set post_id = $1 where post_id = $2`, [id, postId]);
       }
+      // A draft can have an uncommitted author copy. Preserve its identity and leave the old
+      // baseline intact so that a device must reconcile this concurrent desktop publication.
+      await tx.unsafe(`update ${table('author_documents')} set post_id = $1 where post_id = $2`, [id, postId]);
       await tx.unsafe(`delete from ${table('posts')} where id = $1`, [postId]);
     } else {
       await updatePostColumns(tx, columns, postId, { ...body, type, status });

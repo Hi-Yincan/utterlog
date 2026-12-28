@@ -6,6 +6,7 @@ import { installRedirect } from '@backend/http/install-redirect';
 import { requestIp } from '@backend/request-ip';
 import { brandingAssetResponse } from './server/branding-assets';
 import { isPublicCacheablePage, isVisitorPersonalizedPage } from './server/cache-policy';
+import { isAuthorPath } from '@backend/author/policy';
 import { checkAuthThrottle } from './server/auth-throttle';
 
 export type StartRequestContext = {
@@ -47,6 +48,10 @@ function allowedOrigin(origin: string | null) {
 }
 
 const cors = createMiddleware().server(async ({ next, request }) => {
+  if (isAuthorPath(new URL(request.url).pathname)) {
+    if (request.method === 'OPTIONS') return new Response(null, { status: 403 });
+    return next();
+  }
   const origin = allowedOrigin(request.headers.get('origin'));
   if (request.method.toUpperCase() === 'OPTIONS') {
     const headers = new Headers({

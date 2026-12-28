@@ -62,8 +62,12 @@ function insertionOrder(names: string[], foreignKeys: { child: string; parent: s
   return ordered;
 }
 
+// A restored site must not re-activate revoked devices or outstanding approvals.
+export const volatileAuthorTables = () => ['author_sessions'].map(table);
+
 export async function restoreDatabase(tx: TransactionSql, dump: string) {
   const backup = readDump(dump);
+  for (const name of volatileAuthorTables()) backup.tables.delete(name);
   const tables = await tx<{ name: string }[]>`
     select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and starts_with(c.relname, ${config.dbPrefix})

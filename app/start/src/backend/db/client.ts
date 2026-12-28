@@ -1,3 +1,4 @@
+import { migrateAuthorWorkspace } from './author-schema';
 import postgres, { type TransactionSql } from 'postgres';
 import { existsSync, readFileSync } from 'node:fs';
 import { config, table } from '../config';
@@ -600,6 +601,7 @@ async function runCoreMigrations(sql: TransactionSql, fresh: boolean) {
     -- 联邦回调的共享密钥。联邦功能整体下线，后台表单与后端读取方都已删除。
     'federation_webhook_secret'
   )`);
+  await migrateAuthorWorkspace(sql);
 }
 
 export async function initDb() {

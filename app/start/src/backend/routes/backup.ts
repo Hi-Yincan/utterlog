@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { putStorageFile } from '../backup/cloud-upload';
-import { restoreDatabase } from '../backup/restore-database';
+import { restoreDatabase, volatileAuthorTables } from '../backup/restore-database';
 import { stageRestoreFiles } from '../backup/restore-files';
 import { extractBackupZip, readBackupZipEntries } from '../backup/zip-safety';
 import { writeStoredZip, type ZipEntrySource } from '../backup/zip-writer';
@@ -165,6 +165,7 @@ async function createBackupArchive(options: { includeUploads?: boolean } = {}) {
     '--encoding=UTF8',
     '--no-owner',
     '--no-acl',
+    ...volatileAuthorTables().map(name => '--exclude-table-data=public.' + name),
     '-f', dbDumpPath,
   ]);
   if (dump.code !== 0) {

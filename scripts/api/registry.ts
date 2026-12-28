@@ -4,7 +4,7 @@ import { aiReadActions, aiWriteActions, aiCommentActions } from '../../app/start
 /** Every operation needs a purpose and an explicit access decision, even when it has no in-tree caller. */
 export const accessLabels = {
   public: '匿名可读', mixed: '公开读，管理员有扩展权限', interaction: '访客交互',
-  account: '登录本人', admin: '管理员', login: '登录或找回流程', challenge: '临时凭据',
+  author: '受限作者会话或后台本人', account: '登录本人', admin: '管理员', login: '登录或找回流程', challenge: '临时凭据',
   owner: '留言编辑凭证', link: '邮件链接', stream: '会话流凭据', passport: '外部身份凭证',
   setup: '安装阶段', sync: '同步站凭证', hook: '外部回调', preflight: '预检',
 } as const;
@@ -252,3 +252,14 @@ for (const action of aiCommentActions) {
   ai('POST', 'admin/ai-comments/{id}/' + action,
     { approve: '通过 AI 回复', reject: '拒绝 AI 回复', regenerate: '重新生成 AI 回复' }[action]);
 }
+
+const author = area('作者工作区');
+author('POST', 'author/session', '验证账号和两步验证，建立受限设备会话', 'login');
+author('GET', 'author/session', '检查本人会话与功能开关', 'author');
+author('DELETE', 'author/session', '结束当前设备会话', 'author');
+author('GET', 'author/devices', '读取本人设备和最近活动', 'author');
+author('POST', 'author/devices/{id}/revoke', '再次验证并撤销指定设备', 'author');
+author('GET', 'author/operations/{key}', '核对本人一次写入的回执', 'author');
+author('GET', 'author/documents', '筛选文章、说说与工作副本', 'author');
+author('GET', 'author/documents/{documentId}', '读工作副本与源版本', 'author');
+author('PUT', 'author/documents/{documentId}', '创建、保存、重新载入或应用工作副本修订', 'author');

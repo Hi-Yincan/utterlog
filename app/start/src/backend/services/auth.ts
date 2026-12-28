@@ -110,7 +110,7 @@ export async function issueAuthTokens(user: AuthUserRow) {
   };
 }
 
-export async function loginWithPassword(input: unknown) {
+export async function verifyPasswordAccount(input: unknown) {
   const parsed = loginSchema.safeParse(input);
   if (!parsed.success) throw new AuthServiceError(400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || '参数错误');
   const user = await one<AuthUserRow>(`select ${authUserColumns} from ${table('users')} where email = $1`, [parsed.data.email]);
@@ -119,6 +119,11 @@ export async function loginWithPassword(input: unknown) {
     throw new AuthServiceError(401, 'UNAUTHORIZED', '密码错误');
   }
   if (user.status !== 'active') throw new AuthServiceError(401, 'UNAUTHORIZED', '账号已停用');
+  return user;
+}
+
+export async function loginWithPassword(input: unknown) {
+  const user = await verifyPasswordAccount(input);
   if (user.totp_enabled) {
     const tempToken = randomBytes(32).toString('hex');
     await ephemeral.set(`totp-login:${tempToken}`, String(user.id), 300);

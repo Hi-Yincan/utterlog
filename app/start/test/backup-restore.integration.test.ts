@@ -87,6 +87,10 @@ integration('database bootstrap and backup restore', () => {
     await sql`insert into public.ul_posts (title, slug, author_id, content)
       values ('draft', 'test', ${user.id}, ${'a line\nwith a tab\tand 中文'})`;
     await sql`select setval('public.ul_posts_id_seq', 101)`;
+    await sql`insert into public.ul_author_sessions (id,site,owner_id,secret_hash,token_version,platform,label,issued_at,last_seen,expires_at)
+      values (gen_random_uuid(),'https://example.test',${user.id},'not-a-token',0,'web','test',1,1,2000000000)`;
+    await sql`insert into public.ul_author_documents (document_id,site,owner_id,kind,draft,updated_at)
+      values (gen_random_uuid(),'https://example.test',${user.id},'post','{"content":"backup-draft"}'::jsonb,1)`;
     await archiveState('backed-up post');
     const created = await backup.createBackupPayload();
     archive = new File([await readFile(created.path)], created.filename);
@@ -146,6 +150,8 @@ integration('database bootstrap and backup restore', () => {
 
   test('a backup from the normal export flow restores into an initialized site', async () => {
     expect(await backup.importBackupFile(archive)).toMatchObject({ restored: true, db_restored: true, files: 4 });
+    expect(await sql`select id from public.ul_author_sessions`).toHaveLength(0);
+    expect(await sql`select draft->>'content' as content from public.ul_author_documents`).toEqual([{ content: 'backup-draft' }]);
     expect(await sql`select title, content from public.ul_posts`).toEqual([{ title: 'backed-up post', content: 'a line\nwith a tab\tand 中文' }]);
     expect(await sql`select nextval('public.ul_posts_id_seq')::text as id`).toEqual([{ id: '102' }]);
     expect(await sql`select name from public.migrations`).toEqual([{ name: 'outside Utterlog' }]);

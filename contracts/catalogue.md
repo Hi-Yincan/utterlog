@@ -2,7 +2,7 @@
 
 <!-- 由 bun run api:generate 生成，请改登记表和契约源文件。 -->
 
-共 285 项操作，283 项属于 /api/v1，其余为缓存刷新及预检。均列出常用字段或传输协议。223 项在仓库内识别到前端调用。
+共 294 项操作，292 项属于 /api/v1，其余为缓存刷新及预检。均列出常用字段或传输协议。223 项在仓库内识别到前端调用。
 
 按方法和路径计数。封闭的动作、内容资源和同步平台分别展开，开放的 ID 与别名保留为参数。每个操作链接到路由实现。
 
@@ -349,3 +349,17 @@
 | [`POST /api/v1/ai/summary`](../app/start/src/routes/api/v1/ai/$action.ts) | 生成摘要 | 管理员 | JSON | [后台·PostCreate.tsx](../app/admin/src/pages/PostCreate.tsx)、[后台·PostEdit.tsx](../app/admin/src/pages/PostEdit.tsx) |
 | [`POST /api/v1/ai/tags`](../app/start/src/routes/api/v1/ai/$action.ts) | 建议标签 | 管理员 | JSON | [后台·PostCreate.tsx](../app/admin/src/pages/PostCreate.tsx)、[后台·PostEdit.tsx](../app/admin/src/pages/PostEdit.tsx) |
 | [`POST /api/v1/ai/test`](../app/start/src/routes/api/v1/ai/$action.ts) | 验证提供商 | 管理员 | JSON | [后台·AiSettings.tsx](../app/admin/src/pages/AiSettings.tsx) |
+
+## 作者工作区（9）
+
+| 操作与实现 | 用途 | 访问条件 | 契约 | 调用位置 |
+|---|---|---|---|---|
+| [`GET /api/v1/author/devices`](../app/start/src/routes/api/v1/author/devices.ts) | 读取本人设备和最近活动 | 受限作者会话或后台本人 | JSON | — |
+| [`POST /api/v1/author/devices/{id}/revoke`](../app/start/src/routes/api/v1/author/devices/$id/revoke.ts) | 再次验证并撤销指定设备 | 受限作者会话或后台本人 | JSON | — |
+| [`GET /api/v1/author/documents`](../app/start/src/routes/api/v1/author/documents.ts) | 筛选文章、说说与工作副本 | 受限作者会话或后台本人 | JSON | — |
+| [`GET /api/v1/author/documents/{documentId}`](../app/start/src/routes/api/v1/author/documents/$documentId.ts) | 读工作副本与源版本 | 受限作者会话或后台本人 | JSON | — |
+| [`PUT /api/v1/author/documents/{documentId}`](../app/start/src/routes/api/v1/author/documents/$documentId.ts) | 创建、保存、重新载入或应用工作副本修订 | 受限作者会话或后台本人 | JSON | — |
+| [`GET /api/v1/author/operations/{key}`](../app/start/src/routes/api/v1/author/operations/$key.ts) | 核对本人一次写入的回执 | 受限作者会话或后台本人 | JSON | — |
+| [`GET /api/v1/author/session`](../app/start/src/routes/api/v1/author/session.ts) | 检查本人会话与功能开关 | 受限作者会话或后台本人 | JSON | — |
+| [`POST /api/v1/author/session`](../app/start/src/routes/api/v1/author/session.ts) | 验证账号和两步验证，建立受限设备会话 | 登录或找回流程 | JSON | — |
+| [`DELETE /api/v1/author/session`](../app/start/src/routes/api/v1/author/session.ts) | 结束当前设备会话 | 受限作者会话或后台本人 | JSON | — |

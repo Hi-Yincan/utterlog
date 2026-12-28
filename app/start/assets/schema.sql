@@ -3189,5 +3189,147 @@ ALTER TABLE ONLY public.ul_relationships
     ADD CONSTRAINT ul_relationships_post_id_fkey FOREIGN KEY (post_id) REFERENCES public.ul_posts(id) ON DELETE CASCADE;
 
 --
+-- Name: ul_author_documents; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ul_author_documents (
+    document_id uuid NOT NULL,
+    site text NOT NULL,
+    owner_id integer NOT NULL,
+    kind text NOT NULL,
+    revision integer DEFAULT 1 NOT NULL,
+    post_id integer,
+    moment_id integer,
+    baseline text,
+    changed boolean DEFAULT true NOT NULL,
+    draft jsonb NOT NULL,
+    updated_at bigint NOT NULL,
+    CONSTRAINT ul_author_documents_check CHECK ((((kind = 'post'::text) AND (moment_id IS NULL)) OR ((kind = 'moment'::text) AND (post_id IS NULL)))),
+    CONSTRAINT ul_author_documents_kind_check CHECK ((kind = ANY (ARRAY['post'::text, 'moment'::text]))),
+    CONSTRAINT ul_author_documents_revision_check CHECK ((revision > 0))
+);
+
+--
+-- Name: ul_author_receipts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ul_author_receipts (
+    site text NOT NULL,
+    owner_id integer NOT NULL,
+    operation_key uuid NOT NULL,
+    request_hash text NOT NULL,
+    result jsonb NOT NULL,
+    created_at bigint NOT NULL
+);
+
+--
+-- Name: ul_author_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ul_author_sessions (
+    id uuid NOT NULL,
+    site text NOT NULL,
+    owner_id integer NOT NULL,
+    secret_hash text NOT NULL,
+    token_version integer NOT NULL,
+    platform text NOT NULL,
+    label text NOT NULL,
+    issued_at bigint NOT NULL,
+    last_seen bigint NOT NULL,
+    expires_at bigint NOT NULL,
+    revoked_at bigint,
+    CONSTRAINT ul_author_sessions_platform_check CHECK ((platform = ANY (ARRAY['web'::text, 'android'::text, 'ios'::text, 'macos'::text])))
+);
+
+--
+-- Name: ul_author_documents ul_author_documents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_documents
+    ADD CONSTRAINT ul_author_documents_pkey PRIMARY KEY (document_id);
+
+--
+-- Name: ul_author_documents ul_author_documents_site_owner_id_moment_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_documents
+    ADD CONSTRAINT ul_author_documents_site_owner_id_moment_id_key UNIQUE (site, owner_id, moment_id);
+
+--
+-- Name: ul_author_documents ul_author_documents_site_owner_id_post_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_documents
+    ADD CONSTRAINT ul_author_documents_site_owner_id_post_id_key UNIQUE (site, owner_id, post_id);
+
+--
+-- Name: ul_author_receipts ul_author_receipts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_receipts
+    ADD CONSTRAINT ul_author_receipts_pkey PRIMARY KEY (site, owner_id, operation_key);
+
+--
+-- Name: ul_author_sessions ul_author_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_sessions
+    ADD CONSTRAINT ul_author_sessions_pkey PRIMARY KEY (id);
+
+--
+-- Name: ul_author_sessions ul_author_sessions_secret_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_sessions
+    ADD CONSTRAINT ul_author_sessions_secret_hash_key UNIQUE (secret_hash);
+
+--
+-- Name: ul_author_documents_owner; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ul_author_documents_owner ON public.ul_author_documents USING btree (site, owner_id, updated_at DESC, document_id);
+
+--
+-- Name: ul_author_sessions_owner; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ul_author_sessions_owner ON public.ul_author_sessions USING btree (site, owner_id, last_seen DESC) WHERE (revoked_at IS NULL);
+
+--
+-- Name: ul_author_documents ul_author_documents_moment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_documents
+    ADD CONSTRAINT ul_author_documents_moment_id_fkey FOREIGN KEY (moment_id) REFERENCES public.ul_moments(id) ON DELETE SET NULL;
+
+--
+-- Name: ul_author_documents ul_author_documents_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_documents
+    ADD CONSTRAINT ul_author_documents_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.ul_users(id) ON DELETE CASCADE;
+
+--
+-- Name: ul_author_documents ul_author_documents_post_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_documents
+    ADD CONSTRAINT ul_author_documents_post_id_fkey FOREIGN KEY (post_id) REFERENCES public.ul_posts(id) ON DELETE SET NULL;
+
+--
+-- Name: ul_author_receipts ul_author_receipts_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_receipts
+    ADD CONSTRAINT ul_author_receipts_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.ul_users(id) ON DELETE CASCADE;
+
+--
+-- Name: ul_author_sessions ul_author_sessions_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_sessions
+    ADD CONSTRAINT ul_author_sessions_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.ul_users(id) ON DELETE CASCADE;
+
+--
 -- PostgreSQL database dump complete
 --

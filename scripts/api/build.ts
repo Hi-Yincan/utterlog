@@ -1,6 +1,7 @@
 import { accessLabels, registry, type Access, type Definition } from './registry';
 import { internalSchemas, defaultPathParam } from './details';
 import './discussion';
+import './author';
 import './intelligence';
 import './exchange';
 import './administration';
@@ -14,6 +15,7 @@ import { signature, type Handler, type Endpoint } from './surface';
 type Responses = Record<string, Schema>;
 const statuses: Record<number, string> = {
   400: '参数或状态不合法', 401: '会话或凭据无效', 403: '无操作权限', 404: '资源不存在或不可见',
+  412: '文稿、选区或原文版本不符', 428: '缺少版本条件',
   409: '当前状态冲突', 413: '请求体过大', 429: '操作过于频繁', 405: '方法不支持', 408: '请求超时', 410: '链接已失效', 415: '媒体格式不支持', 422: '内容不符合要求',
   500: '服务器错误', 502: '上游异常', 504: '上游超时', 503: '暂时不可用',
 };
@@ -21,6 +23,7 @@ const errorResponses = Object.fromEntries(Object.entries(statuses).map(([code, t
   ['Error' + code, jsonResponse(text, ref('ApiError'))]));
 
 const accessNotes: Partial<Record<Access, string>> = {
+  author: '作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。',
   admin: '需要管理员访问令牌。',
   account: '需要本人的访问令牌。',
   mixed: '匿名可用。管理员的可见范围或返回字段有差异。',
@@ -34,6 +37,7 @@ const accessNotes: Partial<Record<Access, string>> = {
   challenge: '需要该流程签发的临时凭据。',
 };
 function security(access: Access) {
+  if (access === 'author') return [{ authorCookie: [] }, { authorDevice: [] }, { bearerAuth: [] }];
   if (access === 'admin' || access === 'account') return [{ bearerAuth: [] }];
   if (access === 'mixed') return [{}, { bearerAuth: [] }];
   if (access === 'stream') return [{ streamToken: [] }];
@@ -165,6 +169,8 @@ export function privateDocument(entries: Entry[]) {
       schemas: { ...readingDocument.components.schemas, ...internalSchemas },
       responses: errorResponses,
       securitySchemes: {
+        authorCookie: { type: 'apiKey', in: 'cookie', name: '__Host-utterlog-author' },
+        authorDevice: { type: 'http', scheme: 'bearer', bearerFormat: 'opaque' },
         bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
         streamToken: { type: 'apiKey', in: 'query', name: 'token' },
       },
