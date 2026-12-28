@@ -831,6 +831,7 @@ CREATE TABLE public.ul_moments (
     id integer NOT NULL,
     content text NOT NULL,
     images text[] DEFAULT '{}'::text[],
+    image_alts text[] DEFAULT '{}'::text[] NOT NULL,
     location character varying(200),
     mood character varying(50),
     source character varying(20) DEFAULT '网页'::character varying,
@@ -3189,6 +3190,18 @@ ALTER TABLE ONLY public.ul_relationships
     ADD CONSTRAINT ul_relationships_post_id_fkey FOREIGN KEY (post_id) REFERENCES public.ul_posts(id) ON DELETE CASCADE;
 
 --
+-- Name: ul_author_confirmations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ul_author_confirmations (
+    device_id uuid NOT NULL,
+    subject text NOT NULL,
+    token_hash text NOT NULL,
+    intent_hash text NOT NULL,
+    expires_at bigint NOT NULL
+);
+
+--
 -- Name: ul_author_documents; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3221,6 +3234,32 @@ CREATE TABLE public.ul_author_metric_days (
     last_minute bigint NOT NULL,
     samples integer NOT NULL,
     failed boolean DEFAULT false NOT NULL
+);
+
+--
+-- Name: ul_author_picture_refs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ul_author_picture_refs (
+    picture_id uuid NOT NULL,
+    document_id uuid NOT NULL
+);
+
+--
+-- Name: ul_author_pictures; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ul_author_pictures (
+    id uuid NOT NULL,
+    owner_id integer NOT NULL,
+    site text NOT NULL,
+    source_hash text NOT NULL,
+    created_at bigint NOT NULL,
+    width integer NOT NULL,
+    height integer NOT NULL,
+    size integer NOT NULL,
+    data bytea NOT NULL,
+    CONSTRAINT ul_author_pictures_size_check CHECK (((size >= 1) AND (size <= 4194304)))
 );
 
 --
@@ -3279,6 +3318,13 @@ CREATE TABLE public.ul_author_sessions (
 );
 
 --
+-- Name: ul_author_confirmations ul_author_confirmations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_confirmations
+    ADD CONSTRAINT ul_author_confirmations_pkey PRIMARY KEY (device_id, subject);
+
+--
 -- Name: ul_author_documents ul_author_documents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3305,6 +3351,20 @@ ALTER TABLE ONLY public.ul_author_documents
 
 ALTER TABLE ONLY public.ul_author_metric_days
     ADD CONSTRAINT ul_author_metric_days_pkey PRIMARY KEY (day, zone);
+
+--
+-- Name: ul_author_picture_refs ul_author_picture_refs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_picture_refs
+    ADD CONSTRAINT ul_author_picture_refs_pkey PRIMARY KEY (picture_id, document_id);
+
+--
+-- Name: ul_author_pictures ul_author_pictures_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_pictures
+    ADD CONSTRAINT ul_author_pictures_pkey PRIMARY KEY (id);
 
 --
 -- Name: ul_author_receipts ul_author_receipts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -3348,6 +3408,18 @@ ALTER TABLE ONLY public.ul_author_sessions
 CREATE INDEX ul_author_documents_owner ON public.ul_author_documents USING btree (site, owner_id, updated_at DESC, document_id);
 
 --
+-- Name: ul_author_picture_refs_document; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ul_author_picture_refs_document ON public.ul_author_picture_refs USING btree (document_id);
+
+--
+-- Name: ul_author_pictures_owner; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ul_author_pictures_owner ON public.ul_author_pictures USING btree (site, owner_id, created_at DESC, id);
+
+--
 -- Name: ul_author_runs_document; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3372,6 +3444,13 @@ CREATE INDEX ul_author_runs_ttl ON public.ul_author_runs USING btree (created_at
 CREATE INDEX ul_author_sessions_owner ON public.ul_author_sessions USING btree (site, owner_id, last_seen DESC) WHERE (revoked_at IS NULL);
 
 --
+-- Name: ul_author_confirmations ul_author_confirmations_device_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_confirmations
+    ADD CONSTRAINT ul_author_confirmations_device_id_fkey FOREIGN KEY (device_id) REFERENCES public.ul_author_sessions(id) ON DELETE CASCADE;
+
+--
 -- Name: ul_author_documents ul_author_documents_moment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3391,6 +3470,27 @@ ALTER TABLE ONLY public.ul_author_documents
 
 ALTER TABLE ONLY public.ul_author_documents
     ADD CONSTRAINT ul_author_documents_post_id_fkey FOREIGN KEY (post_id) REFERENCES public.ul_posts(id) ON DELETE SET NULL;
+
+--
+-- Name: ul_author_picture_refs ul_author_picture_refs_document_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_picture_refs
+    ADD CONSTRAINT ul_author_picture_refs_document_id_fkey FOREIGN KEY (document_id) REFERENCES public.ul_author_documents(document_id) ON DELETE CASCADE;
+
+--
+-- Name: ul_author_picture_refs ul_author_picture_refs_picture_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_picture_refs
+    ADD CONSTRAINT ul_author_picture_refs_picture_id_fkey FOREIGN KEY (picture_id) REFERENCES public.ul_author_pictures(id) ON DELETE CASCADE;
+
+--
+-- Name: ul_author_pictures ul_author_pictures_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_pictures
+    ADD CONSTRAINT ul_author_pictures_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.ul_users(id) ON DELETE CASCADE;
 
 --
 -- Name: ul_author_receipts ul_author_receipts_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -

@@ -44,7 +44,7 @@ export function contentWordCount(content: string) {
   return cjk + words;
 }
 
-function formatWallClockInTimeZone(date: Date, timeZone: string) {
+export function formatWallClockInTimeZone(date: Date, timeZone: string) {
   try {
     const parts = new Intl.DateTimeFormat('en-CA', {
       timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -89,15 +89,15 @@ export function normalizePostInput(body: Record<string, unknown>, forCreate = fa
 }
 
 /** 库里实际存在的表（迁移没跑到的老库会缺表，缺的那张只能跳过）。 */
-async function existingTables(names: string[]) {
-  const rows = await many<{ table_name: string }>(
+async function existingTables(names: string[], db:QueryRunner=sql) {
+  const rows = await db.unsafe<{ table_name: string }[]>(
     `select table_name from information_schema.tables where table_schema = 'public' and table_name = any($1::text[])`,
     [names.map((name) => table(name))],
   );
   return new Set(rows.map((row) => row.table_name));
 }
 
-async function syncPostsSequence() {
+export async function syncPostsSequence() {
   await exec(
     `select setval(pg_get_serial_sequence($1, 'id'), greatest((select coalesce(max(id), 1) from ${table('posts')} where id > 0), 1), true)`,
     [table('posts')],
@@ -263,27 +263,28 @@ async function insertPost(tx: QueryRunner, columns: Set<string>, data: Record<st
   await tx.unsafe(`insert into ${table('posts')} (${names.join(', ')}) select ${expressions.join(', ')}${from}`, values as any[]);
 }
 
-async function createPostRecord(body: Record<string, unknown>, userId: number) {
-  const columns = await tableColumns('posts');
+export async function createPostIn(tx: QueryRunner, columns: Set<string>, body: Record<string, unknown>, userId: number) {
   const now = nowUnix();
   const type = String(body.type || 'post');
   const status = String(body.status || 'draft');
   const publicPost = type === 'post' && status === 'publish';
-  // Assign the primary key and permanent display number under the same transaction lock.
-  const id = await sql.begin(async tx => {
-    await tx.unsafe(`select pg_advisory_xact_lock(hashtext($1))`, ['utterlog:post-id']);
-    const bind = await checkAdminLink(tx, userId, null, body.work_copy);
-    const nextId = await nextPostId(tx, publicPost);
-    await insertPost(tx, columns, {
-      ...body, id: nextId, display_id: publicPost ? await nextDisplayId(tx) : 0,
-      type, status, author_id: body.author_id || userId || 1,
-      created_at: body.created_at ?? now, updated_at: body.updated_at ?? now,
-    });
-    await savePostAssociations(tx, nextId, body);
-    await bind?.(nextId);
-    return nextId;
+  await tx.unsafe(`select pg_advisory_xact_lock(hashtext($1))`, ['utterlog:post-id']);
+  const bind = await checkAdminLink(tx, userId, null, body.work_copy);
+  const nextId = await nextPostId(tx, publicPost);
+  await insertPost(tx, columns, {
+    ...body, id: nextId, display_id: publicPost ? await nextDisplayId(tx) : 0,
+    type, status, author_id: body.author_id || userId || 1,
+    created_at: body.created_at ?? now, updated_at: body.updated_at ?? now,
   });
-  if (publicPost) await syncPostsSequence();
+  await savePostAssociations(tx, nextId, body);
+  await bind?.(nextId);
+  return nextId;
+}
+
+async function createPostRecord(body: Record<string, unknown>, userId: number) {
+  const columns = await tableColumns('posts');
+  const id = await sql.begin(tx => createPostIn(tx,columns,body,userId));
+  if (body.type==='post' && body.status==='publish') await syncPostsSequence();
   return id;
 }
 
@@ -298,44 +299,54 @@ async function updatePostColumns(tx: QueryRunner, columns: Set<string>, id: numb
   );
 }
 
+export async function preparePostWrite(mayPromote:boolean, db:QueryRunner=sql) {
+  const [columns,present]=await Promise.all([tableColumns('posts',db),mayPromote ? existingTables(relations,db) : null]);
+  return {columns,present};
+}
+
+// Both the desktop editor and the dedicated author client must keep promotion, metadata
+// and relationship changes on the connection holding the document and publication locks.
+export async function updatePostIn(tx:QueryRunner, schema: Awaited<ReturnType<typeof preparePostWrite>>,
+  postId:number, body:Record<string,unknown>, userId:number, publishedAt:string|null) {
+  const {columns,present}=schema;
+  if (postId < 0) await tx.unsafe(`select pg_advisory_xact_lock(hashtext($1))`, ['utterlog:post-id']);
+  const bind = await checkAdminLink(tx, userId, postId, body.work_copy);
+  const existing = await runnerOne<{ type: string; status: string; published_at: unknown; slug: string }>(tx,
+    `select type, status, published_at, slug from ${table('posts')} where id = $1 for update`, [postId],
+  );
+  if (!existing) throw new PostServiceError(404, 'NOT_FOUND', '文章不存在');
+  const type = String(body.type || existing.type || 'post');
+  const status = String(body.status || existing.status || 'draft');
+  if (existing.status === 'draft' && publishedAt && !existing.published_at) body.published_at = publishedAt;
+  let id = postId;
+  if (postId < 0 && present && type === 'post' && status === 'publish') {
+    id = await nextPostId(tx, true);
+    const displayId = await nextDisplayId(tx);
+    await tx.unsafe(`update ${table('posts')} set slug = $1 where id = $2`, [`__draft_released_${Math.abs(postId)}_${Date.now()}`, postId]);
+    await insertPost(tx, columns, {
+      slug: existing.slug, ...body, id, display_id: displayId, type, status, updated_at: nowUnix(),
+    }, postId);
+    for (const name of relations) {
+      if (present.has(table(name))) await tx.unsafe(`update ${table(name)} set post_id = $1 where post_id = $2`, [id, postId]);
+    }
+    // A draft can have an uncommitted author copy. Preserve its identity and leave the old
+    // baseline intact so that a device must reconcile this concurrent desktop publication.
+    await tx.unsafe(`update ${table('author_documents')} set post_id = $1 where post_id = $2`, [id, postId]);
+    await tx.unsafe(`delete from ${table('posts')} where id = $1`, [postId]);
+  } else {
+    await updatePostColumns(tx, columns, postId, { ...body, type, status });
+  }
+  await savePostAssociations(tx, id, body);
+  await bind?.(id);
+  return { id, notify: existing.status !== 'publish' && status === 'publish' && type === 'post' };
+}
+
 async function updatePostRecord(postId: number, body: Record<string, unknown>, userId: number) {
-  const [columns, present, publishedAt] = await Promise.all([
-    tableColumns('posts'),
-    postId < 0 ? existingTables(relations) : null,
+  const [schema,publishedAt] = await Promise.all([
+    preparePostWrite(postId < 0),
     body.status === 'publish' && !body.published_at ? siteWallClockNow() : null,
   ]);
-  const result = await sql.begin(async tx => {
-    if (postId < 0) await tx.unsafe(`select pg_advisory_xact_lock(hashtext($1))`, ['utterlog:post-id']);
-    const bind = await checkAdminLink(tx, userId, postId, body.work_copy);
-    const existing = await runnerOne<{ type: string; status: string; published_at: unknown; slug: string }>(tx,
-      `select type, status, published_at, slug from ${table('posts')} where id = $1 for update`, [postId],
-    );
-    if (!existing) throw new PostServiceError(404, 'NOT_FOUND', '文章不存在');
-    const type = String(body.type || existing.type || 'post');
-    const status = String(body.status || existing.status || 'draft');
-    if (existing.status === 'draft' && publishedAt && !existing.published_at) body.published_at = publishedAt;
-    let id = postId;
-    if (present && type === 'post' && status === 'publish') {
-      id = await nextPostId(tx, true);
-      const displayId = await nextDisplayId(tx);
-      await tx.unsafe(`update ${table('posts')} set slug = $1 where id = $2`, [`__draft_released_${Math.abs(postId)}_${Date.now()}`, postId]);
-      await insertPost(tx, columns, {
-        slug: existing.slug, ...body, id, display_id: displayId, type, status, updated_at: nowUnix(),
-      }, postId);
-      for (const name of relations) {
-        if (present.has(table(name))) await tx.unsafe(`update ${table(name)} set post_id = $1 where post_id = $2`, [id, postId]);
-      }
-      // A draft can have an uncommitted author copy. Preserve its identity and leave the old
-      // baseline intact so that a device must reconcile this concurrent desktop publication.
-      await tx.unsafe(`update ${table('author_documents')} set post_id = $1 where post_id = $2`, [id, postId]);
-      await tx.unsafe(`delete from ${table('posts')} where id = $1`, [postId]);
-    } else {
-      await updatePostColumns(tx, columns, postId, { ...body, type, status });
-    }
-    await savePostAssociations(tx, id, body);
-    await bind?.(id);
-    return { id, notify: existing.status !== 'publish' && status === 'publish' && type === 'post' };
-  });
+  const result = await sql.begin(tx => updatePostIn(tx,schema,postId,body,userId,publishedAt));
   if (result.id !== postId) await syncPostsSequence();
   return result;
 }

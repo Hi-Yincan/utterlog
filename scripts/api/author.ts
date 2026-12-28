@@ -1,8 +1,9 @@
 import {
   authorDocument, authorId, authorLogin, authorRevoke, authorSession, device, documentWrite, libraryPage,
-  libraryQuery, operationReceipt, operationState, reviewInput, runSnapshot, reviewProposal,
+  libraryQuery, authorMedia, mediaQuery, mediaPage, categories, publishIntent, confirmIntent, operationReceipt, operationState, reviewInput, runSnapshot, reviewProposal,
 } from '../../app/shared/api/author';
-import { add, choice, ok, param, response, type Detail } from './definition';
+import { imageTypes } from '../../app/shared/api/pictures';
+import { add, choice, file, ok, param, response, type Detail } from './definition';
 import { array, inputSchema, pathParam, query, string } from './openapi';
 
 const key = param('Idempotency-Key', '一次提交的 UUIDv4，重试必须保持参数完全相同', inputSchema(authorId), true, 'header');
@@ -10,7 +11,7 @@ const etag = param('If-Match', '已核对的文稿强 ETag', string, true, 'head
 const doc = pathParam('documentId', '跨草稿、发布和多设备保存不变的 UUIDv4');
 function author(key: string, detail: Detail) {
   const login = key === 'POST /session';
-  const params = [param('X-Utterlog-Client', '按当前入口选择，不能代替鉴权', login ? choice('web','native') : choice('web','native','admin'), true, 'header')];
+  const params = [param('X-Utterlog-Client', '按当前入口选择，不能代替鉴权', login || detail.security ? choice('web','native') : choice('web','native','admin'), true, 'header')];
   if (!login && !key.startsWith('GET ')) params.push(param('X-Utterlog-CSRF', '浏览器写入必传，从当前设备会话获取', string, false, 'header'));
   add(key.replace(' /', ' /author/'), {
     ...detail, params: [...params, ...detail.params ?? []],
@@ -33,6 +34,22 @@ author('PUT /documents/{documentId}', {
   body: inputSchema(documentWrite), data: inputSchema(operationReceipt), errors: [412,428],
   note: '保存不发布。已有关联返回最早的 documentId。响应含 ETag，幂等重放带 Idempotency-Replayed。重新载入需明确放弃修改并提供原文当前 version。',
 });
+
+const restricted:Detail['security'] = [{ authorCookie: [] }, { authorDevice: [] }];
+const mediaId=pathParam('id','客户端为一次上传生成的 UUIDv4，重试沿用此编号');
+author('GET /categories',{ data:inputSchema(categories) });
+author('GET /media',{ params:query(mediaQuery), data:inputSchema(mediaPage),note:'每页 24 张。本人照片使用同源鉴权读取，本地媒体库只展示已有的公开图片。' });
+author('GET /media/{id}',{ params:[mediaId], responses:{200:response('image/webp','本人私有图片，禁止共享缓存',file)} });
+author('PUT /media/{id}',{ params:[mediaId],
+  request:{required:true,content:Object.fromEntries(imageTypes.map(type=>[type,{schema:file}]))},
+  data:inputSchema(authorMedia),errors:[429],
+  note:'直接上传图片字节，最大 16 MiB，限 5000 万像素。支持的 HEIC 编码视服务器解码器而定。按文件内容校验、旋转和重编码，保留长边最多 2560 像素的 WebP。相同编号仅允许重放原字节。' });
+add('GET /pictures/{id}',{ params:[mediaId], responses:{200:response('image/webp','公开原文仍引用的图片',file)}, errors:[404],
+  note:'只允许已经确认公开的图片。撤回、改为私密或移除全部公开引用即返回 404。' });
+author('POST /documents/{documentId}/preview',{ params:[doc,etag], data:inputSchema(publishIntent),security:restricted,errors:[412,428],
+  note:'预览只发起确认。当前设备和稿件的新确认覆盖旧确认。客户端以已同步副本渲染，展示站点、标题、范围和新发或替换。' });
+author('POST /documents/{documentId}/publish',{ params:[doc,etag,key], body:inputSchema(confirmIntent),data:inputSchema(operationReceipt),security:restricted,errors:[412,428],
+  note:'仅能在发起预览的作者设备上确认，操作回执与正式版本在同一事务写入。超时先查回执。' });
 
 const runId = pathParam('id','本轮 runId');
 const stream = { 200: response('text/event-stream','AG-UI 1.0 SSE。id 是从 1 开始的游标。状态只含引用，建议原文另行鉴权读取。') };

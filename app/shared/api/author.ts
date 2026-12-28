@@ -108,3 +108,21 @@ export const reviewProposal = z.strictObject({
 });
 export type RunSnapshot = z.infer<typeof runSnapshot>;
 export type ReviewProposal = z.infer<typeof reviewProposal>;
+
+export const mediaQuery = z.strictObject({ page: z.coerce.number().int().min(1).max(10000).default(1) });
+export const authorMedia = z.strictObject({
+  id:z.string(), url:short(1024), title:short(255), width:z.int().nonnegative(), height:z.int().nonnegative(),
+  size:z.int().nonnegative(), createdAt:clock, origin:z.enum(['author','library']),
+});
+export const mediaPage = z.strictObject({items:z.array(authorMedia),more:z.boolean()});
+export type AuthorMedia = z.infer<typeof authorMedia>;
+export type MediaPage = z.infer<typeof mediaPage>;
+export const categories = z.array(z.strictObject({id:z.int().positive(),name:z.string()}));
+export type Categories = z.infer<typeof categories>;
+export const publishIntent = z.strictObject({
+  confirmation: authorId, site:z.string(), documentId:authorId, revision:z.int().positive(), kind:documentKind,
+  effect:z.enum(['publish','replace']), visibility:z.literal('public'), title:z.string(), cover:z.string().nullable(),
+  priorUrl:z.string().nullable(), expiresAt:clock, photos:z.int().nonnegative(), originalUpdatedAt:clock.nullable(),
+});
+export type PublishIntent = z.infer<typeof publishIntent>;
+export const confirmIntent = z.strictObject({confirmation:authorId});

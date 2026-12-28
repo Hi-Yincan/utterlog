@@ -30,7 +30,7 @@ type LivePost = {
   cover_url: string | null; published_at: string | null; created_at: number; locked: boolean;
   scheduled: boolean; category_slug: string; tags: string[]; categories: number[];
 };
-type LiveMoment = { id: number; content: string; images: string[]; visibility: string; updated_at: number; created_at: number };
+type LiveMoment = { id: number; content: string; images: string[]; image_alts: string[]; visibility: string; updated_at: number; created_at: number };
 
 function sourceData(id: number, status: DocumentSource['status'], url: string | null,
   data: AuthorDraft, row: LivePost | LiveMoment): DocumentSource {
@@ -45,14 +45,14 @@ export async function readSource(tx: QueryRunner, actor: Pick<Actor,'site' | 'ow
   lock = false, settings?: LinkSettings): Promise<DocumentSource> {
   const options = settings || await linkSettings(tx);
   if (kind === 'moment') {
-    const row = await runnerOne<LiveMoment>(tx, `select id,content,images,visibility,updated_at,created_at
+    const row = await runnerOne<LiveMoment>(tx, `select id,content,images,image_alts,visibility,updated_at,created_at
       from ${table('moments')} where id=$1 and author_id=$2 ${lock ? 'for update' : ''}`, [id, actor.ownerId]);
     if (!row) missing();
     const visible = row.visibility === 'public';
     return sourceData(id, visible ? 'published' : 'restricted',
       visible ? originalUrl(actor.site, kind, row, options) : null, {
         title: '', content: row.content, categoryIds: [], tags: [],
-        images: (row.images || []).map(url => ({ url, alt: '', cover: false })),
+        images: (row.images || []).map((url,i) => ({ url, alt: row.image_alts?.[i] || '', cover: false })),
       }, row);
   }
 

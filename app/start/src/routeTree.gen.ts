@@ -102,8 +102,10 @@ import { Route as ApiV1AuthMeRouteImport } from './routes/api/v1/auth/me'
 import { Route as ApiV1AuthPasswordRouteImport } from './routes/api/v1/auth/password'
 import { Route as ApiV1AuthRefreshRouteImport } from './routes/api/v1/auth/refresh'
 import { Route as ApiV1AuthResetPasswordRouteImport } from './routes/api/v1/auth/reset-password'
+import { Route as ApiV1AuthorCategoriesRouteImport } from './routes/api/v1/author/categories'
 import { Route as ApiV1AuthorDevicesRouteImport } from './routes/api/v1/author/devices'
 import { Route as ApiV1AuthorDocumentsRouteImport } from './routes/api/v1/author/documents'
+import { Route as ApiV1AuthorMediaRouteImport } from './routes/api/v1/author/media'
 import { Route as ApiV1AuthorRunsRouteImport } from './routes/api/v1/author/runs'
 import { Route as ApiV1AuthorSessionRouteImport } from './routes/api/v1/author/session'
 import { Route as ApiV1BackupActionRouteImport } from './routes/api/v1/backup/$action'
@@ -150,6 +152,7 @@ import { Route as ApiV1OptionsTestEmailRouteImport } from './routes/api/v1/optio
 import { Route as ApiV1PasskeysIndexRouteImport } from './routes/api/v1/passkeys/index'
 import { Route as ApiV1PasskeysIdRouteImport } from './routes/api/v1/passkeys/$id'
 import { Route as ApiV1PassportIdentifyRouteImport } from './routes/api/v1/passport/identify'
+import { Route as ApiV1PicturesIdRouteImport } from './routes/api/v1/pictures/$id'
 import { Route as ApiV1PlaylistsImportRouteImport } from './routes/api/v1/playlists/import'
 import { Route as ApiV1PluginsIndexRouteImport } from './routes/api/v1/plugins/index'
 import { Route as ApiV1PluginsIdRouteImport } from './routes/api/v1/plugins/$id'
@@ -199,6 +202,7 @@ import { Route as ApiV1AlbumsIdPhotosRouteImport } from './routes/api/v1/albums/
 import { Route as ApiV1AuthPasskeyAvailableRouteImport } from './routes/api/v1/auth/passkey/available'
 import { Route as ApiV1AuthTotpActionRouteImport } from './routes/api/v1/auth/totp/$action'
 import { Route as ApiV1AuthorDocumentsDocumentIdRouteImport } from './routes/api/v1/author/documents/$documentId'
+import { Route as ApiV1AuthorMediaIdRouteImport } from './routes/api/v1/author/media/$id'
 import { Route as ApiV1AuthorOperationsKeyRouteImport } from './routes/api/v1/author/operations/$key'
 import { Route as ApiV1AuthorRunsIdRouteImport } from './routes/api/v1/author/runs/$id'
 import { Route as ApiV1BackupDownloadFilenameRouteImport } from './routes/api/v1/backup/download/$filename'
@@ -230,6 +234,8 @@ import { Route as ApiV1AdminSystemUpgradeStatusRouteImport } from './routes/api/
 import { Route as ApiV1AlbumsIdPhotosMediaIdRouteImport } from './routes/api/v1/albums/$id/photos/$mediaId'
 import { Route as ApiV1AuthPasskeyFlowActionRouteImport } from './routes/api/v1/auth/passkey/$flow/$action'
 import { Route as ApiV1AuthorDevicesIdRevokeRouteImport } from './routes/api/v1/author/devices/$id/revoke'
+import { Route as ApiV1AuthorDocumentsDocumentIdPreviewRouteImport } from './routes/api/v1/author/documents/$documentId/preview'
+import { Route as ApiV1AuthorDocumentsDocumentIdPublishRouteImport } from './routes/api/v1/author/documents/$documentId/publish'
 import { Route as ApiV1AuthorRunsIdEventsRouteImport } from './routes/api/v1/author/runs/$id/events'
 import { Route as ApiV1AuthorRunsIdProposalRouteImport } from './routes/api/v1/author/runs/$id/proposal'
 import { Route as ApiV1AuthorRunsIdStopRouteImport } from './routes/api/v1/author/runs/$id/stop'
@@ -702,6 +708,11 @@ const ApiV1AuthResetPasswordRoute = ApiV1AuthResetPasswordRouteImport.update({
   path: '/api/v1/auth/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1AuthorCategoriesRoute = ApiV1AuthorCategoriesRouteImport.update({
+  id: '/api/v1/author/categories',
+  path: '/api/v1/author/categories',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1AuthorDevicesRoute = ApiV1AuthorDevicesRouteImport.update({
   id: '/api/v1/author/devices',
   path: '/api/v1/author/devices',
@@ -710,6 +721,11 @@ const ApiV1AuthorDevicesRoute = ApiV1AuthorDevicesRouteImport.update({
 const ApiV1AuthorDocumentsRoute = ApiV1AuthorDocumentsRouteImport.update({
   id: '/api/v1/author/documents',
   path: '/api/v1/author/documents',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1AuthorMediaRoute = ApiV1AuthorMediaRouteImport.update({
+  id: '/api/v1/author/media',
+  path: '/api/v1/author/media',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiV1AuthorRunsRoute = ApiV1AuthorRunsRouteImport.update({
@@ -947,6 +963,11 @@ const ApiV1PasskeysIdRoute = ApiV1PasskeysIdRouteImport.update({
 const ApiV1PassportIdentifyRoute = ApiV1PassportIdentifyRouteImport.update({
   id: '/api/v1/passport/identify',
   path: '/api/v1/passport/identify',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1PicturesIdRoute = ApiV1PicturesIdRouteImport.update({
+  id: '/api/v1/pictures/$id',
+  path: '/api/v1/pictures/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiV1PlaylistsImportRoute = ApiV1PlaylistsImportRouteImport.update({
@@ -1204,6 +1225,11 @@ const ApiV1AuthorDocumentsDocumentIdRoute =
     path: '/$documentId',
     getParentRoute: () => ApiV1AuthorDocumentsRoute,
   } as any)
+const ApiV1AuthorMediaIdRoute = ApiV1AuthorMediaIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiV1AuthorMediaRoute,
+} as any)
 const ApiV1AuthorOperationsKeyRoute =
   ApiV1AuthorOperationsKeyRouteImport.update({
     id: '/api/v1/author/operations/$key',
@@ -1372,6 +1398,18 @@ const ApiV1AuthorDevicesIdRevokeRoute =
     path: '/$id/revoke',
     getParentRoute: () => ApiV1AuthorDevicesRoute,
   } as any)
+const ApiV1AuthorDocumentsDocumentIdPreviewRoute =
+  ApiV1AuthorDocumentsDocumentIdPreviewRouteImport.update({
+    id: '/preview',
+    path: '/preview',
+    getParentRoute: () => ApiV1AuthorDocumentsDocumentIdRoute,
+  } as any)
+const ApiV1AuthorDocumentsDocumentIdPublishRoute =
+  ApiV1AuthorDocumentsDocumentIdPublishRouteImport.update({
+    id: '/publish',
+    path: '/publish',
+    getParentRoute: () => ApiV1AuthorDocumentsDocumentIdRoute,
+  } as any)
 const ApiV1AuthorRunsIdEventsRoute = ApiV1AuthorRunsIdEventsRouteImport.update({
   id: '/events',
   path: '/events',
@@ -1500,8 +1538,10 @@ export interface FileRoutesByFullPath {
   '/api/v1/auth/password': typeof ApiV1AuthPasswordRoute
   '/api/v1/auth/refresh': typeof ApiV1AuthRefreshRoute
   '/api/v1/auth/reset-password': typeof ApiV1AuthResetPasswordRoute
+  '/api/v1/author/categories': typeof ApiV1AuthorCategoriesRoute
   '/api/v1/author/devices': typeof ApiV1AuthorDevicesRouteWithChildren
   '/api/v1/author/documents': typeof ApiV1AuthorDocumentsRouteWithChildren
+  '/api/v1/author/media': typeof ApiV1AuthorMediaRouteWithChildren
   '/api/v1/author/runs': typeof ApiV1AuthorRunsRouteWithChildren
   '/api/v1/author/session': typeof ApiV1AuthorSessionRoute
   '/api/v1/backup/$action': typeof ApiV1BackupActionRoute
@@ -1543,6 +1583,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/options/test-email': typeof ApiV1OptionsTestEmailRoute
   '/api/v1/passkeys/$id': typeof ApiV1PasskeysIdRoute
   '/api/v1/passport/identify': typeof ApiV1PassportIdentifyRoute
+  '/api/v1/pictures/$id': typeof ApiV1PicturesIdRoute
   '/api/v1/playlists/import': typeof ApiV1PlaylistsImportRoute
   '/api/v1/plugins/$id': typeof ApiV1PluginsIdRouteWithChildren
   '/api/v1/plugins/upload': typeof ApiV1PluginsUploadRoute
@@ -1595,7 +1636,8 @@ export interface FileRoutesByFullPath {
   '/api/v1/albums/$id/photos': typeof ApiV1AlbumsIdPhotosRouteWithChildren
   '/api/v1/auth/passkey/available': typeof ApiV1AuthPasskeyAvailableRoute
   '/api/v1/auth/totp/$action': typeof ApiV1AuthTotpActionRoute
-  '/api/v1/author/documents/$documentId': typeof ApiV1AuthorDocumentsDocumentIdRoute
+  '/api/v1/author/documents/$documentId': typeof ApiV1AuthorDocumentsDocumentIdRouteWithChildren
+  '/api/v1/author/media/$id': typeof ApiV1AuthorMediaIdRoute
   '/api/v1/author/operations/$key': typeof ApiV1AuthorOperationsKeyRoute
   '/api/v1/author/runs/$id': typeof ApiV1AuthorRunsIdRouteWithChildren
   '/api/v1/backup/download/$filename': typeof ApiV1BackupDownloadFilenameRoute
@@ -1629,6 +1671,8 @@ export interface FileRoutesByFullPath {
   '/api/v1/albums/$id/photos/$mediaId': typeof ApiV1AlbumsIdPhotosMediaIdRoute
   '/api/v1/auth/passkey/$flow/$action': typeof ApiV1AuthPasskeyFlowActionRoute
   '/api/v1/author/devices/$id/revoke': typeof ApiV1AuthorDevicesIdRevokeRoute
+  '/api/v1/author/documents/$documentId/preview': typeof ApiV1AuthorDocumentsDocumentIdPreviewRoute
+  '/api/v1/author/documents/$documentId/publish': typeof ApiV1AuthorDocumentsDocumentIdPublishRoute
   '/api/v1/author/runs/$id/events': typeof ApiV1AuthorRunsIdEventsRoute
   '/api/v1/author/runs/$id/proposal': typeof ApiV1AuthorRunsIdProposalRoute
   '/api/v1/author/runs/$id/stop': typeof ApiV1AuthorRunsIdStopRoute
@@ -1729,8 +1773,10 @@ export interface FileRoutesByTo {
   '/api/v1/auth/password': typeof ApiV1AuthPasswordRoute
   '/api/v1/auth/refresh': typeof ApiV1AuthRefreshRoute
   '/api/v1/auth/reset-password': typeof ApiV1AuthResetPasswordRoute
+  '/api/v1/author/categories': typeof ApiV1AuthorCategoriesRoute
   '/api/v1/author/devices': typeof ApiV1AuthorDevicesRouteWithChildren
   '/api/v1/author/documents': typeof ApiV1AuthorDocumentsRouteWithChildren
+  '/api/v1/author/media': typeof ApiV1AuthorMediaRouteWithChildren
   '/api/v1/author/runs': typeof ApiV1AuthorRunsRouteWithChildren
   '/api/v1/author/session': typeof ApiV1AuthorSessionRoute
   '/api/v1/backup/$action': typeof ApiV1BackupActionRoute
@@ -1772,6 +1818,7 @@ export interface FileRoutesByTo {
   '/api/v1/options/test-email': typeof ApiV1OptionsTestEmailRoute
   '/api/v1/passkeys/$id': typeof ApiV1PasskeysIdRoute
   '/api/v1/passport/identify': typeof ApiV1PassportIdentifyRoute
+  '/api/v1/pictures/$id': typeof ApiV1PicturesIdRoute
   '/api/v1/playlists/import': typeof ApiV1PlaylistsImportRoute
   '/api/v1/plugins/$id': typeof ApiV1PluginsIdRouteWithChildren
   '/api/v1/plugins/upload': typeof ApiV1PluginsUploadRoute
@@ -1824,7 +1871,8 @@ export interface FileRoutesByTo {
   '/api/v1/albums/$id/photos': typeof ApiV1AlbumsIdPhotosRouteWithChildren
   '/api/v1/auth/passkey/available': typeof ApiV1AuthPasskeyAvailableRoute
   '/api/v1/auth/totp/$action': typeof ApiV1AuthTotpActionRoute
-  '/api/v1/author/documents/$documentId': typeof ApiV1AuthorDocumentsDocumentIdRoute
+  '/api/v1/author/documents/$documentId': typeof ApiV1AuthorDocumentsDocumentIdRouteWithChildren
+  '/api/v1/author/media/$id': typeof ApiV1AuthorMediaIdRoute
   '/api/v1/author/operations/$key': typeof ApiV1AuthorOperationsKeyRoute
   '/api/v1/author/runs/$id': typeof ApiV1AuthorRunsIdRouteWithChildren
   '/api/v1/backup/download/$filename': typeof ApiV1BackupDownloadFilenameRoute
@@ -1858,6 +1906,8 @@ export interface FileRoutesByTo {
   '/api/v1/albums/$id/photos/$mediaId': typeof ApiV1AlbumsIdPhotosMediaIdRoute
   '/api/v1/auth/passkey/$flow/$action': typeof ApiV1AuthPasskeyFlowActionRoute
   '/api/v1/author/devices/$id/revoke': typeof ApiV1AuthorDevicesIdRevokeRoute
+  '/api/v1/author/documents/$documentId/preview': typeof ApiV1AuthorDocumentsDocumentIdPreviewRoute
+  '/api/v1/author/documents/$documentId/publish': typeof ApiV1AuthorDocumentsDocumentIdPublishRoute
   '/api/v1/author/runs/$id/events': typeof ApiV1AuthorRunsIdEventsRoute
   '/api/v1/author/runs/$id/proposal': typeof ApiV1AuthorRunsIdProposalRoute
   '/api/v1/author/runs/$id/stop': typeof ApiV1AuthorRunsIdStopRoute
@@ -1959,8 +2009,10 @@ export interface FileRoutesById {
   '/api/v1/auth/password': typeof ApiV1AuthPasswordRoute
   '/api/v1/auth/refresh': typeof ApiV1AuthRefreshRoute
   '/api/v1/auth/reset-password': typeof ApiV1AuthResetPasswordRoute
+  '/api/v1/author/categories': typeof ApiV1AuthorCategoriesRoute
   '/api/v1/author/devices': typeof ApiV1AuthorDevicesRouteWithChildren
   '/api/v1/author/documents': typeof ApiV1AuthorDocumentsRouteWithChildren
+  '/api/v1/author/media': typeof ApiV1AuthorMediaRouteWithChildren
   '/api/v1/author/runs': typeof ApiV1AuthorRunsRouteWithChildren
   '/api/v1/author/session': typeof ApiV1AuthorSessionRoute
   '/api/v1/backup/$action': typeof ApiV1BackupActionRoute
@@ -2002,6 +2054,7 @@ export interface FileRoutesById {
   '/api/v1/options/test-email': typeof ApiV1OptionsTestEmailRoute
   '/api/v1/passkeys/$id': typeof ApiV1PasskeysIdRoute
   '/api/v1/passport/identify': typeof ApiV1PassportIdentifyRoute
+  '/api/v1/pictures/$id': typeof ApiV1PicturesIdRoute
   '/api/v1/playlists/import': typeof ApiV1PlaylistsImportRoute
   '/api/v1/plugins/$id': typeof ApiV1PluginsIdRouteWithChildren
   '/api/v1/plugins/upload': typeof ApiV1PluginsUploadRoute
@@ -2054,7 +2107,8 @@ export interface FileRoutesById {
   '/api/v1/albums/$id/photos': typeof ApiV1AlbumsIdPhotosRouteWithChildren
   '/api/v1/auth/passkey/available': typeof ApiV1AuthPasskeyAvailableRoute
   '/api/v1/auth/totp/$action': typeof ApiV1AuthTotpActionRoute
-  '/api/v1/author/documents/$documentId': typeof ApiV1AuthorDocumentsDocumentIdRoute
+  '/api/v1/author/documents/$documentId': typeof ApiV1AuthorDocumentsDocumentIdRouteWithChildren
+  '/api/v1/author/media/$id': typeof ApiV1AuthorMediaIdRoute
   '/api/v1/author/operations/$key': typeof ApiV1AuthorOperationsKeyRoute
   '/api/v1/author/runs/$id': typeof ApiV1AuthorRunsIdRouteWithChildren
   '/api/v1/backup/download/$filename': typeof ApiV1BackupDownloadFilenameRoute
@@ -2088,6 +2142,8 @@ export interface FileRoutesById {
   '/api/v1/albums/$id/photos/$mediaId': typeof ApiV1AlbumsIdPhotosMediaIdRoute
   '/api/v1/auth/passkey/$flow/$action': typeof ApiV1AuthPasskeyFlowActionRoute
   '/api/v1/author/devices/$id/revoke': typeof ApiV1AuthorDevicesIdRevokeRoute
+  '/api/v1/author/documents/$documentId/preview': typeof ApiV1AuthorDocumentsDocumentIdPreviewRoute
+  '/api/v1/author/documents/$documentId/publish': typeof ApiV1AuthorDocumentsDocumentIdPublishRoute
   '/api/v1/author/runs/$id/events': typeof ApiV1AuthorRunsIdEventsRoute
   '/api/v1/author/runs/$id/proposal': typeof ApiV1AuthorRunsIdProposalRoute
   '/api/v1/author/runs/$id/stop': typeof ApiV1AuthorRunsIdStopRoute
@@ -2190,8 +2246,10 @@ export interface FileRouteTypes {
     | '/api/v1/auth/password'
     | '/api/v1/auth/refresh'
     | '/api/v1/auth/reset-password'
+    | '/api/v1/author/categories'
     | '/api/v1/author/devices'
     | '/api/v1/author/documents'
+    | '/api/v1/author/media'
     | '/api/v1/author/runs'
     | '/api/v1/author/session'
     | '/api/v1/backup/$action'
@@ -2233,6 +2291,7 @@ export interface FileRouteTypes {
     | '/api/v1/options/test-email'
     | '/api/v1/passkeys/$id'
     | '/api/v1/passport/identify'
+    | '/api/v1/pictures/$id'
     | '/api/v1/playlists/import'
     | '/api/v1/plugins/$id'
     | '/api/v1/plugins/upload'
@@ -2286,6 +2345,7 @@ export interface FileRouteTypes {
     | '/api/v1/auth/passkey/available'
     | '/api/v1/auth/totp/$action'
     | '/api/v1/author/documents/$documentId'
+    | '/api/v1/author/media/$id'
     | '/api/v1/author/operations/$key'
     | '/api/v1/author/runs/$id'
     | '/api/v1/backup/download/$filename'
@@ -2319,6 +2379,8 @@ export interface FileRouteTypes {
     | '/api/v1/albums/$id/photos/$mediaId'
     | '/api/v1/auth/passkey/$flow/$action'
     | '/api/v1/author/devices/$id/revoke'
+    | '/api/v1/author/documents/$documentId/preview'
+    | '/api/v1/author/documents/$documentId/publish'
     | '/api/v1/author/runs/$id/events'
     | '/api/v1/author/runs/$id/proposal'
     | '/api/v1/author/runs/$id/stop'
@@ -2419,8 +2481,10 @@ export interface FileRouteTypes {
     | '/api/v1/auth/password'
     | '/api/v1/auth/refresh'
     | '/api/v1/auth/reset-password'
+    | '/api/v1/author/categories'
     | '/api/v1/author/devices'
     | '/api/v1/author/documents'
+    | '/api/v1/author/media'
     | '/api/v1/author/runs'
     | '/api/v1/author/session'
     | '/api/v1/backup/$action'
@@ -2462,6 +2526,7 @@ export interface FileRouteTypes {
     | '/api/v1/options/test-email'
     | '/api/v1/passkeys/$id'
     | '/api/v1/passport/identify'
+    | '/api/v1/pictures/$id'
     | '/api/v1/playlists/import'
     | '/api/v1/plugins/$id'
     | '/api/v1/plugins/upload'
@@ -2515,6 +2580,7 @@ export interface FileRouteTypes {
     | '/api/v1/auth/passkey/available'
     | '/api/v1/auth/totp/$action'
     | '/api/v1/author/documents/$documentId'
+    | '/api/v1/author/media/$id'
     | '/api/v1/author/operations/$key'
     | '/api/v1/author/runs/$id'
     | '/api/v1/backup/download/$filename'
@@ -2548,6 +2614,8 @@ export interface FileRouteTypes {
     | '/api/v1/albums/$id/photos/$mediaId'
     | '/api/v1/auth/passkey/$flow/$action'
     | '/api/v1/author/devices/$id/revoke'
+    | '/api/v1/author/documents/$documentId/preview'
+    | '/api/v1/author/documents/$documentId/publish'
     | '/api/v1/author/runs/$id/events'
     | '/api/v1/author/runs/$id/proposal'
     | '/api/v1/author/runs/$id/stop'
@@ -2648,8 +2716,10 @@ export interface FileRouteTypes {
     | '/api/v1/auth/password'
     | '/api/v1/auth/refresh'
     | '/api/v1/auth/reset-password'
+    | '/api/v1/author/categories'
     | '/api/v1/author/devices'
     | '/api/v1/author/documents'
+    | '/api/v1/author/media'
     | '/api/v1/author/runs'
     | '/api/v1/author/session'
     | '/api/v1/backup/$action'
@@ -2691,6 +2761,7 @@ export interface FileRouteTypes {
     | '/api/v1/options/test-email'
     | '/api/v1/passkeys/$id'
     | '/api/v1/passport/identify'
+    | '/api/v1/pictures/$id'
     | '/api/v1/playlists/import'
     | '/api/v1/plugins/$id'
     | '/api/v1/plugins/upload'
@@ -2744,6 +2815,7 @@ export interface FileRouteTypes {
     | '/api/v1/auth/passkey/available'
     | '/api/v1/auth/totp/$action'
     | '/api/v1/author/documents/$documentId'
+    | '/api/v1/author/media/$id'
     | '/api/v1/author/operations/$key'
     | '/api/v1/author/runs/$id'
     | '/api/v1/backup/download/$filename'
@@ -2777,6 +2849,8 @@ export interface FileRouteTypes {
     | '/api/v1/albums/$id/photos/$mediaId'
     | '/api/v1/auth/passkey/$flow/$action'
     | '/api/v1/author/devices/$id/revoke'
+    | '/api/v1/author/documents/$documentId/preview'
+    | '/api/v1/author/documents/$documentId/publish'
     | '/api/v1/author/runs/$id/events'
     | '/api/v1/author/runs/$id/proposal'
     | '/api/v1/author/runs/$id/stop'
@@ -2875,8 +2949,10 @@ export interface RootRouteChildren {
   ApiV1AuthPasswordRoute: typeof ApiV1AuthPasswordRoute
   ApiV1AuthRefreshRoute: typeof ApiV1AuthRefreshRoute
   ApiV1AuthResetPasswordRoute: typeof ApiV1AuthResetPasswordRoute
+  ApiV1AuthorCategoriesRoute: typeof ApiV1AuthorCategoriesRoute
   ApiV1AuthorDevicesRoute: typeof ApiV1AuthorDevicesRouteWithChildren
   ApiV1AuthorDocumentsRoute: typeof ApiV1AuthorDocumentsRouteWithChildren
+  ApiV1AuthorMediaRoute: typeof ApiV1AuthorMediaRouteWithChildren
   ApiV1AuthorRunsRoute: typeof ApiV1AuthorRunsRouteWithChildren
   ApiV1AuthorSessionRoute: typeof ApiV1AuthorSessionRoute
   ApiV1BackupActionRoute: typeof ApiV1BackupActionRoute
@@ -2914,6 +2990,7 @@ export interface RootRouteChildren {
   ApiV1NotificationsUnreadCountRoute: typeof ApiV1NotificationsUnreadCountRoute
   ApiV1PasskeysIdRoute: typeof ApiV1PasskeysIdRoute
   ApiV1PassportIdentifyRoute: typeof ApiV1PassportIdentifyRoute
+  ApiV1PicturesIdRoute: typeof ApiV1PicturesIdRoute
   ApiV1PlaylistsImportRoute: typeof ApiV1PlaylistsImportRoute
   ApiV1PluginsIdRoute: typeof ApiV1PluginsIdRouteWithChildren
   ApiV1PluginsUploadRoute: typeof ApiV1PluginsUploadRoute
@@ -3626,6 +3703,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1AuthResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/author/categories': {
+      id: '/api/v1/author/categories'
+      path: '/api/v1/author/categories'
+      fullPath: '/api/v1/author/categories'
+      preLoaderRoute: typeof ApiV1AuthorCategoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/author/devices': {
       id: '/api/v1/author/devices'
       path: '/api/v1/author/devices'
@@ -3638,6 +3722,13 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/author/documents'
       fullPath: '/api/v1/author/documents'
       preLoaderRoute: typeof ApiV1AuthorDocumentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/author/media': {
+      id: '/api/v1/author/media'
+      path: '/api/v1/author/media'
+      fullPath: '/api/v1/author/media'
+      preLoaderRoute: typeof ApiV1AuthorMediaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/author/runs': {
@@ -3960,6 +4051,13 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/passport/identify'
       fullPath: '/api/v1/passport/identify'
       preLoaderRoute: typeof ApiV1PassportIdentifyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/pictures/$id': {
+      id: '/api/v1/pictures/$id'
+      path: '/api/v1/pictures/$id'
+      fullPath: '/api/v1/pictures/$id'
+      preLoaderRoute: typeof ApiV1PicturesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/playlists/import': {
@@ -4305,6 +4403,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1AuthorDocumentsDocumentIdRouteImport
       parentRoute: typeof ApiV1AuthorDocumentsRoute
     }
+    '/api/v1/author/media/$id': {
+      id: '/api/v1/author/media/$id'
+      path: '/$id'
+      fullPath: '/api/v1/author/media/$id'
+      preLoaderRoute: typeof ApiV1AuthorMediaIdRouteImport
+      parentRoute: typeof ApiV1AuthorMediaRoute
+    }
     '/api/v1/author/operations/$key': {
       id: '/api/v1/author/operations/$key'
       path: '/api/v1/author/operations/$key'
@@ -4521,6 +4626,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/v1/author/devices/$id/revoke'
       preLoaderRoute: typeof ApiV1AuthorDevicesIdRevokeRouteImport
       parentRoute: typeof ApiV1AuthorDevicesRoute
+    }
+    '/api/v1/author/documents/$documentId/preview': {
+      id: '/api/v1/author/documents/$documentId/preview'
+      path: '/preview'
+      fullPath: '/api/v1/author/documents/$documentId/preview'
+      preLoaderRoute: typeof ApiV1AuthorDocumentsDocumentIdPreviewRouteImport
+      parentRoute: typeof ApiV1AuthorDocumentsDocumentIdRoute
+    }
+    '/api/v1/author/documents/$documentId/publish': {
+      id: '/api/v1/author/documents/$documentId/publish'
+      path: '/publish'
+      fullPath: '/api/v1/author/documents/$documentId/publish'
+      preLoaderRoute: typeof ApiV1AuthorDocumentsDocumentIdPublishRouteImport
+      parentRoute: typeof ApiV1AuthorDocumentsDocumentIdRoute
     }
     '/api/v1/author/runs/$id/events': {
       id: '/api/v1/author/runs/$id/events'
@@ -4771,16 +4890,46 @@ const ApiV1AuthorDevicesRouteChildren: ApiV1AuthorDevicesRouteChildren = {
 const ApiV1AuthorDevicesRouteWithChildren =
   ApiV1AuthorDevicesRoute._addFileChildren(ApiV1AuthorDevicesRouteChildren)
 
+interface ApiV1AuthorDocumentsDocumentIdRouteChildren {
+  ApiV1AuthorDocumentsDocumentIdPreviewRoute: typeof ApiV1AuthorDocumentsDocumentIdPreviewRoute
+  ApiV1AuthorDocumentsDocumentIdPublishRoute: typeof ApiV1AuthorDocumentsDocumentIdPublishRoute
+}
+
+const ApiV1AuthorDocumentsDocumentIdRouteChildren: ApiV1AuthorDocumentsDocumentIdRouteChildren =
+  {
+    ApiV1AuthorDocumentsDocumentIdPreviewRoute:
+      ApiV1AuthorDocumentsDocumentIdPreviewRoute,
+    ApiV1AuthorDocumentsDocumentIdPublishRoute:
+      ApiV1AuthorDocumentsDocumentIdPublishRoute,
+  }
+
+const ApiV1AuthorDocumentsDocumentIdRouteWithChildren =
+  ApiV1AuthorDocumentsDocumentIdRoute._addFileChildren(
+    ApiV1AuthorDocumentsDocumentIdRouteChildren,
+  )
+
 interface ApiV1AuthorDocumentsRouteChildren {
-  ApiV1AuthorDocumentsDocumentIdRoute: typeof ApiV1AuthorDocumentsDocumentIdRoute
+  ApiV1AuthorDocumentsDocumentIdRoute: typeof ApiV1AuthorDocumentsDocumentIdRouteWithChildren
 }
 
 const ApiV1AuthorDocumentsRouteChildren: ApiV1AuthorDocumentsRouteChildren = {
-  ApiV1AuthorDocumentsDocumentIdRoute: ApiV1AuthorDocumentsDocumentIdRoute,
+  ApiV1AuthorDocumentsDocumentIdRoute:
+    ApiV1AuthorDocumentsDocumentIdRouteWithChildren,
 }
 
 const ApiV1AuthorDocumentsRouteWithChildren =
   ApiV1AuthorDocumentsRoute._addFileChildren(ApiV1AuthorDocumentsRouteChildren)
+
+interface ApiV1AuthorMediaRouteChildren {
+  ApiV1AuthorMediaIdRoute: typeof ApiV1AuthorMediaIdRoute
+}
+
+const ApiV1AuthorMediaRouteChildren: ApiV1AuthorMediaRouteChildren = {
+  ApiV1AuthorMediaIdRoute: ApiV1AuthorMediaIdRoute,
+}
+
+const ApiV1AuthorMediaRouteWithChildren =
+  ApiV1AuthorMediaRoute._addFileChildren(ApiV1AuthorMediaRouteChildren)
 
 interface ApiV1AuthorRunsIdRouteChildren {
   ApiV1AuthorRunsIdEventsRoute: typeof ApiV1AuthorRunsIdEventsRoute
@@ -5018,8 +5167,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1AuthPasswordRoute: ApiV1AuthPasswordRoute,
   ApiV1AuthRefreshRoute: ApiV1AuthRefreshRoute,
   ApiV1AuthResetPasswordRoute: ApiV1AuthResetPasswordRoute,
+  ApiV1AuthorCategoriesRoute: ApiV1AuthorCategoriesRoute,
   ApiV1AuthorDevicesRoute: ApiV1AuthorDevicesRouteWithChildren,
   ApiV1AuthorDocumentsRoute: ApiV1AuthorDocumentsRouteWithChildren,
+  ApiV1AuthorMediaRoute: ApiV1AuthorMediaRouteWithChildren,
   ApiV1AuthorRunsRoute: ApiV1AuthorRunsRouteWithChildren,
   ApiV1AuthorSessionRoute: ApiV1AuthorSessionRoute,
   ApiV1BackupActionRoute: ApiV1BackupActionRoute,
@@ -5057,6 +5208,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1NotificationsUnreadCountRoute: ApiV1NotificationsUnreadCountRoute,
   ApiV1PasskeysIdRoute: ApiV1PasskeysIdRoute,
   ApiV1PassportIdentifyRoute: ApiV1PassportIdentifyRoute,
+  ApiV1PicturesIdRoute: ApiV1PicturesIdRoute,
   ApiV1PlaylistsImportRoute: ApiV1PlaylistsImportRoute,
   ApiV1PluginsIdRoute: ApiV1PluginsIdRouteWithChildren,
   ApiV1PluginsUploadRoute: ApiV1PluginsUploadRoute,

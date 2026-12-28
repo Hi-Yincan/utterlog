@@ -198,7 +198,7 @@ const MomentCard = memo(function MomentCard({
   // 外层 frame 不裁切，保留 tag badge 突出在卡角的设计；
   // 内层 clip 才是真正的内容容器并加 overflow: hidden。
   return (
-    <div style={{ position: 'relative' }}>
+    <div id={`moment-${momentId}`} tabIndex={-1} style={{ position: 'relative', scrollMarginBlock: '82px' }}>
       {/* Tag badge — 在 frame 之外，不被 inner clip 裁掉 */}
       {tag && tagColor && (
         <button
@@ -264,14 +264,14 @@ const MomentCard = memo(function MomentCard({
                 type="button"
                 className="moment-photo"
                 disabled={!canPreview}
-                aria-label={`查看第 ${idx + 1} 张图片`}
+                aria-label={moment.image_alts?.[idx] || `查看第 ${idx + 1} 张图片`}
                 onClick={(event) => {
                   event.stopPropagation();
                   onOpenLightbox(imgs, idx, event.currentTarget.getBoundingClientRect());
                 }}
                 style={{ display: 'block', width: '100%', padding: 0, border: 0, background: 'transparent', cursor: canPreview ? 'zoom-in' : 'default' }}
               >
-                <ResilientImage src={url} alt="" style={{ width: '100%', aspectRatio: imgs.length === 1 ? '16 / 9' : '1', objectFit: 'cover', display: 'block' }} />
+                <ResilientImage src={url} alt={moment.image_alts?.[idx] || ''} style={{ width: '100%', aspectRatio: imgs.length === 1 ? '16 / 9' : '1', objectFit: 'cover', display: 'block' }} />
               </button>
             ))}
           </div>
@@ -848,6 +848,56 @@ export default function MomentsPage({
     setFilterTag((prev) => prev === tag ? null : tag);
   }, []);
 
+  // A receipt may point beyond the newest 50 items. Revalidate the target anonymously
+  // even if a stale list or an authenticated desktop tab already has a copy.
+  const [anchorMessage,setAnchorMessage]=useState('');
+  const [anchor,setAnchor]=useState(0);
+  useEffect(()=>{
+    if (loading) return;
+    let controller:AbortController | undefined;
+    const locate=()=>{
+      controller?.abort();
+      setAnchor(0);
+      setAnchorMessage('');
+      const id=Number(/^#moment-([1-9]\d{0,9})$/.exec(window.location.hash)?.[1]);
+      if(!Number.isSafeInteger(id) || !id) return;
+      controller=new AbortController();
+      const {signal}=controller;
+      void fetch(`/api/v1/moments/${id}`,{credentials:'omit',cache:'no-store',signal})
+        .then(async response=>{
+          if(!response.ok) throw Error();
+          const {data}=await response.json();
+          if (signal.aborted) return;
+          if(Number(data?.id)!==id || data.visibility!=='public') throw Error();
+          setFilterTag(null);
+          setFilterMonth(null);
+          setFilterYear(null);
+          setMoments(items=>{
+            const current=items.find(m=>Number(m.id)===id);
+            if(!current) return [data,...items];
+            return items.map(m=>Number(m.id)===id ? {...m,...data} : m);
+          });
+          setAnchor(id);
+        }).catch(()=>{
+          if(signal.aborted) return;
+          setMoments(items=>items.filter(m=>Number(m.id)!==id));
+          setAnchorMessage('暂时无法打开这条说说，可能已设为私密或移除。');
+        });
+    };
+    locate();
+    window.addEventListener('hashchange',locate);
+    return ()=>{controller?.abort();window.removeEventListener('hashchange',locate);};
+  },[loading]);
+  useEffect(()=>{
+    if(!anchor) return;
+    const frame=window.requestAnimationFrame(()=>{
+      const card=document.getElementById('moment-'+anchor);
+      card?.focus({preventScroll:true});
+      card?.scrollIntoView({block:'center',behavior:'instant'});
+    });
+    return ()=>window.cancelAnimationFrame(frame);
+  },[anchor]);
+
   // 筛选后的列表：只有筛选条件或数据变了才重算
   const filteredMoments = useMemo(() => {
     let list = filterTag ? moments.filter(m => m.mood === filterTag) : [...moments];
@@ -1119,6 +1169,7 @@ export default function MomentsPage({
       )}
 
       <div style={{ padding: theme.name === 'ShanYing' ? '24px 0 120px' : isMacWindow ? 0 : isMobile ? '24px 16px 120px' : '32px 32px 120px' }}>
+      {anchorMessage && <p role="status">{anchorMessage}</p>}
       {loading ? (
         <div style={{ textAlign: 'center', padding: '80px 0' }}>
           <p style={{ fontSize: '13px', color: 'var(--community-muted, #999)' }}>加载中…</p>

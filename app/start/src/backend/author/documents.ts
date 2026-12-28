@@ -1,3 +1,4 @@
+import { pictureId } from '../../../../shared/api/pictures';
 import type { TransactionSql } from 'postgres';
 import { authorDraft, type AuthorDocument, type DocumentKind, type DocumentSource, type DocumentWrite, type AuthorDraft } from '../../../../shared/api/author';
 import { table } from '../config';
@@ -52,7 +53,7 @@ function validateDraft(kind: DocumentKind, draft: AuthorDraft) {
   if (kind === 'moment' && (draft.title || draft.tags.length || draft.categoryIds.length || draft.images.some(i => i.cover))) invalid();
   if (draft.images.filter(i => i.cover).length > 1) invalid();
   for (const { url } of draft.images) {
-    if (/[\s<>"\\]/.test(url) || !(url.startsWith('/uploads/') || /^https?:\/\/[^/]+\/.+/i.test(url))) invalid();
+    if (/[\s<>"\\]/.test(url) || !(pictureId(url) || url.startsWith('/uploads/') || /^https?:\/\/[^/]+\/.+/i.test(url))) invalid();
     const src = URL.parse(url, 'https://example.invalid');
     if (!src || src.username || src.password) invalid();
   }

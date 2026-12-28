@@ -263,6 +263,13 @@ author('GET', 'author/operations/{key}', '核对本人一次写入的回执', 'a
 author('GET', 'author/documents', '筛选文章、说说与工作副本', 'author');
 author('GET', 'author/documents/{documentId}', '读工作副本与源版本', 'author');
 author('PUT', 'author/documents/{documentId}', '创建、保存、重新载入或应用工作副本修订', 'author');
+author('GET', 'author/categories', '选择作者稿件可用的分类', 'author');
+author('GET', 'author/media', '列出本人图片与本地媒体库', 'author');
+author('GET', 'author/media/{id}', '读取本人的私有图片', 'author');
+author('PUT', 'author/media/{id}', '校正图片方向并保存无定位元数据的私有版本', 'author');
+browse('GET', 'pictures/{id}', '读取公开文章或说说仍在引用的图片', 'public');
+author('POST', 'author/documents/{documentId}/preview', '核对版本并生成五分钟发布确认', 'author');
+author('POST', 'author/documents/{documentId}/publish', '确认公开当前版本并返回原文链接', 'author');
 author('POST', 'author/runs', '校对指定选段或接续待答项，返回 AG-UI 事件', 'author');
 author('GET', 'author/runs', '查一篇稿件最近的校稿任务', 'author');
 author('GET', 'author/runs/{id}', '读取可恢复的任务状态', 'author');

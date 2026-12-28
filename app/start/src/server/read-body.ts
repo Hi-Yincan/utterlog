@@ -21,12 +21,16 @@ export async function readJsonBody(request: Request, limit: number): Promise<Rec
  * 需要未经解析的原文时用这个（比如签名校验要把原始字节算进哈希）。
  */
 export async function readRawText(request: Request, limit: number): Promise<string> {
+  return new TextDecoder().decode(await readRawBytes(request,limit));
+}
+
+export async function readRawBytes(request: Request, limit: number): Promise<Uint8Array<ArrayBuffer>> {
   // 有 content-length 时先看声明值，能在读之前就拒掉
   const declared = Number(request.headers.get('content-length') || 0);
   if (declared > limit) throw new PublicWriteError(413, 'PAYLOAD_TOO_LARGE', '请求体太大');
 
   const body = request.body;
-  if (!body) return '';
+  if (!body) return new Uint8Array();
 
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
@@ -50,7 +54,7 @@ export async function readRawText(request: Request, limit: number): Promise<stri
     offset += chunk.byteLength;
   }
 
-  return new TextDecoder().decode(merged);
+  return merged;
 }
 
 /** 解析 JSON；不是对象（含非法 JSON）时返回空对象。 */

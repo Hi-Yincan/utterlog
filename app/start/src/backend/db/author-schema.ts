@@ -46,6 +46,34 @@ export async function migrateAuthorWorkspace(tx: TransactionSql) {
   await tx.unsafe(`alter table ${table('author_documents')} add column if not exists last_review jsonb`);
   await tx.unsafe(`create index if not exists ${table('author_documents_owner')} on ${table('author_documents')}
     (site, owner_id, updated_at desc, document_id)`);
+  await tx.unsafe(`alter table ${table('moments')} add column if not exists image_alts text[] not null default '{}'`);
+  await tx.unsafe(`create table if not exists ${table('author_confirmations')} (
+    device_id uuid not null references ${table('author_sessions')}(id) on delete cascade,
+    subject text not null,
+    token_hash text not null,
+    intent_hash text not null,
+    expires_at bigint not null,
+    primary key (device_id,subject)
+  )`);
+  await tx.unsafe(`create table if not exists ${table('author_pictures')} (
+    id uuid primary key,
+    owner_id integer not null references ${table('users')}(id) on delete cascade,
+    site text not null,
+    source_hash text not null,
+    created_at bigint not null,
+    width integer not null,
+    height integer not null,
+    size integer not null check (size between 1 and 4194304),
+    data bytea not null
+  )`);
+  await tx.unsafe(`create index if not exists ${table('author_pictures_owner')} on ${table('author_pictures')}
+    (site,owner_id,created_at desc,id)`);
+  await tx.unsafe(`create table if not exists ${table('author_picture_refs')} (
+    picture_id uuid not null references ${table('author_pictures')}(id) on delete cascade,
+    document_id uuid not null references ${table('author_documents')}(document_id) on delete cascade,
+    primary key(picture_id,document_id)
+  )`);
+  await tx.unsafe(`create index if not exists ${table('author_picture_refs_document')} on ${table('author_picture_refs')}(document_id)`);
   await tx.unsafe(`create table if not exists ${table('author_receipts')} (
     site text not null,
     owner_id integer not null references ${table('users')}(id) on delete cascade,

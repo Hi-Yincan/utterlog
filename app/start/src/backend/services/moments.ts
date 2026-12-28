@@ -1,3 +1,5 @@
+import { sql } from '../db/client';
+import { runnerOne, type QueryRunner } from '../db/runner';
 import { pageMeta } from '../pagination';
 import { config, table } from '../config';
 import { exec, many, nowUnix, one } from '../db/helpers';
@@ -67,37 +69,43 @@ export async function getMoment(id: number, authed = false) {
   return row;
 }
 
+/** Parent writes are shared with the transactional author workspace. Tag side effects stay outside. */
+export async function saveMomentIn(tx: QueryRunner, id: number | null, body:Record<string,unknown>, userId:number, alts?:string[]) {
+  const data=momentInput(body);
+  if (Array.isArray(data.images)) {
+    data.image_alts=data.images.map((_,i)=>alts?.[i] ?? '');
+  }
+  const now=nowUnix();
+  if (id===null) {
+    if (!Object.hasOwn(data,'content')) throw new MomentServiceError(400,'内容不能为空');
+    data.source??='网页';
+    data.visibility??='public';
+    const entries=Object.entries({...data,author_id:userId,created_at:now,updated_at:now});
+    const names=entries.map(([name])=>name);
+    const inserted=await runnerOne<{id:number}>(tx,
+      `insert into ${table('moments')} (${names.join(', ')}) values (${names.map((_,i)=>'$'+(i+1)).join(', ')}) returning id`,
+      entries.map(([,value])=>value??null));
+    return inserted!.id;
+  }
+  const entries=Object.entries({...data,updated_at:now});
+  const sets=entries.map(([key],index)=>key+' = $'+(index+1));
+  const saved=await runnerOne<{id:number}>(tx,
+    `update ${table('moments')} set ${sets.join(', ')} where id=$${entries.length+1} returning id`,
+    [...entries.map(([,value])=>value??null),id]);
+  if (!saved) throw new MomentServiceError(404,'说说不存在');
+  return saved.id;
+}
+
 export async function createMoment(body: Record<string, unknown>, userId: number) {
-  const data = momentInput(body);
-  if (!Object.prototype.hasOwnProperty.call(data, 'content')) throw new MomentServiceError(400, '内容不能为空');
-  if (!Object.prototype.hasOwnProperty.call(data, 'source')) data.source = '网页';
-  if (!Object.prototype.hasOwnProperty.call(data, 'visibility')) data.visibility = 'public';
-  const now = nowUnix();
-  const entries = Object.entries({ ...data, author_id: userId, created_at: now, updated_at: now });
-  const names = entries.map(([name]) => name);
-  const values = entries.map(([, value]) => value ?? null);
-  const rows = await many<{ id: number }>(
-    `insert into ${table('moments')} (${names.join(', ')}) values (${names.map((_, index) => `$${index + 1}`).join(', ')}) returning id`,
-    values,
-  );
-  const id = Number(rows[0]?.id || 0);
-  await mergeMomentTag(data.mood);
+  const id=await saveMomentIn(sql,null,body,userId);
+  await mergeMomentTag(body.mood);
   return id;
 }
 
 export async function updateMoment(id: number, body: Record<string, unknown>) {
   if (!Number.isInteger(id) || id <= 0) throw new MomentServiceError(400, '无效的说说 ID');
-  if (!await getMoment(id, true)) throw new MomentServiceError(404, '说说不存在');
-  const data = momentInput(body);
-  const entries = Object.entries({ ...data, updated_at: nowUnix() });
-  if (entries.length > 0) {
-    const sets = entries.map(([name], index) => `${name} = $${index + 1}`);
-    await exec(`update ${table('moments')} set ${sets.join(', ')} where id = $${entries.length + 1}`, [
-      ...entries.map(([, value]) => value ?? null),
-      id,
-    ]);
-  }
-  await mergeMomentTag(data.mood);
+  await saveMomentIn(sql,id,body,0);
+  await mergeMomentTag(body.mood);
   return id;
 }
 

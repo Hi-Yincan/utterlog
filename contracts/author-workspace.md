@@ -58,3 +58,17 @@
 - 文章匿名列表、原文、导航、地图、订阅、站点目录、旧版检索和陪读取材均在数据库中检查当前状态、密码、删除标记与站点发布时刻。历史搜索向量不代表阅读权限。全文索引重建在即将发给模型前复核文章，并对结果做版本检查。
 
 回归覆盖见 `public-keyword.test.ts` 与 `public-keyword.integration.test.ts`。在测试站点创建按标题和正文命中的样例，分别核对搜索框、浏览器工具、打开原文与撤回结果。工具描述、输入输出和浏览器支持会随规范变化，每次升级都需要复验。
+
+## 本人发布
+
+1. 选择文章或说说，通过 `PUT /author/documents/{documentId}` 同步工作副本。用 `GET /author/categories` 获取分类。文章按现有后台规则保存分类和标签。说说不需要标题。
+2. 图片直接通过 `PUT /author/media/{id}` 发字节。每张图一个新的 UUIDv4。同一编号和原字节可重试，替换文件要换新编号。私有读取用 `GET /author/media/{id}`。`GET /author/media` 每页 24 张，包含本人的图片和已有本地媒体库中的可用图片。稿内存 `url`，禁止把临时预览地址写成正式链接。
+3. 作者设备使用 `POST /author/documents/{documentId}/preview` 和当前 `If-Match`，核对站点、篇名或摘要、封面、公开范围、发布或替换、影响版本及图片。若有私密、密码、定时、不可表示的设置或缺图，交由完整后台处理。已公开版本在工作副本修改期间保持不变。
+4. 只有作者再次确认，才在同一设备调用 `POST /author/documents/{documentId}/publish`。发送 `confirmation`、原版本和独立的 `Idempotency-Key`。五分钟过期。修改内容、来源、站点设置或重新发起预览时需重新确认。完整后台的管理员 JWT 不可代发。手机入口只执行博客内发布，不额外向外部聊天服务推送。
+5. 成功收到 `url` 和新的修订号。按 `GET /author/operations/{key}` 核对丢失的响应。未知结果禁止换新键重发。可原样重试。冲突时读取工作副本和原文，保留本机修改，可复制或另存。明确选择 `reload` 并指定原文版本才放弃修改。
+
+### 图片边界
+
+仅接受 JPEG、PNG、WebP 和能解码的静态 HEIC/HEIF，原稿不超过 16 MiB 和 5000 万像素。按方向处理并缩到长边 2560 像素内，输出不超过 4 MiB 的无 EXIF WebP。原始字节仅用于内存解码和校验。部署前按 [Sharp 输出规则](https://sharp.pixelplumbing.com/api-output/) 与 [文件上传防护建议](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html) 核对解码器、请求体限制和存储容量。
+
+每个站点和账号的作者图片默认限 512 MiB，可设置 `AUTHOR_MEDIA_MIB`。图片与引用在 PostgreSQL 中，须为备份预留空间。移除引用不删除媒体。公开地址 `/api/v1/pictures/{id}` 必须同时有本人确认的发布引用和仍有效的公开来源，旧版文章隐藏或移除引用后不再向访客提供图片。此接口不受作者工作区入口开关影响，防止关闭工作区让历史文章缺图。既有公开媒体的原地址不变。跨站第三方图片仍由来源站点控制。
