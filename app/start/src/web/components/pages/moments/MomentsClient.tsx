@@ -587,6 +587,7 @@ export default function MomentsPage({
   // 这里用 requestAnimationFrame 把同一帧内的多次滚动合并成一次计算，
   // 卸载时把还没跑的那一帧撤掉。
   useEffect(() => {
+    if (theme.name === 'MacOSWindow') return;
     const scrollEl = document.querySelector('.blog-main') as HTMLElement | null;
     if (!scrollEl) return;
     let frame = 0;
@@ -614,7 +615,7 @@ export default function MomentsPage({
       scrollEl.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
     };
-  }, []);
+  }, [theme.name]);
 
   // Close calendar / tag panel on click outside
   useEffect(() => {
@@ -849,6 +850,190 @@ export default function MomentsPage({
     setCardZs(prev => ({ ...prev, [i]: newZ }));
   }, []);
 
+  const isMacWindow = theme.name === 'MacOSWindow';
+  const renderMomentFilters = (inline: boolean) => (
+    <div style={{ display: 'flex', alignItems: 'center', padding: inline ? 0 : '0 4px', gap: '2px', position: 'relative' }}>
+            {/* 日历筛选 */}
+            <div style={{ position: 'relative' }} ref={calendarRef}>
+              <button
+                onClick={() => setShowCalendar(!showCalendar)}
+                title="按时间筛选"
+                style={{
+                  width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  borderRadius: '50%', border: 'none', cursor: 'pointer',
+                  background: (filterYear !== null || showCalendar) ? 'var(--community-active, rgba(0,82,217,0.08))' : 'transparent',
+                  color: (filterYear !== null || showCalendar) ? 'var(--color-primary, #0052D9)' : 'var(--community-muted, #7a7670)', transition: 'background 0.2s',
+                }}
+                onMouseEnter={e => { if (filterYear === null && !showCalendar) e.currentTarget.style.background = 'var(--community-hover, rgba(0,0,0,0.05))'; }}
+                onMouseLeave={e => { if (filterYear === null && !showCalendar) e.currentTarget.style.background = 'transparent'; }}
+              >
+                <i className="fa-regular fa-calendar" style={{ fontSize: '16px' }} />
+              </button>
+              {/* 日历面板 */}
+              {showCalendar && (() => {
+                // 从 moments 数据中提取可用的年月
+                const yearMonths = new Map<number, Set<number>>();
+                moments.forEach(m => {
+                  const parts = datePartsInTimeZone(m.created_at, timeZone);
+                  const y = parts.year;
+                  if (!yearMonths.has(y)) yearMonths.set(y, new Set());
+                  yearMonths.get(y)!.add(parts.month - 1);
+                });
+                const years = Array.from(yearMonths.keys()).sort((a, b) => b - a);
+                const monthNames = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+
+                return (
+                  <div className="moments-popover" style={{
+                    position: 'absolute', ...(inline ? { top: '44px', right: 0 } : { bottom: '48px', left: '50%', transform: 'translateX(-50%)' }), zIndex: 1200,
+                    background: 'var(--community-surface, #fff)', border: '1px solid var(--community-border, #e5e5e5)', borderRadius: '8px',
+                    boxShadow: '0 8px 32px rgba(0,0,0,0.12)', padding: '12px', minWidth: '220px',
+                  }}>
+                    {/* 清除筛选 */}
+                    {filterYear !== null && (
+                      <button
+                        onClick={() => { setFilterYear(null); setFilterMonth(null); setShowCalendar(false); }}
+                        style={{
+                          width: '100%', padding: '6px 0', marginBottom: '8px', fontSize: '12px',
+                          color: 'var(--color-primary, #0052D9)', background: 'none', border: 'none', cursor: 'pointer',
+                          borderBottom: '1px solid var(--community-border, #f0f0f0)',
+                        }}
+                      >
+                        <i className="fa-regular fa-xmark" style={{ marginRight: '4px' }} />
+                        清除筛选
+                      </button>
+                    )}
+                    {years.map(year => (
+                      <div key={year} style={{ marginBottom: '8px' }}>
+                        <button
+                          className={`moments-year-btn${filterYear === year ? ' is-active' : ''}`}
+                          onClick={() => { setFilterYear(year); setFilterMonth(null); setShowCalendar(false); }}
+                          style={{
+                            fontSize: '13px', fontWeight: 600, color: filterYear === year ? 'var(--color-primary, #0052D9)' : 'var(--community-text, #1a1a1a)',
+                            background: 'none', border: 'none', cursor: 'pointer', padding: '4px 0', width: '100%', textAlign: 'left',
+                          }}
+                        >
+                          {year} 年
+                        </button>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
+                          {Array.from(yearMonths.get(year)!).sort((a, b) => a - b).map(month => (
+                            <button
+                              key={month}
+                              className={`moments-month-chip${filterYear === year && filterMonth === month ? ' is-active' : ''}`}
+                              onClick={() => { setFilterYear(year); setFilterMonth(month); setShowCalendar(false); }}
+                              style={{
+                                padding: '3px 8px', fontSize: '11px', borderRadius: '4px',
+                                border: filterYear === year && filterMonth === month ? '1px solid var(--color-primary, #0052D9)' : '1px solid var(--community-border, #e5e5e5)',
+                                background: filterYear === year && filterMonth === month ? 'var(--color-primary, #0052D9)' : 'var(--community-soft, #fafafa)',
+                                color: filterYear === year && filterMonth === month ? 'var(--community-on-accent, #fff)' : 'var(--community-text, #666)',
+                                cursor: 'pointer', transition: 'all 0.15s',
+                              }}
+                            >
+                              {monthNames[month]}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                    {years.length === 0 && (
+                      <p style={{ fontSize: '12px', color: 'var(--community-muted, #999)', textAlign: 'center', padding: '8px 0' }}>暂无数据</p>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+            {/* 标签筛选 # */}
+            <div style={{ position: 'relative' }} ref={tagPanelRef}>
+              <button
+                onClick={() => { setShowTagPanel(!showTagPanel); setShowCalendar(false); }}
+                title="按标签筛选"
+                style={{
+                  width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  borderRadius: '50%', border: 'none', cursor: 'pointer',
+                  background: (filterTag || showTagPanel) ? 'var(--community-active, rgba(0,82,217,0.08))' : 'transparent',
+                  color: (filterTag || showTagPanel) ? 'var(--color-primary, #0052D9)' : 'var(--community-muted, #7a7670)', transition: 'background 0.2s',
+                  fontSize: '16px', fontWeight: 700,
+                }}
+                onMouseEnter={e => { if (!filterTag && !showTagPanel) e.currentTarget.style.background = 'var(--community-hover, rgba(0,0,0,0.05))'; }}
+                onMouseLeave={e => { if (!filterTag && !showTagPanel) e.currentTarget.style.background = 'transparent'; }}
+              >
+                #
+              </button>
+              {showTagPanel && (() => {
+                // 从 moments 数据中提取所有标签及数量
+                const tagCounts = new Map<string, number>();
+                moments.forEach(m => {
+                  if (m.mood) tagCounts.set(m.mood, (tagCounts.get(m.mood) || 0) + 1);
+                });
+                const allTags = Array.from(tagCounts.entries()).sort((a, b) => b[1] - a[1]);
+
+                return (
+                  <div className="moments-popover" style={{
+                    position: 'absolute', ...(inline ? { top: '44px', right: 0 } : { bottom: '48px', left: '50%', transform: 'translateX(-50%)' }), zIndex: 1200,
+                    background: 'var(--community-surface, #fff)', border: '1px solid var(--community-border, #e5e5e5)', borderRadius: '8px',
+                    boxShadow: '0 8px 32px rgba(0,0,0,0.12)', padding: '12px', minWidth: '180px',
+                  }}>
+                    {filterTag && (
+                      <button
+                        onClick={() => { setFilterTag(null); setShowTagPanel(false); }}
+                        style={{
+                          width: '100%', padding: '6px 0', marginBottom: '8px', fontSize: '12px',
+                          color: 'var(--color-primary, #0052D9)', background: 'none', border: 'none', cursor: 'pointer',
+                          borderBottom: '1px solid var(--community-border, #f0f0f0)',
+                        }}
+                      >
+                        <i className="fa-regular fa-xmark" style={{ marginRight: '4px' }} />
+                        清除筛选
+                      </button>
+                    )}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {allTags.map(([tag, count]) => {
+                        const tc = getTagColor(tag);
+                        const isActive = filterTag === tag;
+                        return (
+                          <button
+                            key={tag}
+                            className={`moments-tag-chip${isActive ? ' is-active' : ''}`}
+                            onClick={() => { setFilterTag(isActive ? null : tag); setShowTagPanel(false); }}
+                            style={{
+                              padding: '4px 10px', fontSize: '12px', borderRadius: '4px',
+                              border: isActive ? `1px solid ${tc.bg}` : '1px solid var(--community-border, #e5e5e5)',
+                              background: isActive ? tc.bg : 'var(--community-soft, #fafafa)',
+                              color: isActive ? '#fff' : 'var(--community-text, #555)',
+                              cursor: 'pointer', transition: 'all 0.15s',
+                              display: 'flex', alignItems: 'center', gap: '4px',
+                            }}
+                          >
+                            #{tag} <span style={{ fontSize: '10px', opacity: 0.7 }}>{count}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {allTags.length === 0 && (
+                      <p style={{ fontSize: '12px', color: 'var(--community-muted, #999)', textAlign: 'center', padding: '8px 0' }}>暂无标签</p>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+            {/* 发布（仅管理员） */}
+            {isAdmin && (
+              <button onClick={openComposer} title="发布说说" style={{ width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: 'none', cursor: 'pointer', background: 'transparent', color: 'var(--community-muted, #7a7670)', transition: 'background 0.2s' }}
+                onMouseEnter={e => (e.currentTarget.style.background = 'var(--community-hover, rgba(0,0,0,0.05))')}
+                onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+              >
+                <i className="fa-regular fa-plus" style={{ fontSize: '18px' }} />
+              </button>
+            )}
+            {/* 管理后台 */}
+            {isAdmin && (
+              <a href="/admin/moments" title="管理说说" style={{ width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: 'none', cursor: 'pointer', background: 'transparent', color: 'var(--community-muted, #7a7670)', textDecoration: 'none', transition: 'background 0.2s' }}
+                onMouseEnter={e => (e.currentTarget.style.background = 'var(--community-hover, rgba(0,0,0,0.05))')}
+                onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+              ><i className="fa-regular fa-gear" style={{ fontSize: '18px' }} /></a>
+            )}
+    </div>
+  );
+
   return (
     <div
       className="moments-page"
@@ -862,6 +1047,7 @@ export default function MomentsPage({
         title="说说"
         icon="fa-sharp fa-light fa-comment-dots"
         className={theme.name === 'ShanYing' ? 'sy-moments-title' : ''}
+        actions={isMacWindow ? <div className="mac-moments-filters">{renderMomentFilters(true)}</div> : undefined}
         meta={<><strong>{moments.length}</strong> {theme.name === 'ShanYing' ? '条' : '条说说'}</>}
       />
 
@@ -872,7 +1058,7 @@ export default function MomentsPage({
         </section>
       )}
 
-      <div style={{ padding: theme.name === 'ShanYing' ? '24px 0 120px' : isMobile ? '24px 16px 120px' : '32px 32px 120px' }}>
+      <div style={{ padding: theme.name === 'ShanYing' ? '24px 0 120px' : isMacWindow ? (isMobile ? '24px 16px 80px' : '32px 32px 80px') : isMobile ? '24px 16px 120px' : '32px 32px 120px' }}>
       {loading ? (
         <div style={{ textAlign: 'center', padding: '80px 0' }}>
           <p style={{ fontSize: '13px', color: 'var(--community-muted, #999)' }}>加载中…</p>
@@ -972,10 +1158,11 @@ export default function MomentsPage({
       </div>
 
       {/* ==================== Floating Bottom Toolbar ====================
-          bottom 叠了安全区：viewport meta 开了 viewport-fit=cover 之后，
-          env(safe-area-inset-bottom) 才是 iPhone 底部指示条的真实高度，
-          不叠的话底栏会被系统指示条压住、点不到最下面那排按钮。
-          toolbarLift（footer 避让上移量）照旧加在同一个 calc 里。 */}
+          MacOSWindow 把筛选器收进页面标题栏，不再悬浮在内容上；其它主题
+          保留底部悬浮条。bottom 叠了安全区：viewport meta 开了
+          viewport-fit=cover 之后，env(safe-area-inset-bottom) 才是 iPhone
+          底部指示条的真实高度，不叠的话底栏会被系统指示条压住。 */}
+      {!isMacWindow && (
       <div style={{
         position: 'fixed',
         bottom: `calc(32px + ${toolbarLift}px + env(safe-area-inset-bottom, 0px))`,
@@ -998,188 +1185,7 @@ export default function MomentsPage({
             </button>
           </div>
           <div style={{ width: '1px', height: '24px', background: 'var(--community-border, #e2dfd8)' }} />
-          {/* 按钮组 */}
-          <div style={{ display: 'flex', alignItems: 'center', padding: '0 4px', gap: '2px', position: 'relative' }}>
-            {/* 日历筛选 */}
-            <div style={{ position: 'relative' }} ref={calendarRef}>
-              <button
-                onClick={() => setShowCalendar(!showCalendar)}
-                title="按时间筛选"
-                style={{
-                  width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  borderRadius: '50%', border: 'none', cursor: 'pointer',
-                  background: (filterYear !== null || showCalendar) ? 'var(--community-active, rgba(0,82,217,0.08))' : 'transparent',
-                  color: (filterYear !== null || showCalendar) ? 'var(--color-primary, #0052D9)' : 'var(--community-muted, #7a7670)', transition: 'background 0.2s',
-                }}
-                onMouseEnter={e => { if (filterYear === null && !showCalendar) e.currentTarget.style.background = 'var(--community-hover, rgba(0,0,0,0.05))'; }}
-                onMouseLeave={e => { if (filterYear === null && !showCalendar) e.currentTarget.style.background = 'transparent'; }}
-              >
-                <i className="fa-regular fa-calendar" style={{ fontSize: '16px' }} />
-              </button>
-              {/* 日历面板 */}
-              {showCalendar && (() => {
-                // 从 moments 数据中提取可用的年月
-                const yearMonths = new Map<number, Set<number>>();
-                moments.forEach(m => {
-                  const parts = datePartsInTimeZone(m.created_at, timeZone);
-                  const y = parts.year;
-                  if (!yearMonths.has(y)) yearMonths.set(y, new Set());
-                  yearMonths.get(y)!.add(parts.month - 1);
-                });
-                const years = Array.from(yearMonths.keys()).sort((a, b) => b - a);
-                const monthNames = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
-
-                return (
-                  <div className="moments-popover" style={{
-                    position: 'absolute', bottom: '48px', left: '50%', transform: 'translateX(-50%)',
-                    background: 'var(--community-surface, #fff)', border: '1px solid var(--community-border, #e5e5e5)', borderRadius: '8px',
-                    boxShadow: '0 8px 32px rgba(0,0,0,0.12)', padding: '12px', minWidth: '220px',
-                  }}>
-                    {/* 清除筛选 */}
-                    {filterYear !== null && (
-                      <button
-                        onClick={() => { setFilterYear(null); setFilterMonth(null); setShowCalendar(false); }}
-                        style={{
-                          width: '100%', padding: '6px 0', marginBottom: '8px', fontSize: '12px',
-                          color: 'var(--color-primary, #0052D9)', background: 'none', border: 'none', cursor: 'pointer',
-                          borderBottom: '1px solid var(--community-border, #f0f0f0)',
-                        }}
-                      >
-                        <i className="fa-regular fa-xmark" style={{ marginRight: '4px' }} />
-                        清除筛选
-                      </button>
-                    )}
-                    {years.map(year => (
-                      <div key={year} style={{ marginBottom: '8px' }}>
-                        <button
-                          className={`moments-year-btn${filterYear === year ? ' is-active' : ''}`}
-                          onClick={() => { setFilterYear(year); setFilterMonth(null); setShowCalendar(false); }}
-                          style={{
-                            fontSize: '13px', fontWeight: 600, color: filterYear === year ? 'var(--color-primary, #0052D9)' : 'var(--community-text, #1a1a1a)',
-                            background: 'none', border: 'none', cursor: 'pointer', padding: '4px 0', width: '100%', textAlign: 'left',
-                          }}
-                        >
-                          {year} 年
-                        </button>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
-                          {Array.from(yearMonths.get(year)!).sort((a, b) => a - b).map(month => (
-                            <button
-                              key={month}
-                              className={`moments-month-chip${filterYear === year && filterMonth === month ? ' is-active' : ''}`}
-                              onClick={() => { setFilterYear(year); setFilterMonth(month); setShowCalendar(false); }}
-                              style={{
-                                padding: '3px 8px', fontSize: '11px', borderRadius: '4px',
-                                border: filterYear === year && filterMonth === month ? '1px solid var(--color-primary, #0052D9)' : '1px solid var(--community-border, #e5e5e5)',
-                                background: filterYear === year && filterMonth === month ? 'var(--color-primary, #0052D9)' : 'var(--community-soft, #fafafa)',
-                                color: filterYear === year && filterMonth === month ? 'var(--community-on-accent, #fff)' : 'var(--community-text, #666)',
-                                cursor: 'pointer', transition: 'all 0.15s',
-                              }}
-                            >
-                              {monthNames[month]}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                    {years.length === 0 && (
-                      <p style={{ fontSize: '12px', color: 'var(--community-muted, #999)', textAlign: 'center', padding: '8px 0' }}>暂无数据</p>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-            {/* 标签筛选 # */}
-            <div style={{ position: 'relative' }} ref={tagPanelRef}>
-              <button
-                onClick={() => { setShowTagPanel(!showTagPanel); setShowCalendar(false); }}
-                title="按标签筛选"
-                style={{
-                  width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  borderRadius: '50%', border: 'none', cursor: 'pointer',
-                  background: (filterTag || showTagPanel) ? 'var(--community-active, rgba(0,82,217,0.08))' : 'transparent',
-                  color: (filterTag || showTagPanel) ? 'var(--color-primary, #0052D9)' : 'var(--community-muted, #7a7670)', transition: 'background 0.2s',
-                  fontSize: '16px', fontWeight: 700,
-                }}
-                onMouseEnter={e => { if (!filterTag && !showTagPanel) e.currentTarget.style.background = 'var(--community-hover, rgba(0,0,0,0.05))'; }}
-                onMouseLeave={e => { if (!filterTag && !showTagPanel) e.currentTarget.style.background = 'transparent'; }}
-              >
-                #
-              </button>
-              {showTagPanel && (() => {
-                // 从 moments 数据中提取所有标签及数量
-                const tagCounts = new Map<string, number>();
-                moments.forEach(m => {
-                  if (m.mood) tagCounts.set(m.mood, (tagCounts.get(m.mood) || 0) + 1);
-                });
-                const allTags = Array.from(tagCounts.entries()).sort((a, b) => b[1] - a[1]);
-
-                return (
-                  <div className="moments-popover" style={{
-                    position: 'absolute', bottom: '48px', left: '50%', transform: 'translateX(-50%)',
-                    background: 'var(--community-surface, #fff)', border: '1px solid var(--community-border, #e5e5e5)', borderRadius: '8px',
-                    boxShadow: '0 8px 32px rgba(0,0,0,0.12)', padding: '12px', minWidth: '180px',
-                  }}>
-                    {filterTag && (
-                      <button
-                        onClick={() => { setFilterTag(null); setShowTagPanel(false); }}
-                        style={{
-                          width: '100%', padding: '6px 0', marginBottom: '8px', fontSize: '12px',
-                          color: 'var(--color-primary, #0052D9)', background: 'none', border: 'none', cursor: 'pointer',
-                          borderBottom: '1px solid var(--community-border, #f0f0f0)',
-                        }}
-                      >
-                        <i className="fa-regular fa-xmark" style={{ marginRight: '4px' }} />
-                        清除筛选
-                      </button>
-                    )}
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                      {allTags.map(([tag, count]) => {
-                        const tc = getTagColor(tag);
-                        const isActive = filterTag === tag;
-                        return (
-                          <button
-                            key={tag}
-                            className={`moments-tag-chip${isActive ? ' is-active' : ''}`}
-                            onClick={() => { setFilterTag(isActive ? null : tag); setShowTagPanel(false); }}
-                            style={{
-                              padding: '4px 10px', fontSize: '12px', borderRadius: '4px',
-                              border: isActive ? `1px solid ${tc.bg}` : '1px solid var(--community-border, #e5e5e5)',
-                              background: isActive ? tc.bg : 'var(--community-soft, #fafafa)',
-                              color: isActive ? '#fff' : 'var(--community-text, #555)',
-                              cursor: 'pointer', transition: 'all 0.15s',
-                              display: 'flex', alignItems: 'center', gap: '4px',
-                            }}
-                          >
-                            #{tag} <span style={{ fontSize: '10px', opacity: 0.7 }}>{count}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {allTags.length === 0 && (
-                      <p style={{ fontSize: '12px', color: 'var(--community-muted, #999)', textAlign: 'center', padding: '8px 0' }}>暂无标签</p>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-            {/* 发布（仅管理员） */}
-            {isAdmin && (
-              <button onClick={openComposer} title="发布说说" style={{ width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: 'none', cursor: 'pointer', background: 'transparent', color: 'var(--community-muted, #7a7670)', transition: 'background 0.2s' }}
-                onMouseEnter={e => (e.currentTarget.style.background = 'var(--community-hover, rgba(0,0,0,0.05))')}
-                onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
-              >
-                <i className="fa-regular fa-plus" style={{ fontSize: '18px' }} />
-              </button>
-            )}
-            {/* 管理后台 */}
-            {isAdmin && (
-              <a href="/admin/moments" title="管理说说" style={{ width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: 'none', cursor: 'pointer', background: 'transparent', color: 'var(--community-muted, #7a7670)', textDecoration: 'none', transition: 'background 0.2s' }}
-                onMouseEnter={e => (e.currentTarget.style.background = 'var(--community-hover, rgba(0,0,0,0.05))')}
-                onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
-              ><i className="fa-regular fa-gear" style={{ fontSize: '18px' }} /></a>
-            )}
-          </div>
-          <div style={{ width: '1px', height: '24px', background: 'var(--community-border, #e2dfd8)' }} />
+          {renderMomentFilters(false)}
           {/* 数量 */}
           <div style={{ padding: '0 12px', fontSize: '11px', color: 'var(--community-muted, #999)' }}>
             {filterYear !== null ? (
@@ -1190,6 +1196,7 @@ export default function MomentsPage({
           </div>
         </div>
       </div>
+      )}
 
       {/* ==================== Composer Modal ==================== */}
       {showComposer && (

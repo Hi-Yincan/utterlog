@@ -4780,6 +4780,25 @@ html[data-theme='MacOSWindow'] .blog-page-title-side {
   flex-wrap: wrap;
 }
 
+html[data-theme='MacOSWindow'] .mac-moments-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+html[data-theme='MacOSWindow'] .mac-moments-filters button,
+html[data-theme='MacOSWindow'] .mac-moments-filters a {
+  width: 34px;
+  height: 34px;
+  color: var(--mac-muted);
+}
+
+html[data-theme='MacOSWindow'] .mac-moments-filters button:hover,
+html[data-theme='MacOSWindow'] .mac-moments-filters a:hover {
+  background: var(--mac-tool-hover);
+  color: var(--mac-ink);
+}
+
 /* 友链页 LegacyLinksView：共享 .friend-link-row 之前是写死白底 / 黑字，
    在 MacOSWindow 深色模式下整张卡片发白；这里接入主题令牌。 */
 html[data-theme='MacOSWindow'] .friend-link-row-list {
