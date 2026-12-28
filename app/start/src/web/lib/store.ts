@@ -35,6 +35,7 @@ interface AuthState {
   login: (email: string, password: string) => Promise<void>;
   validate2FA: (code: string) => Promise<void>;
   cancel2FA: () => void;
+  clearSession: () => void;
   logout: () => void;
   setAccessToken: (token: string) => void;
   setTokens: (accessToken: string, refreshToken: string) => void;
@@ -106,20 +107,13 @@ export const useAuthStore = create<AuthState>()(
       },
 
       logout: () => {
-        // 关键：先把令牌**取出来**显式挂到登出请求上。
-        //
-        // axios 的请求拦截器是异步执行的，等它跑到时下面那行 set 已经把
-        // accessToken 清成 null 了 —— 请求不带 Authorization，服务端收到
-        // 401、不会把令牌版本 +1，.catch(() => {}) 又把错误吞掉。「登出」
-        // 于是又变回纯粹的界面动作：别人捡到那把令牌照样能用满 30 天。
         const token = get().accessToken;
         authApi.logout(token).catch(() => {});
-        set({
-          user: null,
-          accessToken: null,
-          refreshToken: null,
-          isAuthenticated: false,
-        });
+        get().clearSession();
+      },
+
+      clearSession: () => {
+        set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false, pending2FA: null });
       },
 
       setAccessToken: (token: string) => {

@@ -1,5 +1,8 @@
+import { readFootprints, type FootprintFilters } from './services/footprint-store';
+import type { ContentResource } from '../../../shared/api/domains';
 import { createHash } from 'node:crypto';
 import { table } from './config';
+import { pageResult } from './pagination';
 import {
   DETAIL_POST_COLUMNS,
   PUBLIC_EXCERPT_SOURCE,
@@ -14,11 +17,11 @@ import {
 } from './public-post-fields';
 import { intParam, many, one } from './db/helpers';
 import { optionValue } from './db/options';
-import { siteAgeDays } from './services/site-age';
+export { archiveStatsPayload } from './services/archive';
 import { parsePermalinkPath } from './services/permalink';
 import { readOptionMap, siteTimeZone } from './services/options';
-import { siteTotalViews } from './services/analytics';
-import { friendLinkAvatar, friendLinkIndex, lastPostAtByFeed, matchFriendBadge } from './services/friend-links';
+import { friendLinkIndex, matchFriendBadge } from './services/friend-links';
+import { readContentPage } from './services/content-query';
 import { emailIdentityHashSql } from './services/comment-rankings';
 import { avatarCandidates, siteAvatarUrl } from './services/avatar';
 import { bumpPostViewOnRead, type ReadVisitor } from './services/tracking';
@@ -26,7 +29,7 @@ import { naiveWallClockString } from './wall-clock';
 import { defaultWeatherLocation, fetchVisitorWeather, visitorWeatherLocation, type VisitorWeatherResponse } from './weather';
 
 type MetaType = 'category' | 'tag';
-type PublicContentTable = 'albums' | 'books' | 'games' | 'goods' | 'links' | 'movies' | 'music' | 'playlists';
+type PublicContentTable = Exclude<ContentResource, 'videos'>;
 
 type PublicPostListParams = {
   page?: number;
@@ -436,67 +439,22 @@ export async function listMetasForAdmin(type: MetaType, includeEmpty = false) {
   ).catch(() => []);
 }
 
-export async function archiveStatsPayload() {
-  const [posts, comments, words, firstPost, totalViews, heatmap, archives, siteSince, timeZone] = await Promise.all([
-    one<{ count: string }>(
-      // 文章数只算 type='post' 的文章；留言板线程（type='guestbook'）单独计数，
-      // 既不进文章数，也不占文章编号（它的 display_id 恒为 0）。
-      `select count(*)::text as count from ${table('posts')} where status = 'publish' and type = 'post'`,
-    ).catch(() => null),
-    one<{ count: string }>(
-      `select count(*)::text as count from ${table('comments')} where status = 'approved'`,
-    ).catch(() => null),
-    one<{ total: string }>(
-      `select coalesce(sum(coalesce(word_count,0)),0)::text as total
-       from ${table('posts')} where status = 'publish' and type = 'post'`,
-    ).catch(() => null),
-    one<{ first_at: string }>(
-      `select coalesce(min(extract(epoch from coalesce(published_at, to_timestamp(created_at)))::bigint), 0)::text as first_at
-       from ${table('posts')} where status = 'publish' and type = 'post'`,
-    ).catch(() => null),
-    siteTotalViews(),
-    many<{ date: string; count: number }>(
-      `select to_char(coalesce(published_at, to_timestamp(created_at)), 'YYYY-MM-DD') as date,
-              count(*)::int as count
-       from ${table('posts')}
-       where status = 'publish' and type = 'post'
-         and coalesce(published_at, to_timestamp(created_at)) >= now() - interval '1 year'
-       group by date
-       order by date asc`,
-    ).catch(() => []),
-    many<{ year: number; month: number; count: number }>(
-      `select extract(year from coalesce(published_at, to_timestamp(created_at)))::int as year,
-              extract(month from coalesce(published_at, to_timestamp(created_at)))::int as month,
-              count(*)::int as count
-       from ${table('posts')}
-       where status = 'publish' and type = 'post'
-       group by year, month
-       order by year desc, month desc`,
-    ).catch(() => []),
-    optionValue('site_since', ''),
-    siteTimeZone(),
-  ]);
-  // 建站天数优先取后台「建站时间」，留空才退回最早已发布文章；
-  // 统一按站点时区自然日含首尾计天，详见 services/site-age.ts。
-  const firstAt = Number(firstPost?.first_at || 0);
-  const days = siteAgeDays({ since: siteSince, firstPostAt: firstAt, timeZone });
-  return {
-    post_count: Number(posts?.count || 0),
-    comment_count: Number(comments?.count || 0),
-    word_count: Number(words?.total || 0),
-    days,
-    total_views: totalViews,
-    heatmap,
-    archives,
-  };
+export async function listPosts(params: PublicPostListParams = {}) {
+  const { data, count, page, perPage } = await readPostRows(params, true);
+  return pageResult(data, count, page, perPage);
 }
 
-export async function listPosts(params: PublicPostListParams = {}) {
+/** Fixed-size previews don't consume a total. Avoid COUNT on the same feed twice in the dashboard. */
+export async function recentPublishedPosts(params: Pick<PublicPostListParams, 'perPage' | 'authed' | 'fields' | 'orderBy' | 'signal'>) {
+  return (await readPostRows({ ...params, status: 'publish' }, false)).data;
+}
+
+async function readPostRows(params: PublicPostListParams, includeTotal: boolean) {
   const page = Math.max(1, params.page || 1);
   const perPage = Math.min(500, Math.max(1, params.perPage || 20));
   const offset = (page - 1) * perPage;
   const typ = params.type || 'post';
-  const status = params.authed ? params.status : (params.status || 'publish');
+  const status = params.authed ? params.status : 'publish';
   const where: string[] = ['p.type = $1'];
   const joins: string[] = [];
   const queryParams: unknown[] = [typ];
@@ -607,11 +565,13 @@ export async function listPosts(params: PublicPostListParams = {}) {
     if (searchParamIndex) queryParams[searchParamIndex - 1] = variant.value;
     const parts = variant.predicate ? [...where, variant.predicate] : where;
     const whereSql = parts.length ? `where ${parts.join(' and ')}` : '';
-    const total = await one<{ count: string }>(
+    const total = includeTotal ? await one<{ count: string }>(
       `select count(*)::text as count from ${table('posts')} p${joinSql} ${whereSql}`,
       queryParams,
       params.signal,
-    ).catch(() => null);
+    ).catch(() => null) : null;
+    // A zero count is conclusive. Don't fetch the same empty page before the substring fallback.
+    if (total?.count === '0') return { total: 0, rows: [] };
     const rows = await many<Record<string, unknown>>(
       `select ${columns} from ${table('posts')} p${joinSql} ${whereSql}
        order by ${orderExpr} ${orderBy === 'random' ? '' : direction}, p.id ${direction}
@@ -629,8 +589,7 @@ export async function listPosts(params: PublicPostListParams = {}) {
   const count = result.total;
   return {
     data: await attachPostRelations(result.rows, false, summary, Boolean(params.authed)),
-    meta: { total: count, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(count / perPage)) },
-    pagination: { total: count, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(count / perPage)) },
+    count, page, perPage,
   };
 }
 
@@ -1090,82 +1049,12 @@ export async function listPublicContent(
   name: PublicContentTable,
   params: { page?: number; perPage?: number; signal?: AbortSignal } = {},
 ) {
-  const page = Math.max(1, params.page || 1);
-  const perPage = Math.min(500, Math.max(1, params.perPage || 20));
-  const offset = (page - 1) * perPage;
-  const status = name === 'links' ? 1 : name === 'albums' ? 'public' : 'publish';
-  const order = name === 'links'
-    ? 'case when order_num > 0 then order_num else id end asc, id asc'
-    : name === 'albums'
-      ? 'sort_order asc, created_at desc'
-      : 'created_at desc, id desc';
-  const total = await one<{ count: string }>(
-    `select count(*)::text as count from ${table(name)} where status = $1`,
-    [status],
-    params.signal,
-  ).catch(() => null);
-  const rows = await many<Record<string, unknown>>(
-    `select * from ${table(name)} where status = $1 order by ${order} limit $2 offset $3`,
-    [status, perPage, offset],
-    params.signal,
-  ).catch(() => []);
-  // 友链表里也有同步来源标识 —— 公开接口整行直出就会把它带出去。
-  const cleanRows = stripSiteOriginList(rows);
-  const count = Number(total?.count || 0);
-  // 友链的「最后更新」取自各自 RSS 已抓回来的条目，聚合逻辑见 lastPostAtByFeed。
-  const lastPostByRss = name === 'links' && rows.length
-    ? await lastPostAtByFeed(rows.map((row) => String(row.rss_url || '')))
-    : new Map<string, number>();
-  return {
-    // 友链存了站长邮箱（拿来算 Gravatar），而这里是 select * 直出的公开接口。
-    // 邮箱换成算好的头像 URL 再发出去 —— 否则等于把友链站长的邮箱挂在公网上。
-    data: name === 'links'
-      ? cleanRows.map(({ email, ...rest }) => ({
-          ...rest,
-          avatar: friendLinkAvatar({ email: String(email || ''), logo: String(rest.logo || ''), iconUrl: String(rest.icon_url || '') }, 256),
-          // 没抓到 / 没填 RSS 的给 0，前端据此不显示时间
-          last_post_at: lastPostByRss.get(String(rest.rss_url || '').trim()) || 0,
-        }))
-      : Array.from(cleanRows),
-    meta: { total: count, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(count / perPage)) },
-    pagination: { total: count, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(count / perPage)) },
-  };
+  const { rows, meta } = await readContentPage(name, params, 'public');
+  return { data: rows, meta, pagination: meta };
 }
 
-export async function listPublicFootprints(
-  filters: { city?: string; country?: string; route?: string; keyword?: string; signal?: AbortSignal } = {},
-) {
-  const where = [`p.type = 'post'`, `p.status = 'publish'`, `pf.place_id is not null`];
-  const params: unknown[] = [];
-  const addIlike = (sql: string, value: string | undefined) => {
-    const term = String(value || '').trim();
-    if (!term) return;
-    params.push(`%${term}%`);
-    where.push(sql.replaceAll('?', `$${params.length}`));
-  };
-  addIlike(`coalesce(fp.city_name,'') ilike ?`, filters.city);
-  addIlike(`(coalesce(fp.country_name,'') ilike ? or coalesce(fp.country_code,'') ilike ?)`, filters.country);
-  addIlike(`fr.name ilike ?`, filters.route);
-  addIlike(
-    `(coalesce(fp.city_name,'') ilike ? or coalesce(fp.country_name,'') ilike ? or coalesce(fp.country_code,'') ilike ?)`,
-    filters.keyword,
-  );
-  return many<Record<string, unknown>>(
-    `select pf.id, pf.post_id, p.status, p.title, p.slug, p.cover_url, p.display_id, p.created_at,
-            pf.visited_at, pf.route_order, coalesce(pf.keywords,'') as keywords,
-            coalesce(fp.id,0) as place_id, coalesce(fp.country_name,'') as country_name,
-            coalesce(fp.country_code,'') as country_code, coalesce(fp.city_name,'') as city_name,
-            fp.latitude, fp.longitude, coalesce(fr.id,0) as route_id, coalesce(fr.name,'') as route_name
-     from ${table('post_footprints')} pf
-     join ${table('posts')} p on p.id = pf.post_id
-     left join ${table('footprint_places')} fp on fp.id = pf.place_id
-     left join ${table('footprint_routes')} fr on fr.id = pf.route_id
-     where ${where.join(' and ')}
-     order by coalesce(nullif(pf.visited_at,0), p.created_at) desc, pf.id desc
-     limit 200`,
-    params,
-    filters.signal,
-  ).catch(() => []);
+export function listPublicFootprints(filters: FootprintFilters = {}) {
+  return readFootprints(filters, 'public');
 }
 
 /**
@@ -1241,6 +1130,10 @@ export async function visitorProfileByEmail(email: string) {
   };
 }
 
+function privateComment(row: Record<string, unknown>) {
+  return row.is_private === true || row.is_private === 't';
+}
+
 export async function listPostComments(postId: number) {
   // join users 是为了拿 role —— 博主的地理位置不对外露（理由见 listComments
   // 里那段注释）。这个函数只服务前台，没有 authed 分支，一律隐藏。
@@ -1253,6 +1146,7 @@ export async function listPostComments(postId: number) {
         ), '') as site_avatar
      from ${table('comments')} c
      left join ${table('users')} u on u.id = c.user_id
+     join ${table('posts')} p on p.id = c.post_id and p.status = 'publish' and p.deleted_at = 0
      where c.post_id = $1 and c.status = 'approved'
      order by c.created_at asc, c.id asc`,
     [postId],
@@ -1260,6 +1154,8 @@ export async function listPostComments(postId: number) {
   const friendIndex = await friendLinkIndex();
   return rows.map(({ author_agent, ...row }) => ({
     ...row,
+    // This endpoint has no viewer identity, even when the caller is logged in.
+    ...(privateComment(row) ? { content: '', masked: true } : {}),
     geo: row.user_role === 'admin' ? null : commentGeoFromRow(row.geo),
     friend: matchFriendBadge(String(row.author_url || ''), friendIndex),
     avatar_url: gravatarUrlForEmail(String(row.author_email || ''), 256),
@@ -1303,11 +1199,7 @@ export async function listMoments(params: { page?: number; perPage?: number; aut
     params.signal,
   ).catch(() => []);
   const count = Number(total?.count || 0);
-  return {
-    data: { moments: rows, total: count },
-    meta: { total: count, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(count / perPage)) },
-    pagination: { total: count, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(count / perPage)) },
-  };
+  return pageResult({ moments: rows, total: count }, count, page, perPage);
 }
 
 export async function recentMomentTags(limit = 8) {
@@ -1342,7 +1234,7 @@ export async function getPublicAlbum(idOrSlug: string, page = 1, perPage = 20) {
   return { ...stripSiteOrigin(album), album, photos: stripSiteOriginList(photos), total: Number(total?.count || 0), page: safePage };
 }
 
-export async function listComments(params: {
+interface CommentListParams {
   page?: number;
   perPage?: number;
   status?: string;
@@ -1366,7 +1258,18 @@ export async function listComments(params: {
   viewerIsAdmin?: boolean;
   /** 超时信号：超时后底层查询会被真正取消。 */
   signal?: AbortSignal;
-} = {}) {
+}
+
+export async function listComments(params: CommentListParams = {}) {
+  const { data, count, page, perPage } = await readCommentRows(params, true);
+  return pageResult(data, count, page, perPage);
+}
+
+export async function recentReaderComments(params: Pick<CommentListParams, 'authed' | 'perPage' | 'signal'>) {
+  return (await readCommentRows({ ...params, status: 'approved', excludeAdmin: true }, false)).data;
+}
+
+async function readCommentRows(params: CommentListParams, includeTotal: boolean) {
   // A visitor may comment from another browser, so an authenticated account or
   // email takes precedence over the browser-local visitor id. Comments without
   // a stable identity must remain separate rather than being merged by name.
@@ -1386,7 +1289,8 @@ export async function listComments(params: {
   const offset = (page - 1) * perPage;
   const where: string[] = [];
   const queryParams: unknown[] = [];
-  const status = params.status || 'approved';
+  if (!params.authed) where.push(`p.status = 'publish' and p.deleted_at = 0`);
+  const status = params.authed ? params.status || 'approved' : 'approved';
   if (status) {
     const statuses = status.split(',').map((part) => part.trim()).filter(Boolean);
     if (statuses.length > 1) {
@@ -1415,22 +1319,23 @@ export async function listComments(params: {
   }
   if (params.excludeAdmin) {
     where.push(`coalesce(u.role, '') != 'admin'`);
-    const adminEmails = await many<{ email: string }>(`select lower(trim(email)) as email from ${table('users')} where role = 'admin'`).catch(() => []);
-    const emails = adminEmails.map((row) => row.email).filter(Boolean);
-    if (emails.length) {
-      queryParams.push(emails);
-      where.push(`lower(trim(coalesce(c.author_email,''))) != all($${queryParams.length}::text[])`);
-    }
+    // A logged-out author may have used their account email. Filter in SQL without loading addresses.
+    where.push(`not exists (
+      select 1 from ${table('users')} owner
+       where owner.role = 'admin' and nullif(trim(owner.email), '') is not null
+         and lower(trim(owner.email)) = lower(trim(coalesce(c.author_email, '')))
+    )`);
   }
   const whereSql = where.length ? `where ${where.join(' and ')}` : '';
-  const total = await one<{ count: string }>(
+  const total = includeTotal ? await one<{ count: string }>(
     `select count(*)::text as count
      from ${table('comments')} c
-     left join ${table('users')} u on u.id = c.user_id
+     ${params.authed ? '' : `join ${table('posts')} p on p.id = c.post_id`}
+     ${params.excludeAdmin ? `left join ${table('users')} u on u.id = c.user_id` : ''}
      ${whereSql}`,
     queryParams,
     params.signal,
-  ).catch(() => null);
+  ).catch(() => null) : null;
   // 点赞态要在 count 查询之后再加参数 —— count 用的是同一批 whereSql 占位符，
   // 提前塞参数会让两处的参数个数对不上。
   queryParams.push(String(params.likeVisitor || ''));
@@ -1456,6 +1361,7 @@ export async function listComments(params: {
      left join ${table('posts')} p on p.id = c.post_id
      left join ${table('users')} u on u.id = c.user_id
      left join ${table('comments')} pc on pc.id = c.parent_id
+       ${params.authed ? '' : "and pc.post_id = c.post_id and pc.status = 'approved' and pc.is_private is false"}
      left join (
        select ${visitorIdentity('vc')} as identity_key, count(*)::int as comment_count
        from ${table('comments')} vc
@@ -1477,9 +1383,9 @@ export async function listComments(params: {
     const parentContent = String(row.parent_content || '');
     // 私密评论：正文只给站长和作者本人看，别人拿到的是空串 + masked 标记，
     // 前端据此渲染打码骨架（原站 .cmt-mosaic 的效果）。
-    const isPrivate = row.is_private === true || row.is_private === 't';
+    const isPrivate = privateComment(row);
     const isOwner = Boolean(viewerVisitorId) && String(row.visitor_id || '') === viewerVisitorId;
-    const masked = isPrivate && !params.viewerIsAdmin && !isOwner;
+    const masked = isPrivate && !(params.authed && params.viewerIsAdmin) && !isOwner;
     const uid = Number(row.user_id || 0);
     const mail = String(row.author_email || '').trim().toLowerCase();
     const authorCommentCount = (uid > 0 ? byUser.get(uid) : undefined)
@@ -1523,11 +1429,7 @@ export async function listComments(params: {
     };
   });
   const count = Number(total?.count || 0);
-  return {
-    data,
-    meta: { total: count, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(count / perPage)) },
-    pagination: { total: count, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(count / perPage)) },
-  };
+  return { data, count, page, perPage };
 }
 
 export async function loadHomePageDataDirect(page: number, signal?: AbortSignal) {

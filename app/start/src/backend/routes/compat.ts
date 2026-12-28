@@ -1,3 +1,6 @@
+import { simpleSlug } from '../services/record-values';
+import { syncPlatforms, type SyncPlatform } from '../../../../shared/api/domains';
+import { pageMeta } from '../pagination';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { normalizeSiteHost } from '@shared/link-match';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -16,7 +19,7 @@ import { fetchPublicUrl, PublicFetchError, type FetchPublicResult } from '../htt
 import { ephemeral } from '../store/ephemeral';
 import { appVersion } from '../system/metrics';
 import { runSyncFinishWorker } from '../sync/worker';
-import { botSqlPattern } from '../bot-detect';
+import { execChanged, rowsChanged } from '../db/result';
 
 function parseJsonOption<T>(value: string, fallback: T): T {
   try {
@@ -36,21 +39,10 @@ async function runCommand(cmd: string[]) {
   return { code, stdout, stderr };
 }
 
-function simpleSlug(input: unknown) {
-  return String(input || '')
-    .trim()
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[^\p{Letter}\p{Number}]+/gu, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 180) || randomUUID().slice(0, 8);
-}
-
 function syncCollisionSlug(base: string, siteUuid: string, sourceId: string, attempt: number) {
   const suffix = `${siteUuid.slice(0, 8)}-${sourceId || randomUUID().slice(0, 8)}${attempt > 1 ? `-${attempt}` : ''}`.replace(/[^\p{Letter}\p{Number}-]+/gu, '-');
   return `${base.slice(0, Math.max(20, 180 - suffix.length - 1))}-${suffix}`;
 }
-
 
 async function fetchJson<T>(url: string, timeoutMs = 8000): Promise<T> {
   const controller = new AbortController();
@@ -769,15 +761,6 @@ export async function runFeedFetch(options: number | FeedFetchOptions = 0) {
   };
   saveFeedFetchProgress();
   return result;
-}
-
-function rowsChanged(result: unknown) {
-  if (result && typeof result === 'object' && 'count' in result) return Number((result as { count?: number }).count || 0);
-  return 0;
-}
-
-async function execChanged(query: string, params: unknown[] = []) {
-  return rowsChanged(await exec(query, params).catch(() => null));
 }
 
 // 字数口径统一走 services/posts 的 contentWordCount（中文按字、英文按词）。
@@ -1615,8 +1598,6 @@ async function importSyncBatch(jobId: string, siteUuid: string, resource: string
   return imported;
 }
 
-type SyncPlatform = 'wordpress' | 'typecho';
-
 export class ImportSyncServiceError extends Error {
   constructor(public status: number, public code: string, message: string) {
     super(message);
@@ -1625,7 +1606,8 @@ export class ImportSyncServiceError extends Error {
 
 function requireSyncPlatform(value: unknown): SyncPlatform {
   const platform = String(value || '').trim().toLowerCase();
-  if (platform === 'wordpress' || platform === 'typecho') return platform;
+  const supported = syncPlatforms.find(name => name === platform);
+  if (supported) return supported;
   throw new ImportSyncServiceError(404, 'NOT_FOUND', '同步平台不存在');
 }
 
@@ -1826,16 +1808,15 @@ export async function syncJobStatusPayload(platformValue: unknown, jobId: unknow
   // 和 error_message。这里跟同一批写接口一样：先验 site_uuid + token，
   // 再确认这个 job 属于该同步站点，验不过什么都不返回。
   const site = await authenticatedSyncSite(syncRequestBody(auth), platform);
-  const job = await one<{ site_uuid: string }>(
-    `select site_uuid from ${table('sync_jobs')} where job_id = $1`, [String(jobId || '')],
-  ).catch(() => null);
-  if (!job) throw new ImportSyncServiceError(404, 'NOT_FOUND', 'job 不存在');
-  if (job.site_uuid !== site.site_uuid) throw new ImportSyncServiceError(403, 'FORBIDDEN', 'job 不属于当前同步站点');
+  const id = String(jobId || '');
   const row = await one<Record<string, unknown>>(
-    `select * from ${table('sync_jobs')} where job_id = $1`, [String(jobId || '')],
-  ).catch(() => null);
-  if (!row) throw new ImportSyncServiceError(404, 'NOT_FOUND', 'job 不存在');
-  return row;
+    `select * from ${table('sync_jobs')} where job_id = $1 and site_uuid = $2`, [id, site.site_uuid],
+  );
+  if (row) return row;
+  // Only the exceptional path needs to distinguish v1's 403 and 404. Never read another site's payload.
+  const exists = await one(`select 1 from ${table('sync_jobs')} where job_id = $1`, [id]);
+  if (exists) throw new ImportSyncServiceError(403, 'FORBIDDEN', 'job 不属于当前同步站点');
+  throw new ImportSyncServiceError(404, 'NOT_FOUND', 'job 不存在');
 }
 
 export async function createSyncSitePayload(platformValue: unknown, value: unknown) {
@@ -2111,58 +2092,6 @@ export async function systemUpdateCheckPayload() {
   return { has_update: payload.update_available, latest: payload.latest, current: payload.current };
 }
 
-export async function adminAnalyticsStatsPayload() {
-  const [total, botCount, uniqueVisitors, oldest] = await Promise.all([
-    one<{ count: string }>(`select count(*)::text as count from ${table('access_logs')}`).catch(() => null),
-    one<{ count: string }>(`select count(*)::text as count from ${table('access_logs')} where ${botSqlPattern}`).catch(() => null),
-    one<{ count: string }>(
-      `select count(distinct coalesce(nullif(visitor_id,''), ip))::text as count from ${table('access_logs')}`,
-    ).catch(() => null),
-    one<{ oldest: string }>(`select coalesce(min(created_at), 0)::text as oldest from ${table('access_logs')}`).catch(() => null),
-  ]);
-  const totalRows = Number(total?.count || 0);
-  const botRows = Number(botCount?.count || 0);
-  return { total_rows: totalRows, bot_rows: botRows, real_rows: Math.max(0, totalRows - botRows),
-    unique_visitors: Number(uniqueVisitors?.count || 0), oldest_ts: Number(oldest?.oldest || 0) };
-}
-
-export async function purgeAnalytics(query: URLSearchParams) {
-  const result = { bots_deleted: 0, duplicates_deleted: 0, aged_deleted: 0 };
-  if (query.get('bots') !== '0') {
-    result.bots_deleted = await execChanged(`delete from ${table('access_logs')} where ${botSqlPattern}`);
-  }
-  if (query.get('duplicates') !== '0') {
-    result.duplicates_deleted = await execChanged(
-      `delete from ${table('access_logs')} where id in (
-        select id from (
-          select id, row_number() over (
-            partition by path, coalesce(nullif(visitor_id,''), ip), (created_at / 30)
-            order by created_at asc, id asc
-          ) as rn from ${table('access_logs')}
-        ) ranked where rn > 1
-      )`,
-    );
-    result.duplicates_deleted += await execChanged(
-      `delete from ${table('access_logs')} a
-       where coalesce(a.visitor_id,'') = '' and coalesce(a.fingerprint,'') = ''
-         and a.user_agent is not null and length(a.user_agent) >= 15 and not (${botSqlPattern})
-         and exists (
-           select 1 from ${table('access_logs')} b
-           where b.path = a.path and b.ip = a.ip and b.visitor_id is not null and b.visitor_id != ''
-             and b.created_at between a.created_at - 30 and a.created_at + 30
-         )`,
-    );
-  }
-  const days = Number(query.get('older_than_days') || 0);
-  if (Number.isFinite(days) && days > 0) {
-    result.aged_deleted = await execChanged(
-      `delete from ${table('access_logs')} where created_at < extract(epoch from now() - ($1 * interval '1 day'))::bigint`,
-      [days],
-    );
-  }
-  return result;
-}
-
 export class ExternalContentServiceError extends Error {
   constructor(public status: number, public code: string, message: string) {
     super(message);
@@ -2335,7 +2264,7 @@ export async function socialFeedTimeline(userId: number, query: URLSearchParams)
   const rows = uniqueRows.slice((page - 1) * perPage, page * perPage).map(decorateFeedRow);
   return {
     rows,
-    meta: { total: uniqueRows.length, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(uniqueRows.length / perPage)) },
+    meta: pageMeta(uniqueRows.length, page, perPage),
   };
 }
 

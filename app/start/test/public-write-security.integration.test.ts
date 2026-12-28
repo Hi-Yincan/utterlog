@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { table } from '../src/backend/config';
 import { initDb, sql } from '../src/backend/db/client';
-import { createMomentComment } from '../src/backend/services/moments';
+import { listComments, listPostComments } from '../src/backend/public-read';
+import { createMomentComment, listMomentComments } from '../src/backend/services/moments';
 import { toggleCommentLike } from '../src/backend/services/comment-likes';
 import { commentOwnerHash, editVisitorComment, PublicWriteError, resetLikeGuards } from '../src/backend/services/public-write';
 import { syncJobStatusPayload } from '../src/backend/routes/compat';
@@ -19,6 +20,7 @@ const SITE_UUID = 'wp_test_site';
 const OTHER_SITE_UUID = 'wp_other_site';
 
 integration('匿名写接口的安全行为', () => {
+  let safeDatabase = false;
   let userId = 0;
   let postId = 0;
   let momentId = 0;
@@ -26,6 +28,9 @@ integration('匿名写接口的安全行为', () => {
   let jobId = '';
 
   beforeAll(async () => {
+    const [connection] = await sql`select current_database() as database`;
+    if (!/test/i.test(connection?.database || '')) throw new Error('Requires a disposable test database');
+    safeDatabase = true;
     expect(await initDb()).toBe(true);
     const users = await sql.unsafe<{ id: number }[]>(
       `insert into ${table('users')} (username,email,password,role,status,created_at,updated_at)
@@ -73,6 +78,7 @@ integration('匿名写接口的安全行为', () => {
   });
 
   afterAll(async () => {
+    if (!safeDatabase) return;
     if (jobId) await sql.unsafe(`delete from ${table('sync_jobs')} where job_id = $1`, [jobId]);
     await sql.unsafe(`delete from ${table('sync_sites')} where site_uuid = any($1::text[])`, [[SITE_UUID, OTHER_SITE_UUID]]);
     if (commentId) await sql.unsafe(`delete from ${table('comments')} where id = $1`, [commentId]);
@@ -80,6 +86,47 @@ integration('匿名写接口的安全行为', () => {
     if (postId) await sql.unsafe(`delete from ${table('posts')} where id = $1`, [postId]);
     if (userId) await sql.unsafe(`delete from ${table('users')} where id = $1`, [userId]);
     await sql.end({ timeout: 2 });
+  });
+
+  test('可见性跟随说说，转为非公开后停止展示和接收访客评论', async () => {
+    const body = { author_name: '访客', content: '测试说说评论' };
+    const reply = await createMomentComment(momentId, body, '', { isAdmin: true });
+    try {
+      expect(await listMomentComments(momentId)).toHaveLength(1);
+      await sql.unsafe(`update ${table('moments')} set visibility = 'private' where id=$1`, [momentId]);
+      expect(await listMomentComments(momentId)).toEqual([]);
+      await expect(createMomentComment(momentId, body)).rejects.toMatchObject({ status: 404 });
+    } finally {
+      await sql.unsafe(`update ${table('moments')} set visibility = 'public' where id=$1`, [momentId]);
+      await sql.unsafe(`delete from ${table('moment_comments')} where id=$1`, [reply.id]);
+    }
+  });
+
+  test('文章评论、父评论引用和分页总数遵守同一可见范围', async () => {
+    const [reply] = await sql.unsafe<{ id: number }[]>(
+      `insert into ${table('comments')} (post_id, author_name, content, status, parent_id)
+       values ($1, '读者', '公开跟帖', 'approved', $2) returning id`, [postId, commentId],
+    );
+    try {
+      await sql.unsafe(`update ${table('comments')} set is_private=true where id=$1`, [commentId]);
+      const thread = await listPostComments(postId);
+      expect(thread).toHaveLength(2);
+      expect(JSON.stringify(thread)).not.toContain('security test comment');
+      const page = await listComments({ postId });
+      expect(page.meta.total).toBe(2);
+      expect(JSON.stringify(page.data)).not.toContain('security test comment');
+      expect(JSON.stringify(page.data)).toContain('公开跟帖');
+      await sql.unsafe(`update ${table('posts')} set status = 'draft' where id=$1`, [postId]);
+      expect(await listPostComments(postId)).toEqual([]);
+      expect((await listComments({ postId })).meta.total).toBe(0);
+      const admin = await listComments({ postId, authed: true, viewerIsAdmin: true });
+      expect(admin.meta.total).toBe(2);
+      expect(JSON.stringify(admin.data)).toContain('security test comment');
+    } finally {
+      await sql.unsafe(`delete from ${table('comments')} where id=$1`, [reply.id]);
+      await sql.unsafe(`update ${table('posts')} set status='publish' where id=$1`, [postId]);
+      await sql.unsafe(`update ${table('comments')} set is_private=false where id=$1`, [commentId]);
+    }
   });
 
   test('说说评论落库是待审状态', async () => {
@@ -195,6 +242,8 @@ integration('匿名写接口的安全行为', () => {
 
   test('sync job 状态：别的站点读不到这个 job', async () => {
     await expect(syncJobStatusPayload('wordpress', jobId, { site_uuid: OTHER_SITE_UUID, token: SYNC_TOKEN }))
-      .rejects.toBeInstanceOf(Error);
+      .rejects.toMatchObject({ status: 403 });
+    await expect(syncJobStatusPayload('wordpress', 'missing-' + jobId, { site_uuid: SITE_UUID, token: SYNC_TOKEN }))
+      .rejects.toMatchObject({ status: 404 });
   });
 });

@@ -33,8 +33,15 @@ bun run dev
 | `bun run check` | 检查前台（app/start）与后台（app/admin）两个 workspace 的类型 |
 | `bun run build` | 构建 Admin SPA 与 TanStack Start |
 | `bun run test:server` | 运行服务端测试 |
-| `bun run audit:api` | 审计后台调用与 API 路由覆盖 |
+| `bun run api:find comments` | 按关键字查现有操作和调用方 |
+| `bun run api:generate` | 生成操作目录、完整和公开版 OpenAPI |
+| `bun run api:measure` | 在已初始化的本机测试库统计常用读取的 SQL 次数与响应大小 |
+| `bun run audit:api` | 检查路由、调用、契约、分层约束和生成文件 |
 | `bun run verify` | 执行完整检查、构建、测试与 API 审计 |
+
+### 变更 API
+
+从 [API 开发规范](contracts/development.md) 和 [操作目录](contracts/catalogue.md) 查找相关业务动作、权限与调用方。确定复用方式后，按 [契约约定](contracts/conventions.md) 同步实现、测试和文档。评审查询成本时可参考[实测基线](contracts/migration.md)。作者客户端接入见[作者端开发手册](contracts/author.md)。
 
 ### Admin 独立热更新
 

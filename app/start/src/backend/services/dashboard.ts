@@ -4,7 +4,9 @@ import { table } from '../config';
 import { many, one } from '../db/helpers';
 import { optionValue } from '../db/options';
 import { siteTimeZone } from './options';
-import { archiveStatsPayload, listComments, listPosts } from '../public-read';
+import { recentPublishedPosts, recentReaderComments } from '../public-read';
+import { publishingTotals } from './archive';
+import { siteDateString } from './site-age';
 import { getHostOsInfo, parsePostgresVersion, resolveHostPublicIp } from '../system/host';
 import { appVersion, getCpuPercent, getHostUptimeLabel, getHostUptimeSeconds } from '../system/metrics';
 
@@ -22,17 +24,6 @@ function diskStats(path = '/') {
     return { total, free, used, percent: denominator > 0 ? Math.round((used / denominator) * 100) : 0, path };
   } catch {
     return { total: 0, free: 0, used: 0, percent: 0, path };
-  }
-}
-
-async function siteDate(value = new Date()) {
-  const timeZone = await siteTimeZone();
-  try {
-    const parts = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(value);
-    const get = (type: string) => parts.find((part) => part.type === type)?.value || '';
-    return `${get('year')}-${get('month')}-${get('day')}`;
-  } catch {
-    return value.toISOString().slice(0, 10);
   }
 }
 
@@ -73,13 +64,15 @@ export async function systemStatusPayload() {
 
 export async function adminStatsPayload() {
   const timeZone = await siteTimeZone();
-  const today = await siteDate();
-  const [archive, links, media, categories, tags, todayVisits, trend, todo] = await Promise.all([
-    archiveStatsPayload(),
+  const today = siteDateString(new Date(), timeZone);
+  const [archive, links, media, terms, todayVisits, trend, todo] = await Promise.all([
+    publishingTotals(timeZone),
     one<{ count: string }>(`select count(*)::text as count from ${table('links')}`).catch(() => null),
     one<{ count: string }>(`select count(*)::text as count from ${table('media')}`).catch(() => null),
-    one<{ count: string }>(`select count(*)::text as count from ${table('metas')} where type = 'category'`).catch(() => null),
-    one<{ count: string }>(`select count(*)::text as count from ${table('metas')} where type = 'tag'`).catch(() => null),
+    one<{ categories: string; tags: string }>(
+      `select count(*) filter (where type = 'category')::text as categories,
+              count(*) filter (where type = 'tag')::text as tags from ${table('metas')}`,
+    ).catch(() => null),
     one<{ count: string }>(
       `select count(*)::text as count from ${table('access_logs')}
        where created_at >= extract(epoch from (($2::date)::timestamp at time zone $1))::bigint
@@ -103,7 +96,7 @@ export async function adminStatsPayload() {
     ).catch(() => null),
   ]);
   return { posts: archive.post_count, comments: archive.comment_count, links: Number(links?.count || 0),
-    media: Number(media?.count || 0), categories: Number(categories?.count || 0), tags: Number(tags?.count || 0),
+    media: Number(media?.count || 0), categories: Number(terms?.categories || 0), tags: Number(terms?.tags || 0),
     total_views: archive.total_views, today_visits: Number(todayVisits?.count || 0), total_words: archive.word_count,
     days: archive.days, trend,
     todo: {
@@ -113,27 +106,12 @@ export async function adminStatsPayload() {
     } };
 }
 
-/**
- * Initial dashboard data in one authenticated request. The admin is commonly
- * reached through a CDN, so collapsing these small reads avoids three extra
- * edge-to-origin round trips without changing any page-level APIs.
- */
-export async function adminDashboardPayload() {
-  const [stats, posts, comments] = await Promise.all([
-    adminStatsPayload(),
-    // 概览页给站长看：整行返回（含同步来源等内部字段），不要被公开接口的
-    // 字段白名单削掉。
-    listPosts({ page: 1, perPage: 5, status: 'publish', authed: true }),
-    // Fetch enough visible records at the source. Filtering the first page in
-    // the admin UI left the panel empty whenever the newest comments were all
-    // owner replies.
-    listComments({ page: 1, perPage: 5, status: 'approved', excludeAdmin: true, authed: true }),
-  ]);
+async function recentMomentComments() {
   // 概览页说说评论只列「外来读者」的评论：博主免登录时自己的评论也会落库
   // （is_admin 按邮箱匹配站长标记），概览是给站长看外部反馈的入口，
   // 自己的回复混进来没意义。is_admin 才是博主身份的唯一真源，
   // 不要按昵称/邮箱再猜一遍（站长可能换昵称）。
-  const momentComments = await many(
+  return many(
     `select mc.id, mc.author_name as author, mc.content, mc.created_at, mc.is_admin,
             left(regexp_replace(coalesce(m.content, ''), E'\\s+', ' ', 'g'), 40) as moment_content
      from ${table('moment_comments')} mc
@@ -141,10 +119,20 @@ export async function adminDashboardPayload() {
      where coalesce(mc.is_admin, false) = false
      order by mc.created_at desc, mc.id desc limit 5`,
   ).catch(() => []);
+}
+
+export async function adminDashboardPayload() {
+  // Use the same visibility and redaction rules as the lists, without their unused pagination queries.
+  const [stats, posts, comments, momentComments] = await Promise.all([
+    adminStatsPayload(),
+    recentPublishedPosts({ perPage: 5, authed: true }),
+    recentReaderComments({ perPage: 5, authed: true }),
+    recentMomentComments(),
+  ]);
   return {
     stats,
-    recent_posts: posts.data,
-    recent_comments: comments.data,
+    recent_posts: posts,
+    recent_comments: comments,
     recent_moment_comments: momentComments,
   };
 }

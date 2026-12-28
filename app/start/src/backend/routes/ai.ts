@@ -1,3 +1,5 @@
+import { aiCommentActions } from '../ai/actions';
+import { execChanged } from '../db/result';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -29,15 +31,6 @@ function safeSessionId(id: unknown) {
 function cleanLongText(input: string, limit = 8000) {
   const text = input.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   return text.length > limit ? `${text.slice(0, limit)}...` : text;
-}
-
-function rowsChanged(result: unknown) {
-  if (result && typeof result === 'object' && 'count' in result) return Number((result as { count?: number }).count || 0);
-  return 0;
-}
-
-async function execChanged(query: string, params: unknown[] = []) {
-  return rowsChanged(await exec(query, params).catch(() => null));
 }
 
 function aiPurposeForAction(action: string) {
@@ -1654,7 +1647,8 @@ export async function listAiCommentsPayload(searchParams: URLSearchParams) {
 export async function mutateAiCommentPayload(idValue: unknown, action: string, value: unknown, userId: number) {
   const id = intParam(String(idValue || ''));
   if (!id) throw new AiServiceError(400, 'BAD_REQUEST', '参数错误');
-  if (action === 'approve') {
+  const operation = aiCommentActions.find(name => name === action);
+  if (operation === 'approve') {
     try {
       await publishAiCommentReply(id, String(aiInput(value).content || '').trim(), userId);
     } catch (error) {
@@ -1663,14 +1657,14 @@ export async function mutateAiCommentPayload(idValue: unknown, action: string, v
     }
     return { id };
   }
-  if (action === 'reject') {
+  if (operation === 'reject') {
     await exec(
       `update ${table('ai_comment_queue')} set status = 'rejected', processed_at = $1, reviewer_id = $2 where id = $3 and status in ('pending','error')`,
       [nowUnix(), userId, id],
     );
     return { id };
   }
-  if (action === 'regenerate') {
+  if (operation === 'regenerate') {
     const row = await one<{ comment_text: string }>(`select comment_text from ${table('ai_comment_queue')} where id = $1`, [id]);
     if (!row) throw new AiServiceError(404, 'NOT_FOUND', '队列条目不存在');
     const result = await callAiText(

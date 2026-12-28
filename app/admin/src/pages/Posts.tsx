@@ -129,7 +129,7 @@ export default function PostsPage() {
     setLoading(true);
     try {
       setSelected(new Set());
-      const response: any = await postsApi.list({
+      const response = await postsApi.list({
         page, limit: perPage,
         status: status || undefined,
         search: search || undefined,
@@ -137,8 +137,8 @@ export default function PostsPage() {
         tag_id: taxonomyFilter?.type === 'tag' ? taxonomyFilter.id : undefined,
         // 按编号排：编号就是发布顺序序号，编号顺序与时间顺序始终一致。
         order_by: 'display_id', order: orderDir,
-      } as any);
-      setPosts(response.data?.posts || response.data || []);
+      });
+      setPosts(response.data);
       setTotal(response.meta?.total || 0);
       setTotalPages(response.meta?.total_pages || 1);
     } catch { toast.error(t('admin.posts.toast.fetchFailed', '获取文章列表失败')); }

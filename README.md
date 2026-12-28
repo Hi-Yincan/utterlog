@@ -59,6 +59,10 @@ bun run dev
 
 默认开发地址为 `http://localhost:9260`。完整校验可以运行 `bun run verify`，其中包含类型检查、构建、服务端测试和 API 覆盖检查。
 
+### API 开发
+
+从 [API 架构与操作目录](contracts/README.md) 查找接口和使用方。新增或调整接口前，请阅读 [API 开发规范](contracts/development.md)。完整 OpenAPI 和作者端接入说明随仓库一起维护。
+
 ## 运维
 
 ```bash

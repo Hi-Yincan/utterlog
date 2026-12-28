@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2022",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "paths": { "@shared/*": ["../../app/shared/*"], "@backend/*": ["../../app/start/src/backend/*"] },
+    "skipLibCheck": true,
+    "noEmit": true,
+    "resolveJsonModule": true
+  },
+  "include": ["./*.ts", "../audit-api-coverage.ts"]
+}

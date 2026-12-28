@@ -15,7 +15,10 @@
     "test:lint": "JWT_SECRET=test-secret-for-server-tests bun test app/start/lint",
     "test:integration": "UTTERLOG_INTEGRATION_DB=1 JWT_SECRET=test-secret-for-server-tests bun test app/start/test/comments-service.integration.test.ts",
     "test:restore": "UTTERLOG_RESTORE_INTEGRATION_DB=1 JWT_SECRET=test-secret-for-server-tests bun test app/start/test/backup-restore.integration.test.ts",
-    "audit:api": "bun scripts/audit-api-coverage.ts",
+    "api:measure": "bun scripts/api/measure.ts",
+    "api:find": "bun scripts/audit-api-coverage.ts --find",
+    "api:generate": "bun scripts/audit-api-coverage.ts --write",
+    "audit:api": "tsc -p scripts/api/tsconfig.json && bun scripts/audit-api-coverage.ts",
     "smoke:api": "bash scripts/api-smoke-test.sh",
     "build:web": "cd app/start && bun run sync:themes",
     "build:admin": "cd app/admin && bun run build",
@@ -38,6 +41,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@babel/parser": "^7.29.15",
     "@types/bun": "^1.4.5",
     "@types/node": "^26.6.6",
     "@types/nodemailer": "^8.0.2",

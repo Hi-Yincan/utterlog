@@ -1,3 +1,4 @@
+import { createAccountApi, createTokenRefresh, isSessionAction } from '@shared/api/account-client';
 import { useAuthStore } from './store';
 
 /**
@@ -73,31 +74,18 @@ function createApiError(status: number, data: any): ApiError {
   };
 }
 
-/**
- * 用刷新令牌换一个新的访问令牌。
- *
- * 失败返回 null —— 调用方据此登出。这里刻意不走 api 自己：刷新请求本身
- * 也可能 401，如果走 api 就会触发「刷新 → 401 → 再刷新」的循环。
- */
-async function refreshAccessToken(): Promise<string | null> {
-  const refreshToken = useAuthStore.getState().refreshToken;
-  if (!refreshToken) return null;
-  try {
-    const response = await fetch(`${BASE_URL}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refresh_token: refreshToken }),
-    });
-    if (!response.ok) return null;
-    const body = await parseBody(response);
-    const tokens = body?.data;
-    if (!tokens?.access_token) return null;
-    useAuthStore.getState().setTokens(tokens.access_token, tokens.refresh_token);
-    return tokens.access_token as string;
-  } catch {
-    return null;
-  }
-}
+// Refresh directly, never through the retrying request wrapper.
+const refreshAccessToken = createTokenRefresh(() => useAuthStore.getState(), async refreshToken => {
+  const response = await fetch(`${BASE_URL}/auth/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+    signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error('Refresh failed');
+  const body = await parseBody(response);
+  return body?.data;
+});
 
 async function request<T = any>(
   method: string,
@@ -152,17 +140,19 @@ async function request<T = any>(
   const data = await parseBody(response);
 
   if (!response.ok) {
-    if (response.status === 401 && !config._retry) {
-      try {
-        const accessToken = await refreshAccessToken();
-        if (!accessToken) throw new Error('No refresh token');
-        return await request<T>(method, path, body, {
+    if (response.status === 401 && token && !config._retry && !isSessionAction(path)
+        && token === useAuthStore.getState().accessToken) {
+      const { refreshToken } = useAuthStore.getState();
+      const accessToken = await refreshAccessToken().catch(() => null);
+      if (accessToken) {
+        return request<T>(method, path, body, {
           ...config,
           _retry: true,
           headers: { ...(config.headers || {}), Authorization: `Bearer ${accessToken}` },
         });
-      } catch {
-        useAuthStore.getState().logout();
+      }
+      if (useAuthStore.getState().refreshToken === refreshToken) {
+        useAuthStore.getState().clearSession();
         if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
           window.location.href = '/admin/login';
         }
@@ -181,37 +171,7 @@ const api = {
   delete: <T = any>(path: string, config?: RequestConfig) => request<T>('DELETE', path, undefined, config),
 };
 
-// Auth API
-export const authApi = {
-  login: (email: string, password: string) =>
-    api.post('/auth/login', { email, password }),
-  // 显式带上令牌。
-  //
-  // 登出是先清本地令牌、再发请求的；请求拦截那一步读到的令牌可能已经是空，
-  // 于是请求不带 Authorization —— 服务端收不到、不会把令牌版本 +1，
-  // 「登出」就只是个界面动作。把令牌直接挂到这次请求上，服务端才真的收得到。
-  logout: (accessToken?: string | null) =>
-    api.post('/auth/logout', {}, {
-      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-    }),
-  refresh: () => api.post('/auth/refresh'),
-  me: () => api.get('/auth/me'),
-  validate2FA: (tempToken: string, code: string) =>
-    api.post('/auth/totp/validate', { temp_token: tempToken, code }),
-  totpSetup: () => api.post('/auth/totp/setup'),
-  totpVerify: (code: string) => api.post('/auth/totp/verify', { code }),
-  totpDisable: (password: string, code: string) =>
-    api.post('/auth/totp/disable', { password, code }),
-  passkeyRegisterBegin: () => api.post('/auth/passkey/register/begin'),
-  passkeyRegisterFinish: (data: any, sessionId: string) =>
-    api.post('/auth/passkey/register/finish', data, { headers: { 'X-WebAuthn-Session': sessionId } }),
-  passkeyLoginBegin: () => api.post('/auth/passkey/login/begin'),
-  passkeyLoginFinish: (data: any, sessionId: string) =>
-    api.post('/auth/passkey/login/finish', data, { headers: { 'X-WebAuthn-Session': sessionId } }),
-  forgotPassword: (email: string) => api.post('/auth/forgot-password', { email }),
-  resetPassword: (token: string, newPassword: string) =>
-    api.post('/auth/reset-password', { token, new_password: newPassword }),
-};
+export const authApi = createAccountApi(api);
 
 // Media API
 export const mediaApi = {

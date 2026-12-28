@@ -4,6 +4,7 @@ import {
   Globe, Feather, Plus, Loader2, Copy, Check, Trash2,
   TriangleAlert, SquarePen, History, RefreshCw, type LucideIcon,
 } from 'lucide-react';
+import type { SyncPlatform } from '../../../shared/api/domains';
 import api from '@/lib/api';
 import {
   Button, Badge, Input, ConfirmDialog,
@@ -41,8 +42,6 @@ interface CreatedToken {
   token: string;
   label: string;
 }
-
-type SyncPlatform = 'wordpress' | 'typecho';
 
 interface SyncSitesPanelProps {
   /** 哪一类源站同步面板。决定 API 路径前缀、UI 文案、图标 */

@@ -1,3 +1,4 @@
+import { pageMeta } from '../pagination';
 import { config, table } from '../config';
 import { exec, many, nowUnix, one } from '../db/helpers';
 import { optionValue, saveOption } from '../db/options';
@@ -62,7 +63,7 @@ async function mergeMomentTag(mood: unknown) {
 export async function getMoment(id: number, authed = false) {
   if (!Number.isInteger(id) || id <= 0) return null;
   const row = await one<Record<string, unknown>>(`select * from ${table('moments')} where id = $1`, [id]);
-  if (!row || (!authed && String(row.visibility || 'public') !== 'public')) return null;
+  if (!row || (!authed && row.visibility !== 'public')) return null;
   return row;
 }
 
@@ -165,6 +166,7 @@ export async function listMomentComments(momentId: number) {
               limit 1
             ), '') as site_avatar
      from ${table('moment_comments')} mc
+     join ${table('moments')} m on m.id = mc.moment_id and m.visibility = 'public'
      where mc.moment_id = $1 and mc.status = 'approved'
      order by mc.created_at asc, mc.id asc
      limit 200`,
@@ -196,7 +198,7 @@ export async function createMomentComment(
 ) {
   if (!Number.isInteger(momentId) || momentId <= 0) throw new MomentServiceError(400, '无效的说说 ID');
   const exists = await one<{ id: number }>(
-    `select id from ${table('moments')} where id = $1`, [momentId],
+    `select id from ${table('moments')} where id = $1${options.isAdmin ? '' : " and visibility = 'public'"}`, [momentId],
   ).catch(() => null);
   if (!exists) throw new MomentServiceError(404, '说说不存在');
   const name = commentAuthorField(body.author_name, '昵称', 30);
@@ -316,7 +318,7 @@ export async function listMomentCommentsAdmin(params: { page?: number; perPage?:
       ...row,
       avatar_candidates: avatarCandidates(String(row.author_email || ''), String(row.site_avatar || ''), 64),
     })),
-    meta: { total: count, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(count / perPage)) },
+    meta: pageMeta(count, page, perPage),
   };
 }
 

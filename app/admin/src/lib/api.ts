@@ -1,3 +1,6 @@
+import { createAccountApi, createTokenRefresh, isSessionAction, type Tokens } from '../../../shared/api/account-client';
+import type { Page, Success } from '../../../shared/api/envelope';
+import type { PostCreateInput, PostListQuery, PostSummary, PostUpdateInput } from '../../../shared/api/articles';
 import axios, { AxiosError, AxiosInstance } from 'axios';
 import toast from 'react-hot-toast';
 import { useAuthStore } from './store';
@@ -10,33 +13,19 @@ const api: AxiosInstance = axios.create({
   timeout: 30000,
 });
 
-let refreshRequest: Promise<string> | null = null;
-
-function refreshAccessToken() {
-  if (refreshRequest) return refreshRequest;
-
-  refreshRequest = (async () => {
-    const refreshToken = useAuthStore.getState().refreshToken;
-    if (!refreshToken) throw new Error('No refresh token');
-
-    const response = await axios.post('/api/v1/auth/refresh', {
-      refresh_token: refreshToken,
-    });
-    const { access_token, refresh_token } = response.data.data;
-    useAuthStore.getState().setTokens(access_token, refresh_token);
-    return access_token as string;
-  })().finally(() => {
-    refreshRequest = null;
-  });
-
-  return refreshRequest;
-}
+const refreshAccessToken = createTokenRefresh(() => useAuthStore.getState(), async refreshToken => {
+  // Bypass the 401 interceptor on the refresh operation itself.
+  const response = await axios.post<Success<Tokens>>('/api/v1/auth/refresh', {
+    refresh_token: refreshToken,
+  }, { timeout: 30_000 });
+  return response.data.data;
+});
 
 // Request interceptor
 api.interceptors.request.use(
   (config) => {
     const token = useAuthStore.getState().accessToken;
-    if (token) {
+    if (token && !config.headers.has('Authorization')) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
@@ -53,14 +42,11 @@ api.interceptors.response.use(
     // Authentication actions must surface their own errors. Other protected
     // requests share one refresh operation when several fail together.
     const url = (originalRequest?.url || '').toLowerCase();
-    const isAuthRequest =
-      url.startsWith('/auth/login') ||
-      url.startsWith('/auth/refresh') ||
-      url.startsWith('/auth/logout') ||
-      url.startsWith('/auth/totp/validate') ||
-      url.startsWith('/auth/passkey/');
+    const isAuthRequest = isSessionAction(url);
 
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthRequest) {
+      const { accessToken: current, refreshToken } = useAuthStore.getState();
+      if (originalRequest.headers.Authorization !== `Bearer ${current}`) return Promise.reject(error);
       originalRequest._retry = true;
 
       try {
@@ -68,6 +54,7 @@ api.interceptors.response.use(
         originalRequest.headers.Authorization = `Bearer ${accessToken}`;
         return api(originalRequest);
       } catch {
+        if (useAuthStore.getState().refreshToken !== refreshToken) return Promise.reject(error);
         useAuthStore.getState().clearSession();
         if (typeof window !== 'undefined' && window.location.pathname !== '/admin/login') {
           window.location.replace('/admin/login');
@@ -134,48 +121,20 @@ export function readListResult<T = any>(response: any): AdminListResult<T> {
   };
 }
 
-// Auth API
-export const authApi = {
-  login: (email: string, password: string) =>
-    api.post('/auth/login', { email, password }),
-  // 显式带上令牌。
-  //
-  // 请求拦截器是异步执行的：等它跑到时，本地令牌可能已经被登出流程清掉了
-  // （登出是先清本地、再发请求）。拦截器读不到令牌 → 请求不带 Authorization
-  // → 服务端收不到、不会把令牌版本 +1 → 「登出」只是个界面动作。
-  // 把令牌直接挂到这次请求上，服务端才真的收得到。
-  logout: (accessToken?: string | null) =>
-    api.post('/auth/logout', {}, {
-      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-    }),
-  refresh: () => api.post('/auth/refresh'),
-  me: () => api.get('/auth/me'),
-  validate2FA: (tempToken: string, code: string) =>
-    api.post('/auth/totp/validate', { temp_token: tempToken, code }),
-  totpSetup: () => api.post('/auth/totp/setup'),
-  totpVerify: (code: string) => api.post('/auth/totp/verify', { code }),
-  totpDisable: (password: string, code: string) =>
-    api.post('/auth/totp/disable', { password, code }),
-  passkeyRegisterBegin: () => api.post('/auth/passkey/register/begin'),
-  passkeyRegisterFinish: (data: any, sessionId: string) =>
-    api.post('/auth/passkey/register/finish', data, { headers: { 'X-WebAuthn-Session': sessionId } }),
-  passkeyLoginBegin: () => api.post('/auth/passkey/login/begin'),
-  passkeyLoginFinish: (data: any, sessionId: string) =>
-    api.post('/auth/passkey/login/finish', data, { headers: { 'X-WebAuthn-Session': sessionId } }),
-  passkeyAvailable: () => api.get('/auth/passkey/available'),
-  forgotPassword: (email: string) => api.post('/auth/forgot-password', { email }),
-  resetPassword: (token: string, newPassword: string) =>
-    api.post('/auth/reset-password', { token, new_password: newPassword }),
-};
+// The response interceptor has already unwrapped the Axios response.
+export const authApi = createAccountApi({
+  get: <T>(path: string) => api.get<unknown, Success<T>>(path),
+  post: <T>(path: string, body?: unknown, options?: { headers: Record<string, string> }) =>
+    api.post<unknown, Success<T>>(path, body, options),
+});
 
 // Posts API
 export const postsApi = {
-  // type 用来按 ul_posts.type 过滤（'post' / 'video' / ...）。空 / 不传 = 全部。
-  list: (params?: { page?: number; limit?: number; per_page?: number; status?: string; search?: string; type?: string }) =>
-    api.get('/posts', { params }),
+  // GET 缺省为 post。拦截器已解包 AxiosResponse，保留服务端的 { success, data, meta }。
+  list: (params?: PostListQuery) => api.get<unknown, Page<PostSummary>>('/posts', { params }),
   get: (id: number) => api.get(`/posts/${id}`),
-  create: (data: any) => api.post('/posts', data),
-  update: (id: number, data: any) => api.put(`/posts/${id}`, data),
+  create: (data: PostCreateInput) => api.post<unknown, Success<{ id: number }>>('/posts', data),
+  update: (id: number, data: PostUpdateInput) => api.put<unknown, Success<{ id: number }>>(`/posts/${id}`, data),
   delete: (id: number) => api.delete(`/posts/${id}`),
 };
 

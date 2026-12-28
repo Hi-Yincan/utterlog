@@ -1,0 +1,1785 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "博客公开阅读 API",
+    "version": "1.0.0",
+    "description": "通过 GET 请求读取公开内容，无需登录。示例为虚构数据，仅列出常用字段。服务器地址为当前站点根路径。"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "文章"
+    },
+    {
+      "name": "分类与标签"
+    },
+    {
+      "name": "说说"
+    },
+    {
+      "name": "归档"
+    }
+  ],
+  "paths": {
+    "/api/v1/posts": {
+      "get": {
+        "operationId": "listPosts",
+        "tags": [
+          "文章"
+        ],
+        "summary": "文章列表",
+        "description": "按发布时间从新到旧读取已发布的文章。列表只含摘要，读取正文请使用详情接口。同一筛选条件下，数字 ID 优先于别名。",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "页码，默认从 1 开始",
+            "schema": {
+              "description": "页码，默认从 1 开始",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "example": 1
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "description": "每页条数，分页时默认 20，最多 500",
+            "schema": {
+              "description": "每页条数，分页时默认 20，最多 500",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "example": 5
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "兼容参数，优先使用 per_page",
+            "schema": {
+              "description": "兼容参数，优先使用 per_page",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "按标题与正文检索，未命中时尝试子串搜索",
+            "schema": {
+              "description": "按标题与正文检索，未命中时尝试子串搜索",
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "description": "分类别名",
+            "schema": {
+              "description": "分类别名",
+              "type": "string"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "description": "分类 ID",
+            "schema": {
+              "description": "分类 ID",
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "description": "标签别名",
+            "schema": {
+              "description": "标签别名",
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag_id",
+            "in": "query",
+            "required": false,
+            "description": "标签 ID",
+            "schema": {
+              "description": "标签 ID",
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "required": false,
+            "description": "排序字段，默认 published_at",
+            "schema": {
+              "description": "排序字段，默认 published_at",
+              "type": "string",
+              "enum": [
+                "published_at",
+                "created_at",
+                "updated_at",
+                "id",
+                "display_id",
+                "view_count",
+                "comment_count",
+                "title",
+                "random"
+              ]
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "description": "排序方向，默认 desc",
+            "schema": {
+              "description": "排序方向，默认 desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，示例仅展示常用字段",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Post"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMeta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": [
+                    {
+                      "id": 42,
+                      "display_id": 7,
+                      "title": "沿着海岸线，坐一班慢车",
+                      "slug": "coast-by-train",
+                      "type": "post",
+                      "status": "publish",
+                      "published_at": "2026-06-12T10:30:00",
+                      "excerpt": "过了山洞，海就在窗外。",
+                      "categories": [
+                        {
+                          "id": 3,
+                          "name": "旅行",
+                          "slug": "travel",
+                          "type": "category",
+                          "count": 1
+                        }
+                      ],
+                      "tags": [
+                        {
+                          "id": 9,
+                          "name": "铁路",
+                          "slug": "rail",
+                          "type": "tag",
+                          "count": 1
+                        }
+                      ]
+                    }
+                  ],
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z",
+                    "page": 1,
+                    "per_page": 5,
+                    "total": 1,
+                    "total_pages": 1,
+                    "has_more": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/posts/{id}": {
+      "get": {
+        "operationId": "getPost",
+        "tags": [
+          "文章"
+        ],
+        "summary": "按 ID 读取",
+        "description": "返回已发布文章的正文与分类、标签。请先从文章列表取到实际的标识。内容不存在或不可见时返回 404。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "文章列表中的 id",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "example": 42
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，示例仅展示常用字段",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PostDetail"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": 42,
+                    "display_id": 7,
+                    "title": "沿着海岸线，坐一班慢车",
+                    "slug": "coast-by-train",
+                    "type": "post",
+                    "status": "publish",
+                    "published_at": "2026-06-12T10:30:00",
+                    "excerpt": "过了山洞，海就在窗外。",
+                    "categories": [
+                      {
+                        "id": 3,
+                        "name": "旅行",
+                        "slug": "travel",
+                        "type": "category",
+                        "count": 1
+                      }
+                    ],
+                    "tags": [
+                      {
+                        "id": 9,
+                        "name": "铁路",
+                        "slug": "rail",
+                        "type": "tag",
+                        "count": 1
+                      }
+                    ],
+                    "content": "过了山洞，海就在窗外。"
+                  },
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "内容不存在或不可见",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "success": false,
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "文章 not found"
+                  },
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/posts/slug/{slug}": {
+      "get": {
+        "operationId": "getPostBySlug",
+        "tags": [
+          "文章"
+        ],
+        "summary": "按别名读取",
+        "description": "返回已发布文章的正文与分类、标签。请先从文章列表取到实际的标识。内容不存在或不可见时返回 404。",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "description": "文章别名。中文等字符需做 URL 编码",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "example": "coast-by-train"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，示例仅展示常用字段",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PostDetail"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": 42,
+                    "display_id": 7,
+                    "title": "沿着海岸线，坐一班慢车",
+                    "slug": "coast-by-train",
+                    "type": "post",
+                    "status": "publish",
+                    "published_at": "2026-06-12T10:30:00",
+                    "excerpt": "过了山洞，海就在窗外。",
+                    "categories": [
+                      {
+                        "id": 3,
+                        "name": "旅行",
+                        "slug": "travel",
+                        "type": "category",
+                        "count": 1
+                      }
+                    ],
+                    "tags": [
+                      {
+                        "id": 9,
+                        "name": "铁路",
+                        "slug": "rail",
+                        "type": "tag",
+                        "count": 1
+                      }
+                    ],
+                    "content": "过了山洞，海就在窗外。"
+                  },
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "内容不存在或不可见",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "success": false,
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "文章 not found"
+                  },
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/posts/by-display-id/{displayId}": {
+      "get": {
+        "operationId": "getPostByDisplayId",
+        "tags": [
+          "文章"
+        ],
+        "summary": "按编号读取",
+        "description": "返回已发布文章的正文与分类、标签。请先从文章列表取到实际的标识。内容不存在或不可见时返回 404。",
+        "parameters": [
+          {
+            "name": "displayId",
+            "in": "path",
+            "required": true,
+            "description": "文章的 display_id，与 id 可能不同",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "example": 7
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，示例仅展示常用字段",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PostDetail"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": 42,
+                    "display_id": 7,
+                    "title": "沿着海岸线，坐一班慢车",
+                    "slug": "coast-by-train",
+                    "type": "post",
+                    "status": "publish",
+                    "published_at": "2026-06-12T10:30:00",
+                    "excerpt": "过了山洞，海就在窗外。",
+                    "categories": [
+                      {
+                        "id": 3,
+                        "name": "旅行",
+                        "slug": "travel",
+                        "type": "category",
+                        "count": 1
+                      }
+                    ],
+                    "tags": [
+                      {
+                        "id": 9,
+                        "name": "铁路",
+                        "slug": "rail",
+                        "type": "tag",
+                        "count": 1
+                      }
+                    ],
+                    "content": "过了山洞，海就在窗外。"
+                  },
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "内容不存在或不可见",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "success": false,
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "文章 not found"
+                  },
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories": {
+      "get": {
+        "operationId": "listCategories",
+        "tags": [
+          "分类与标签"
+        ],
+        "summary": "分类列表",
+        "description": "列表包含空分类。不传参数时最多返回 500 条，meta 不含分页信息。传 page、per_page、limit、search 或 q 即可开启分页。",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "页码，默认从 1 开始",
+            "schema": {
+              "description": "页码，默认从 1 开始",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "example": 1
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "description": "每页条数，分页时默认 20，最多 500",
+            "schema": {
+              "description": "每页条数，分页时默认 20，最多 500",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "example": 5
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "兼容参数，优先使用 per_page",
+            "schema": {
+              "description": "兼容参数，优先使用 per_page",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "在名称、别名与描述中查找",
+            "schema": {
+              "description": "在名称、别名与描述中查找",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "search 的兼容写法",
+            "schema": {
+              "description": "search 的兼容写法",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，示例仅展示常用字段",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Taxonomy"
+                      }
+                    },
+                    "meta": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/PageMeta"
+                        },
+                        {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/Meta"
+                            },
+                            {
+                              "not": {
+                                "required": [
+                                  "page"
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": [
+                    {
+                      "id": 3,
+                      "name": "旅行",
+                      "slug": "travel",
+                      "type": "category",
+                      "count": 1
+                    }
+                  ],
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z",
+                    "page": 1,
+                    "per_page": 5,
+                    "total": 1,
+                    "total_pages": 1,
+                    "has_more": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{id}": {
+      "get": {
+        "operationId": "getCategory",
+        "tags": [
+          "分类与标签"
+        ],
+        "summary": "分类详情",
+        "description": "按 ID 读取单个分类。用返回的 slug 作为文章列表的 category 参数，可以查找相关的文章。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "分类 ID",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "example": 3
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，示例仅展示常用字段",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Taxonomy"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": 3,
+                    "name": "旅行",
+                    "slug": "travel",
+                    "type": "category",
+                    "count": 1
+                  },
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "内容不存在或不可见",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "success": false,
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "分类 not found"
+                  },
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags": {
+      "get": {
+        "operationId": "listTags",
+        "tags": [
+          "分类与标签"
+        ],
+        "summary": "标签列表",
+        "description": "默认只显示有内容的标签。不传参数时最多返回 500 条，meta 不含分页信息。传 page、per_page、limit、search 或 q 即可开启分页。",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "页码，默认从 1 开始",
+            "schema": {
+              "description": "页码，默认从 1 开始",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "example": 1
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "description": "每页条数，分页时默认 20，最多 500",
+            "schema": {
+              "description": "每页条数，分页时默认 20，最多 500",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "example": 5
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "兼容参数，优先使用 per_page",
+            "schema": {
+              "description": "兼容参数，优先使用 per_page",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "在名称、别名与描述中查找",
+            "schema": {
+              "description": "在名称、别名与描述中查找",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "search 的兼容写法",
+            "schema": {
+              "description": "search 的兼容写法",
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_empty",
+            "in": "query",
+            "required": false,
+            "description": "传 true 时也返回空标签，单独传入不会开启分页",
+            "schema": {
+              "description": "传 true 时也返回空标签，单独传入不会开启分页",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，示例仅展示常用字段",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Taxonomy"
+                      }
+                    },
+                    "meta": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/PageMeta"
+                        },
+                        {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/Meta"
+                            },
+                            {
+                              "not": {
+                                "required": [
+                                  "page"
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": [
+                    {
+                      "id": 9,
+                      "name": "铁路",
+                      "slug": "rail",
+                      "type": "tag",
+                      "count": 1
+                    }
+                  ],
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z",
+                    "page": 1,
+                    "per_page": 5,
+                    "total": 1,
+                    "total_pages": 1,
+                    "has_more": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags/{id}": {
+      "get": {
+        "operationId": "getTag",
+        "tags": [
+          "分类与标签"
+        ],
+        "summary": "标签详情",
+        "description": "按 ID 读取单个标签。用返回的 slug 作为文章列表的 tag 参数，可以查找相关的文章。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "标签 ID",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "example": 9
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，示例仅展示常用字段",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Taxonomy"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": 9,
+                    "name": "铁路",
+                    "slug": "rail",
+                    "type": "tag",
+                    "count": 1
+                  },
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "内容不存在或不可见",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "success": false,
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "标签 not found"
+                  },
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/moments": {
+      "get": {
+        "operationId": "listMoments",
+        "tags": [
+          "说说"
+        ],
+        "summary": "公开说说",
+        "description": "先显示置顶的说说，其余按创建时间从新到旧排列。created_at 是以秒为单位的 Unix 时间戳。",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "页码，默认从 1 开始",
+            "schema": {
+              "description": "页码，默认从 1 开始",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "example": 1
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "description": "每页条数，分页时默认 20，最多 500",
+            "schema": {
+              "description": "每页条数，分页时默认 20，最多 500",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "example": 5
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，示例仅展示常用字段",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Moment"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/PageMeta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": [
+                    {
+                      "id": 1,
+                      "content": "等一班慢车。#旅行",
+                      "images": [],
+                      "created_at": 1781231400,
+                      "is_pinned": false,
+                      "like_count": 0,
+                      "comment_count": 0,
+                      "liked": false
+                    }
+                  ],
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z",
+                    "page": 1,
+                    "per_page": 5,
+                    "total": 1,
+                    "total_pages": 1,
+                    "has_more": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/moments/recent-tags": {
+      "get": {
+        "operationId": "listRecentMomentTags",
+        "tags": [
+          "说说"
+        ],
+        "summary": "近期话题",
+        "description": "统计最近 200 条公开说说中的话题，按出现次数从多到少排列。返回的名称不含井号。",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "话题数，默认 8，最多 20",
+            "schema": {
+              "description": "话题数，默认 8，最多 20",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            },
+            "example": 8
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，示例仅展示常用字段",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Topic"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": [
+                    {
+                      "name": "旅行",
+                      "count": 1
+                    }
+                  ],
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/archive/stats": {
+      "get": {
+        "operationId": "getArchiveStats",
+        "tags": [
+          "归档"
+        ],
+        "summary": "归档统计",
+        "description": "获取文章数、评论数、总字数、建站天数与访问量。heatmap 按天汇总近一年的发文记录，archives 按年月汇总。",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功，示例仅展示常用字段",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Archive"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "post_count": 1,
+                    "comment_count": 0,
+                    "word_count": 10,
+                    "days": 1,
+                    "total_views": 1,
+                    "heatmap": [
+                      {
+                        "date": "2026-06-12",
+                        "count": 1
+                      }
+                    ],
+                    "archives": [
+                      {
+                        "year": 2026,
+                        "month": 6,
+                        "count": 1
+                      }
+                    ]
+                  },
+                  "meta": {
+                    "request_id": "00000000-0000-4000-8000-000000000001",
+                    "timestamp": "2026-06-12T03:00:00.000Z"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Meta": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "description": "本次请求的标识"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "响应生成时间（UTC）"
+          }
+        },
+        "required": [
+          "request_id",
+          "timestamp"
+        ]
+      },
+      "PageMeta": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "description": "本次请求的标识"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "响应生成时间（UTC）"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "per_page": {
+            "type": "integer"
+          },
+          "total_pages": {
+            "type": "integer"
+          },
+          "has_more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request_id",
+          "timestamp",
+          "total",
+          "page",
+          "per_page",
+          "total_pages",
+          "has_more"
+        ]
+      },
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": false
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "success",
+          "error",
+          "meta"
+        ]
+      },
+      "Taxonomy": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "分类或标签的 ID"
+          },
+          "name": {
+            "type": "string",
+            "description": "显示名称"
+          },
+          "slug": {
+            "type": "string",
+            "description": "可用于筛选文章的别名"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "category",
+              "tag"
+            ],
+            "description": "category 表示分类，tag 表示标签"
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "图标"
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "显示颜色"
+          },
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "关联内容数"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "分类或标签简介"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "type"
+        ]
+      },
+      "Post": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "文章 ID，可用于读取详情"
+          },
+          "display_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "公开编号，可能与 id 不同"
+          },
+          "title": {
+            "type": "string",
+            "description": "文章标题"
+          },
+          "slug": {
+            "type": "string",
+            "description": "文章别名，用作路径参数时需做 URL 编码"
+          },
+          "type": {
+            "type": "string",
+            "description": "内容类型，文章为 post"
+          },
+          "status": {
+            "type": "string",
+            "description": "发布状态，已发布为 publish"
+          },
+          "excerpt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "文章摘要"
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "发布时间，按站点本地时间表示，不含 UTC 偏移"
+          },
+          "created_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "创建时间，Unix 时间戳，单位为秒"
+          },
+          "updated_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "最近修改时间，Unix 时间戳，单位为秒"
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "封面图地址"
+          },
+          "view_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "文章阅读次数"
+          },
+          "comment_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "文章评论数"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Taxonomy"
+            },
+            "description": "所属分类，条目结构参见分类详情"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Taxonomy"
+            },
+            "description": "关联标签，条目结构参见标签详情"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "type",
+          "status",
+          "published_at",
+          "categories",
+          "tags"
+        ]
+      },
+      "PostDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "文章 ID，可用于读取详情"
+          },
+          "display_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "公开编号，可能与 id 不同"
+          },
+          "title": {
+            "type": "string",
+            "description": "文章标题"
+          },
+          "slug": {
+            "type": "string",
+            "description": "文章别名，用作路径参数时需做 URL 编码"
+          },
+          "type": {
+            "type": "string",
+            "description": "内容类型，文章为 post"
+          },
+          "status": {
+            "type": "string",
+            "description": "发布状态，已发布为 publish"
+          },
+          "excerpt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "文章摘要"
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "发布时间，按站点本地时间表示，不含 UTC 偏移"
+          },
+          "created_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "创建时间，Unix 时间戳，单位为秒"
+          },
+          "updated_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "最近修改时间，Unix 时间戳，单位为秒"
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "封面图地址"
+          },
+          "view_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "文章阅读次数"
+          },
+          "comment_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "文章评论数"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Taxonomy"
+            },
+            "description": "所属分类，条目结构参见分类详情"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Taxonomy"
+            },
+            "description": "关联标签，条目结构参见标签详情"
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "文章正文"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "type",
+          "status",
+          "published_at",
+          "categories",
+          "tags",
+          "content"
+        ]
+      },
+      "Moment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "说说 ID"
+          },
+          "content": {
+            "type": "string",
+            "description": "说说正文"
+          },
+          "images": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "配图地址列表"
+          },
+          "created_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "创建时间，Unix 时间戳，单位为秒"
+          },
+          "is_pinned": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "是否置顶"
+          },
+          "like_count": {
+            "type": "integer",
+            "description": "点赞数"
+          },
+          "comment_count": {
+            "type": "integer",
+            "description": "说说评论数"
+          },
+          "liked": {
+            "type": "boolean",
+            "description": "当前访问者是否已点赞"
+          }
+        },
+        "required": [
+          "id",
+          "content",
+          "created_at",
+          "like_count",
+          "comment_count"
+        ]
+      },
+      "Topic": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "话题名称，不含开头的井号"
+          },
+          "count": {
+            "type": "integer",
+            "description": "近期出现次数"
+          }
+        },
+        "required": [
+          "name",
+          "count"
+        ]
+      },
+      "Archive": {
+        "type": "object",
+        "properties": {
+          "post_count": {
+            "type": "integer",
+            "description": "已发布的文章总数"
+          },
+          "comment_count": {
+            "type": "integer",
+            "description": "已通过审核的评论总数"
+          },
+          "word_count": {
+            "type": "integer",
+            "description": "已发布文章的总字数"
+          },
+          "days": {
+            "type": "integer",
+            "description": "建站天数"
+          },
+          "total_views": {
+            "type": "integer",
+            "description": "站点总访问量"
+          },
+          "heatmap": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "date",
+                "count"
+              ]
+            },
+            "description": "近一年的发文记录。date 为日期，count 为当天的发文数"
+          },
+          "archives": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "year": {
+                  "type": "integer"
+                },
+                "month": {
+                  "type": "integer"
+                },
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "year",
+                "month",
+                "count"
+              ]
+            },
+            "description": "按年月倒序排列。year 和 month 表示年月，count 为当月的发文数"
+          }
+        },
+        "required": [
+          "post_count",
+          "comment_count",
+          "word_count",
+          "days",
+          "total_views",
+          "heatmap",
+          "archives"
+        ]
+      }
+    }
+  }
+}

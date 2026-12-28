@@ -96,12 +96,16 @@ mock.module('../src/backend/auth/jwt', () => ({
   signRefreshToken: async () => ({ token: 'x' }),
 }));
 
+const collectSystemInfo = mock(async () => ({ status: 'ok', server: { runtime: 'for-admin' } }));
+mock.module('../src/backend/services/dashboard', () => ({ systemStatusPayload: collectSystemInfo }));
+let systemStatus: typeof import('../src/routes/api/v1/system/status');
 let commentsRoute: typeof import('../src/routes/api/v1/comments/index');
 let postsRoute: typeof import('../src/routes/api/v1/posts');
 let momentsRoute: typeof import('../src/routes/api/v1/moments/index');
 let resourceRoute: typeof import('../src/routes/api/v1/$resource');
 
 beforeAll(async () => {
+  systemStatus = await import('../src/routes/api/v1/system/status');
   commentsRoute = await import('../src/routes/api/v1/comments/index');
   postsRoute = await import('../src/routes/api/v1/posts');
   momentsRoute = await import('../src/routes/api/v1/moments/index');
@@ -144,6 +148,24 @@ async function callResource(resource: string, query = '') {
   });
   return res.json() as Promise<{ data: any[] }>;
 }
+
+test('主机信息只对管理员采集，匿名与普通用户保留轻量探活', async () => {
+  const read = async (headers?: HeadersInit) => {
+    const handler = systemStatus.Route.options.server.handlers.GET as (args: any) => Promise<Response>;
+    const response = await handler({ request: new Request('http://localhost/api/v1/system/status', { headers }) });
+    expect(response.status).toBe(200);
+    return (await response.json() as { data: Record<string, unknown> }).data;
+  };
+  currentRole = 'user';
+  for (const result of [await read(), await read(authHeaders())]) {
+    expect(Object.keys(result).sort()).toEqual(['status', 'time']);
+    expect(result.status).toBe('ok');
+  }
+  expect(collectSystemInfo).not.toHaveBeenCalled();
+  currentRole = 'admin';
+  expect(await read(authHeaders())).toHaveProperty('server.runtime', 'for-admin');
+  expect(collectSystemInfo).toHaveBeenCalledTimes(1);
+});
 
 describe('普通账号看到的东西必须和匿名访客一样', () => {
   test('评论列表里没有评论者的邮箱与 IP', async () => {

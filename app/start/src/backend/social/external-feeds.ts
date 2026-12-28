@@ -1,17 +1,6 @@
+import { rowsChanged } from '../db/result';
 import { exec, many, nowUnix } from '../db/helpers';
 import { table } from '../config';
-
-/**
- * exec 返回 postgres 的 RowList，直接当 { count } 断言会被 TS 判成
- * 「类型重叠不足」（TS2352）。仓库里其它地方（routes/compat.ts、routes/ai.ts、
- * analytics/rollup.ts）都用同一个 rowsChanged 读受影响行数，这里保持一致。
- */
-function rowsChanged(result: unknown): number {
-  if (result && typeof result === 'object' && 'count' in result) {
-    return Number((result as { count?: number }).count || 0);
-  }
-  return 0;
-}
 
 /**
  * 外部 JSON 聚合源抓取器（lilog / 允赫聚合）。

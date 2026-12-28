@@ -67,11 +67,13 @@ node_modules/
 ## 3. 本地命令
 
 ```bash
-bun run check        # 类型检查（注意：只覆盖 app/start，不含 admin）
+bun run check        # 类型检查（app/start 和 app/admin）
 bun run build        # build:admin + start:build（前台构建前同步主题）
 bun run test:server  # app/start/test/
-bun run audit:api    # 前后端接口覆盖核对
-bun run verify       # check + build + test
+bun run api:find comments  # 查询操作和调用方
+bun run api:generate # 根据路由和契约更新生成文件
+bun run audit:api    # 核对路由、调用方、分层与契约
+bun run verify       # check + build + test:server + test:lint + audit:api
 bun run build:web    # = 主题样式同步，改 styles.css / theme.json 后必跑
                      # （根目录没有 sync:themes，那个在 app/start 下）
 ```
@@ -92,8 +94,7 @@ checkout 直接跑 dev，那个文件不存在，Bun.serve 会对所有请求返
 本地起不来先对照 `.env.example` 检查 `.env`，并确认本机 PostgreSQL 可连
 （`DB_HOST` 不能是容器名）。
 
-`bun run check` 不覆盖 admin —— admin 的类型检查藏在 `build:admin` 的 `tsc -b` 里。
-改了后台代码要单独跑 `cd app/admin && bun x tsc --noEmit`。
+只检查后台代码可以运行 `bun run check:admin`。
 
 **测试从仓库根跑**。在 `app/start/` 下跑会有约 10 个用例因相对路径失败。
 
@@ -104,6 +105,7 @@ checkout 直接跑 dev，那个文件不存在，Bun.serve 会对所有请求返
 - 改动留在仓库根内。
 - 新后端代码用 Bun + TypeScript。
 - 保持 PostgreSQL 专有行为，不要为兼容 SQLite 改写。
+- 改动 API 前先读 [API 开发规范](contracts/development.md)，检索已有操作和消费者，说明复用选择、权限影响与查询成本。同步契约和测试，运行 `bun run api:generate` 与 `bun run audit:api`。
 - Admin 与 Web 的 API 路径保持稳定，不要重新引入 Go handler 或 `api/`。
 - 改运行时拓扑时同步更新部署文档和脚本。
 - 清理代码时不要删运行时数据和被忽略的参考项目。

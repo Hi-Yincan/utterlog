@@ -1,3 +1,5 @@
+import { rowsChanged } from '../db/result';
+import { pageMeta } from '../pagination';
 import { table } from '../config';
 import { exec, many, nowUnix, one } from '../db/helpers';
 import { PUBLIC_META_COLUMNS, stripSiteOrigin, stripSiteOriginList } from '../public-post-fields';
@@ -18,6 +20,7 @@ const PUBLIC_META_COLUMN_LIST = PUBLIC_META_COLUMNS.join(', ');
 
 export async function listMetaRecords(type: MetaType, options: {
   includeEmpty?: boolean;
+  paginated?: boolean;
   page?: number;
   perPage?: number;
   search?: string;
@@ -37,7 +40,7 @@ export async function listMetaRecords(type: MetaType, options: {
     where.push(`(name ilike $${params.length} or slug ilike $${params.length} or coalesce(description,'') ilike $${params.length})`);
   }
   const whereSql = `where ${where.join(' and ')}`;
-  const totalRow = await one<{ count: string }>(`select count(*)::text as count from ${table('metas')} ${whereSql}`, params);
+  const totalRow = options.paginated === false ? null : await one<{ count: string }>(`select count(*)::text as count from ${table('metas')} ${whereSql}`, params);
   const columns = options.authed ? '*' : PUBLIC_META_COLUMN_LIST;
   const rows = await many<Record<string, unknown>>(
     `select ${columns} from ${table('metas')} ${whereSql}
@@ -45,10 +48,9 @@ export async function listMetaRecords(type: MetaType, options: {
      limit $${params.length + 1} offset $${params.length + 2}`,
     [...params, perPage, (page - 1) * perPage],
   );
-  const total = Number(totalRow?.count || 0);
   return {
     rows: stripSiteOriginList(rows, options.authed),
-    meta: { total, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(total / perPage)) },
+    meta: totalRow ? pageMeta(Number(totalRow.count), page, perPage) : null,
   };
 }
 
@@ -89,5 +91,5 @@ export async function saveMetaRecord(type: MetaType, body: Record<string, unknow
 export async function deleteMetaRecord(type: MetaType, id: number) {
   if (!Number.isInteger(id) || id <= 0) return false;
   const result = await exec(`delete from ${table('metas')} where id = $1 and type = $2`, [id, type]);
-  return Number((result as { count?: number }).count || 0) > 0;
+  return rowsChanged(result) > 0;
 }

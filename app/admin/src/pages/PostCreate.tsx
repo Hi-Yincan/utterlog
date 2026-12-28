@@ -1,3 +1,4 @@
+import type { PostCreateInput } from '../../../shared/api/articles';
 
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useLocation, useSearchParams } from '@/lib/router';
@@ -145,7 +146,7 @@ export default function CreatePostPage() {
     try {
       const tagNames = tagInput.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
       const nextStatus = saveStatus || status;
-      const payload: any = {
+      const payload: PostCreateInput = {
         title: resolved.title.trim(), content: resolved.content,
         slug: slug || undefined,
         cover_url: coverUrl || undefined,

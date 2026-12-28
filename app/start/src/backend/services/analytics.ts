@@ -1,3 +1,4 @@
+import { pageMeta } from '../pagination';
 import { table } from '../config';
 import { many, nowUnix, one } from '../db/helpers';
 import { optionValue } from '../db/options';
@@ -5,6 +6,7 @@ import { lookupGeoIpCached, normalizeGeoProvider } from '../geoip';
 import { gravatarUrl } from '../public-post-fields';
 import { requestIp } from '../request-ip';
 import { siteTimeZone } from './options';
+import { siteDateString } from './site-age';
 import { collectOnlineVisitors } from './tracking';
 
 export const analyticsPeriods = ['24h', '7d', '30d', 'year', '365d', 'all'] as const;
@@ -20,23 +22,12 @@ export function analyticsPeriod(value: string | null): AnalyticsPeriod {
   return analyticsPeriods.includes(value as AnalyticsPeriod) ? value as AnalyticsPeriod : '24h';
 }
 
-async function siteDate(value = new Date()) {
-  const timeZone = await siteTimeZone();
-  try {
-    const parts = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(value);
-    const get = (type: string) => parts.find((part) => part.type === type)?.value || '';
-    return `${get('year')}-${get('month')}-${get('day')}`;
-  } catch {
-    return value.toISOString().slice(0, 10);
-  }
-}
-
 async function periodStart(period: AnalyticsPeriod) {
   const now = nowUnix();
   if (period === 'all') return 0;
   if (period === 'year') {
     const timeZone = await siteTimeZone();
-    const date = await siteDate(new Date(now * 1000));
+    const date = siteDateString(new Date(now * 1000), timeZone);
     const year = Number(date.slice(0, 4)) || new Date().getUTCFullYear();
     const row = await one<{ ts: string }>(
       `select extract(epoch from ($1::date::timestamp at time zone $2))::bigint::text as ts`, [`${year}-01-01`, timeZone],
@@ -57,9 +48,10 @@ async function analyticsWhere(period: AnalyticsPeriod) {
 async function rollupWindow(period: AnalyticsPeriod) {
   const startUnix = await periodStart(period);
   const cutoffUnix = nowUnix() - 90 * 86400;
+  const timeZone = await siteTimeZone();
   return { startUnix, rawStart: startUnix > 0 ? Math.max(startUnix, cutoffUnix) : cutoffUnix,
-    startDate: startUnix > 0 ? await siteDate(new Date(startUnix * 1000)) : '',
-    cutoffDate: await siteDate(new Date(cutoffUnix * 1000)) };
+    startDate: startUnix > 0 ? siteDateString(new Date(startUnix * 1000), timeZone) : '',
+    cutoffDate: siteDateString(new Date(cutoffUnix * 1000), timeZone) };
 }
 
 /** 全站累计浏览量的展示口径：每日真实访问聚合。 */
@@ -79,7 +71,7 @@ export async function analyticsPostViews(period: AnalyticsPeriod, limit = 20) {
   const params: unknown[] = [];
   let dateWhere = '';
   if (startUnix > 0) {
-    params.push(await siteDate(new Date(startUnix * 1000)));
+    params.push(siteDateString(new Date(startUnix * 1000), await siteTimeZone()));
     dateWhere = `where d.date >= $${params.length}::date`;
   }
   params.push(Math.min(100, Math.max(1, Math.floor(limit))));
@@ -276,12 +268,7 @@ export async function analyticsVisitors(options: { page?: number; perPage?: numb
      where e.entry_rank=1 order by e.session_last_at desc,e.id desc limit $2 offset $3`,
     [cutoff, Math.min(perPage, 1000 - offset), offset],
   ).catch(() => []);
-  const meta = (total: number) => ({
-    total,
-    page,
-    per_page: perPage,
-    total_pages: Math.max(1, Math.ceil(total / perPage)),
-  });
+  const meta = (total: number) => pageMeta(total, page, perPage);
   if (!rows.length) {
     // 翻过头了：当页没有行，count(*) over () 也就无从带回 —— 这时才单独查一次。
     const totalRow = await one<{ count: string }>(
@@ -324,7 +311,7 @@ export async function analyticsLogs(options: { page?: number; perPage?: number }
     `select ${ANALYTICS_LOG_COLUMNS} from ${table('access_logs')} order by created_at desc,id desc limit $1 offset $2`, [perPage, (page - 1) * perPage],
   );
   const total = Number(totalRow?.count || 0);
-  return { rows, meta: { total, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(total / perPage)) } };
+  return { rows, meta: pageMeta(total, page, perPage) };
 }
 
 export async function analyticsGeoIp(ip: string, providerValue = '') {

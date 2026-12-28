@@ -1,10 +1,17 @@
+import { sql } from '../db/client';
+import { runnerOne } from '../db/runner';
+import { tableColumns } from '../db/columns';
+import { normalizeJsonbValue, simpleSlug } from './record-values';
+import { pageMeta } from '../pagination';
+import { rowsChanged } from '../db/result';
 import { table } from '../config';
 import { exec, many, nowUnix, one } from '../db/helpers';
 import { stripSiteOrigin, stripSiteOriginList } from '../public-post-fields';
-import { friendLinkAvatar, invalidateFriendLinks, lastPostAtByFeed } from './friend-links';
+import { friendLinkAvatar, invalidateFriendLinks } from './friend-links';
+import { contentStatus, publicLinkRow, readContentPage, type ContentListOptions } from './content-query';
+import { contentResources, type ContentResource } from '../../../../shared/api/domains';
 
-export const contentResources = ['albums', 'books', 'games', 'goods', 'links', 'movies', 'music', 'playlists', 'videos'] as const;
-export type ContentResource = typeof contentResources[number];
+export { contentResources, type ContentResource };
 const resourceSet = new Set<string>(contentResources);
 const protectedColumns = new Set(['id']);
 const updateProtectedColumns = new Set(['id', 'created_at', 'author_id', 'blog_author_id']);
@@ -20,89 +27,8 @@ export function asContentResource(value: string): ContentResource {
   return value as ContentResource;
 }
 
-function simpleSlug(input: unknown) {
-  const slug = String(input || '').trim().toLowerCase().normalize('NFKD')
-    .replace(/[^\p{Letter}\p{Number}]+/gu, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 180);
-  return slug || crypto.randomUUID().slice(0, 8);
-}
-
-function normalizeJsonb(value: unknown) {
-  if (value === undefined || value === null || value === '') return '{}';
-  return typeof value === 'string' ? value : JSON.stringify(value);
-}
-
-async function tableColumns(resource: ContentResource) {
-  const rows = await many<{ column_name: string }>(
-    `select column_name from information_schema.columns where table_schema = 'public' and table_name = $1`, [table(resource)],
-  );
-  return new Set(rows.map((row) => row.column_name));
-}
-
-export async function listContentRecords(resource: ContentResource, options: {
-  page?: number;
-  perPage?: number;
-  status?: string;
-  authed?: boolean;
-} = {}) {
-  const page = Math.max(1, Math.floor(options.page || 1));
-  const perPage = Math.min(500, Math.max(1, Math.floor(options.perPage || 20)));
-  const columns = await tableColumns(resource);
-  const where: string[] = [];
-  const params: unknown[] = [];
-  if (columns.has('status')) {
-    if (resource === 'links') {
-      if (options.authed && options.status) {
-        const status = Number.parseInt(options.status, 10);
-        params.push(Number.isFinite(status) ? status : 1);
-        where.push(`status = $${params.length}`);
-      } else if (!options.authed) {
-        params.push(1);
-        where.push(`status = $${params.length}`);
-      }
-    } else if (resource === 'albums') {
-      if (options.authed && options.status) {
-        params.push(options.status);
-        where.push(`status = $${params.length}`);
-      } else if (!options.authed) {
-        params.push('public');
-        where.push(`status = $${params.length}`);
-      }
-    } else if (options.authed && options.status) {
-      params.push(options.status);
-      where.push(`status = $${params.length}`);
-    } else if (!options.authed) {
-      params.push('publish');
-      where.push(`status = $${params.length}`);
-    }
-  }
-  const whereSql = where.length ? `where ${where.join(' and ')}` : '';
-  const order = resource === 'links'
-    ? 'case when order_num > 0 then order_num else id end asc, id asc'
-    : resource === 'albums' ? 'sort_order asc, created_at desc' : 'created_at desc';
-  const totalRow = await one<{ count: string }>(`select count(*)::text as count from ${table(resource)} ${whereSql}`, params);
-  const rows = await many<Record<string, unknown>>(
-    `select * from ${table(resource)} ${whereSql} order by ${order}
-     limit $${params.length + 1} offset $${params.length + 2}`,
-    [...params, perPage, (page - 1) * perPage],
-  );
-  const total = Number(totalRow?.count || 0);
-  // 友链带上「最后更新」。SSR 走 public-read 的同名逻辑，两边共用 lastPostAtByFeed，
-  // 免得 SSR 失败降级到这条 fetch 路径时时间就没了。后台友链列表也能看到，
-  // 顺带能发现哪些友链已经停更。
-  const lastPostByRss = resource === 'links' && rows.length
-    ? await lastPostAtByFeed(rows.map((row) => String(row.rss_url || '')))
-    : new Map<string, number>();
-  return {
-    rows: resource === 'links'
-      ? rows.map((row) => ({
-          ...publicLinkRow(row, options.authed),
-          last_post_at: lastPostByRss.get(String(row.rss_url || '').trim()) || 0,
-        }))
-      : stripSiteOriginList(rows, options.authed),
-    meta: { total, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(total / perPage)) },
-  };
+export function listContentRecords(resource: ContentResource, options: ContentListOptions = {}) {
+  return readContentPage(resource, options, 'api');
 }
 
 export async function getContentRecord(resource: ContentResource, id: string, authed = false) {
@@ -113,22 +39,18 @@ export async function getContentRecord(resource: ContentResource, id: string, au
       ? await one<Record<string, unknown>>(`select * from ${table(resource)} where id = $1`, [numericId])
       : null;
   if (!row) return null;
-  if (!authed) {
-    if (resource === 'links' && Number(row.status || 0) !== 1) return null;
-    if (resource === 'albums' && row.status !== 'public') return null;
-    if (!['links', 'albums'].includes(resource) && row.status && row.status !== 'publish') return null;
-  }
+  if (!authed && row.status !== contentStatus(resource, false)) return null;
   if (resource === 'links') return publicLinkRow(row, authed);
   if (resource !== 'playlists') return stripSiteOrigin(row, authed);
   const songs = await many<Record<string, unknown>>(
     `select m.* from ${table('playlist_songs')} ps join ${table('music')} m on m.id = ps.music_id
-     where ps.playlist_id = $1 order by ps.sort_order asc, ps.id asc`, [row.id],
+     where ps.playlist_id = $1${authed ? '' : " and m.status = 'publish'"} order by ps.sort_order asc, ps.id asc`, [row.id],
   ).catch(() => []);
-  return { ...row, songs };
+  return { ...stripSiteOrigin(row, authed), songs: stripSiteOriginList(songs, authed) };
 }
 
-async function insertRecord(resource: ContentResource, body: Record<string, unknown>, userId: number) {
-  const columns = await tableColumns(resource);
+async function insertRecord(resource: ContentResource, body: Record<string, unknown>, userId: number, knownColumns?: ReadonlySet<string>) {
+  const columns = knownColumns ?? await tableColumns(resource);
   const now = nowUnix();
   const data: Record<string, unknown> = { ...body, created_at: body.created_at ?? now, updated_at: body.updated_at ?? now };
   // ul_books 的作者列叫 blog_author_id（NOT NULL 且没有默认值），其它内容表叫 author_id。
@@ -140,7 +62,7 @@ async function insertRecord(resource: ContentResource, body: Record<string, unkn
   const entries = Object.entries(data).filter(([key]) => columns.has(key) && !protectedColumns.has(key));
   if (entries.length === 0) throw new ContentRecordError(400, 'VALIDATION_ERROR', '没有可写入的字段');
   const names = entries.map(([key]) => key);
-  const values = entries.map(([key, value]) => key === 'meta' ? normalizeJsonb(value) : value ?? null);
+  const values = entries.map(([key, value]) => key === 'meta' ? normalizeJsonbValue(value) : value ?? null);
   const inserted = await one<{ id: number }>(
     `insert into ${table(resource)} (${names.join(', ')}) values (${names.map((_, index) => `$${index + 1}`).join(', ')}) returning id`,
     values,
@@ -152,13 +74,18 @@ async function updateRecord(resource: ContentResource, id: number, body: Record<
   const columns = await tableColumns(resource);
   const entries = Object.entries({ ...body, updated_at: nowUnix() })
     .filter(([key]) => columns.has(key) && !updateProtectedColumns.has(key));
-  if (entries.length === 0) return id;
-  const values = entries.map(([key, value]) => key === 'meta' ? normalizeJsonb(value) : value ?? null);
-  await exec(
-    `update ${table(resource)} set ${entries.map(([key], index) => `${key} = $${index + 1}`).join(', ')} where id = $${entries.length + 1}`,
-    [...values, id],
+  if (!entries.length) throw new ContentRecordError(400, 'VALIDATION_ERROR', '没有可写入的字段');
+  const values = entries.map(([key, value]) => key === 'meta' ? normalizeJsonbValue(value) : value ?? null);
+  // PostgreSQL 19 RETURNING gives both sides of a feed change in the same statement.
+  const projection = resource === 'links'
+    ? `new.id, old.rss_url as old_feed, new.rss_url, new.name, new.url, new.logo, new.email${columns.has('icon_url') ? ', new.icon_url' : ''}`
+    : 'id';
+  const row = await one<Record<string, unknown>>(
+    `update ${table(resource)} set ${entries.map(([key], index) => `${key} = $${index + 1}`).join(', ')}
+     where id = $${entries.length + 1} returning ${projection}`, [...values, id],
   );
-  return id;
+  if (!row) throw new ContentRecordError(404, 'NOT_FOUND', '内容不存在');
+  return row;
 }
 
 async function mirrorLinkRssSubscription(link: Record<string, unknown>) {
@@ -180,30 +107,6 @@ async function mirrorLinkRssSubscription(link: Record<string, unknown>) {
   return { rss_subscription_synced: true };
 }
 
-/**
- * 友链行的对外形态。
- *
- * `email` 存的是友链站长的邮箱，只用来算 Gravatar。这个接口是 `select *` 直出的，
- * 后台和前台共用同一条路径 —— 不在这里剥掉，回填邮箱之后就等于把一批站长的
- * 邮箱挂到了公网上。后台（authed）保留原样，友链编辑表单要能回填。
- *
- * 两边都补上算好的 `avatar`：有 logo 用 logo，其次 Gravatar，都没有交给前台
- * 回落到 favicon 服务。
- */
-function publicLinkRow(row: Record<string, unknown>, authed?: boolean) {
-  const email = String(row.email || '');
-  const avatar = friendLinkAvatar({ email, logo: String(row.logo || ''), iconUrl: String(row.icon_url || '') }, 256);
-  if (authed) return { ...row, avatar };
-  const { email: _omitted, ...rest } = row;
-  // 友链表也有同步来源标识（source_site_uuid / source_type / source_id）——
-  // 公开接口整行直出就会把本站的同步拓扑挂出去。
-  return { ...stripSiteOrigin(rest), avatar };
-}
-
-function changedRows(result: unknown) {
-  return result && typeof result === 'object' && 'count' in result ? Number((result as { count?: number }).count || 0) : 0;
-}
-
 async function deleteUnusedLinkRssSubscription(feedUrl: unknown) {
   const rssUrl = String(feedUrl || '').trim();
   if (!rssUrl) return { rss_subscription_deleted: 0, feed_items_deleted: 0 };
@@ -214,8 +117,8 @@ async function deleteUnusedLinkRssSubscription(feedUrl: unknown) {
   ).catch(() => []);
   const ids = rows.map((row) => Number(row.id)).filter(Boolean);
   if (!ids.length) return { rss_subscription_deleted: 0, feed_items_deleted: 0 };
-  const feedItems = changedRows(await exec(`delete from ${table('feed_items')} where subscription_id = any($1::int[])`, [ids]).catch(() => null));
-  const subscriptions = changedRows(await exec(`delete from ${table('rss_subscriptions')} where id = any($1::int[])`, [ids]).catch(() => null));
+  const feedItems = rowsChanged(await exec(`delete from ${table('feed_items')} where subscription_id = any($1::int[])`, [ids]).catch(() => null));
+  const subscriptions = rowsChanged(await exec(`delete from ${table('rss_subscriptions')} where id = any($1::int[])`, [ids]).catch(() => null));
   return { rss_subscription_deleted: subscriptions, feed_items_deleted: feedItems };
 }
 
@@ -228,25 +131,27 @@ export async function createContentRecord(resource: ContentResource, body: Recor
 
 export async function updateContentRecord(resource: ContentResource, id: number, body: Record<string, unknown>) {
   if (!Number.isInteger(id) || id <= 0) throw new ContentRecordError(400, 'BAD_REQUEST', '内容 ID 无效');
-  const before = await one<Record<string, unknown>>(`select * from ${table(resource)} where id = $1`, [id]);
-  if (!before) throw new ContentRecordError(404, 'NOT_FOUND', '内容不存在');
-  await updateRecord(resource, id, body);
+  const after = await updateRecord(resource, id, body);
   if (resource !== 'links') return { id };
   invalidateFriendLinks();
-  const after = await one<Record<string, unknown>>(`select * from ${table('links')} where id = $1`, [id]);
-  const synced = after ? await mirrorLinkRssSubscription(after) : { rss_subscription_synced: false };
-  const oldFeed = String(before.rss_url || '').trim();
-  const newFeed = String(after?.rss_url || body.rss_url || '').trim();
+  const synced = await mirrorLinkRssSubscription(after);
+  const oldFeed = String(after.old_feed || '').trim();
+  const newFeed = String(after.rss_url || '').trim();
   const removed = oldFeed && oldFeed !== newFeed ? await deleteUnusedLinkRssSubscription(oldFeed) : { rss_subscription_deleted: 0, feed_items_deleted: 0 };
   return { id, ...synced, ...removed };
 }
 
 export async function deleteContentRecord(resource: ContentResource, id: number) {
   if (!Number.isInteger(id) || id <= 0) throw new ContentRecordError(400, 'BAD_REQUEST', '内容 ID 无效');
-  const before = await one<Record<string, unknown>>(`select * from ${table(resource)} where id = $1`, [id]);
+  const before = await one<Record<string, unknown>>(
+    resource === 'albums'
+      ? `with removed as (delete from ${table('albums')} where id = $1 returning id),
+              unassigned as (update ${table('media')} set album_id = 0 where album_id in (select id from removed))
+          select id from removed`
+      : `delete from ${table(resource)} where id = $1 returning ${resource === 'links' ? 'rss_url' : 'id'}`,
+    [id],
+  );
   if (!before) throw new ContentRecordError(404, 'NOT_FOUND', '内容不存在');
-  await exec(`delete from ${table(resource)} where id = $1`, [id]);
-  if (resource === 'albums') await exec(`update ${table('media')} set album_id = 0 where album_id = $1`, [id]).catch(() => {});
   if (resource !== 'links') return null;
   invalidateFriendLinks();
   return deleteUnusedLinkRssSubscription(before.rss_url);
@@ -301,6 +206,8 @@ export async function importPlaylist(body: Record<string, any>, userId: number) 
   }, userId);
   let imported = 0;
   if (Array.isArray(body.songs)) {
+    // Column discovery is per import, never per song. Don't cache schema metadata across migrations.
+    const columns = body.songs.length ? await tableColumns('music').catch(() => new Set<string>()) : undefined;
     for (const song of body.songs) {
       if (!song || typeof song !== 'object') continue;
       const musicId = await insertRecord('music', {
@@ -308,9 +215,9 @@ export async function importPlaylist(body: Record<string, any>, userId: number) 
         artist: song.artist || '',
         album: song.album || '',
         cover_url: song.cover_url || song.cover || '',
-        url: song.url || '',
+        [columns?.has('play_url') ? 'play_url' : 'url']: song.play_url || song.url || '',
         status: 'publish',
-      }, userId).catch(() => 0);
+      }, userId, columns).catch(() => 0);
       if (!musicId) continue;
       imported += 1;
       await exec(
@@ -337,34 +244,40 @@ export async function listAlbumPhotos(albumValue: unknown, options: { page?: num
      order by created_at desc limit $2 offset $3`, [albumId, perPage, (page - 1) * perPage],
   );
   const total = Number(totalRow?.count || 0);
-  return { rows, meta: { total, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(total / perPage)) } };
+  return { rows, meta: pageMeta(total, page, perPage) };
 }
 
-async function refreshAlbumPhotoCount(albumId: number) {
-  const count = await one<{ count: string }>(
-    `select count(*)::text as count from ${table('media')} where album_id = $1 and category = 'image'`, [albumId],
-  );
-  const photoCount = Number(count?.count || 0);
-  await exec(`update ${table('albums')} set photo_count = $1, updated_at = $2 where id = $3`, [photoCount, nowUnix(), albumId]);
-  return photoCount;
+async function moveAlbumPhotos(albumId: number, mediaIds: number[], detach: boolean) {
+  return sql.begin(async tx => {
+    const target = await runnerOne(tx, `select id from ${table('albums')} where id = $1 for update`, [albumId]);
+    if (!target) throw new ContentRecordError(404, 'NOT_FOUND', '内容不存在');
+    const moved = await tx.unsafe<{ old_id: number }[]>(
+      `update ${table('media')} set album_id = ${detach ? '0' : '$1'}
+       where id = any($2::int[]) and ${detach ? 'album_id = $1' : "category = 'image'"} returning old.album_id as old_id`,
+      [albumId, mediaIds],
+    );
+    // Moving photos also affects the source albums. Read each new count after the update has executed.
+    const touched = [...new Set([albumId, ...moved.map(r => r.old_id).filter(id => id > 0)])];
+    const albums = await tx.unsafe<{ id: number; photo_count: number }[]>(
+      `update ${table('albums')} a set photo_count =
+         (select count(*) from ${table('media')} m where m.album_id = a.id and m.category = 'image'),
+         updated_at = $2 where a.id = any($1::int[]) returning a.id, a.photo_count`, [touched, nowUnix()],
+    );
+    return albums.find(a => a.id === albumId)!.photo_count;
+  });
 }
 
 export async function addAlbumPhotos(albumValue: unknown, mediaValues: unknown) {
   const albumId = positiveId(albumValue, '相册 ID');
-  await ensureRecord('albums', albumId);
   const mediaIds = Array.isArray(mediaValues)
-    ? mediaValues.map((value) => Number(value)).filter((id) => Number.isInteger(id) && id > 0)
+    ? mediaValues.map(Number).filter(id => Number.isInteger(id) && id > 0)
     : [];
-  for (const mediaId of mediaIds) {
-    await exec(`update ${table('media')} set album_id = $1 where id = $2 and category = 'image'`, [albumId, mediaId]);
-  }
-  return { added: mediaIds.length, photo_count: await refreshAlbumPhotoCount(albumId) };
+  // Keep legacy added semantics, including duplicate IDs in the submitted count.
+  return { added: mediaIds.length, photo_count: await moveAlbumPhotos(albumId, mediaIds, false) };
 }
 
 export async function removeAlbumPhoto(albumValue: unknown, mediaValue: unknown) {
   const albumId = positiveId(albumValue, '相册 ID');
   const mediaId = positiveId(mediaValue, '媒体 ID');
-  await ensureRecord('albums', albumId);
-  await exec(`update ${table('media')} set album_id = 0 where id = $1 and album_id = $2`, [mediaId, albumId]);
-  return { removed: true, photo_count: await refreshAlbumPhotoCount(albumId) };
+  return { removed: true, photo_count: await moveAlbumPhotos(albumId, [mediaId], true) };
 }

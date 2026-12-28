@@ -7,11 +7,7 @@ import { COMMENT_LIKE_COOKIE, readCommentLikeToken } from '@backend/services/com
 import { requestIp } from '@backend/request-ip';
 import { apiOk, apiPaginated, withPublicWrite } from '../../../../server/http';
 import { checkPublicWriteThrottle } from '../../../../server/public-write-throttle';
-
-function positive(value: string | null, fallback: number) {
-  const number = Number(value || fallback);
-  return Number.isFinite(number) && number > 0 ? Math.floor(number) : fallback;
-}
+import { commentListOptions } from '../../../../server/list-queries';
 
 export const Route = createFileRoute('/api/v1/comments/')({
   server: { handlers: {
@@ -23,19 +19,7 @@ export const Route = createFileRoute('/api/v1/comments/')({
       const isAdmin = session?.role === 'admin';
       // 点赞访客 token：cookie 里没有就现发一个，列表里的「我点过赞」才有依据。
       const visitor = readCommentLikeToken(request);
-      const result = await listComments({
-        page: positive(query.get('page'), 1), perPage: positive(query.get('per_page'), 20),
-        status: isAdmin ? query.get('status') || 'approved' : 'approved',
-        postId: positive(query.get('post_id'), 0), topLevel: query.get('top_level') === 'true',
-        excludeAdmin: ['1', 'true'].includes(query.get('exclude_admin') || ''), order: query.get('order') || 'desc',
-        userId: isAdmin ? positive(query.get('user_id'), 0) : 0,
-        search: isAdmin ? query.get('search') || '' : '',
-        authed: isAdmin,
-        likeVisitor: visitor.value,
-        // 私密评论：只有站长和作者本人看得到正文。
-        viewerVisitorId: query.get('visitor_id') || '',
-        viewerIsAdmin: session?.role === 'admin',
-      });
+      const result = await listComments({ ...commentListOptions(query, isAdmin), likeVisitor: visitor.value });
       const response = apiPaginated(result.data, result.meta);
       if (visitor.created) {
         const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';

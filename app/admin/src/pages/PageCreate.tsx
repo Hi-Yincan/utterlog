@@ -37,7 +37,7 @@ export default function CreatePostPage() {
         status: saveStatus || 'publish',
         excerpt: excerpt || undefined,
         allow_comment: allowComment,
-      } as any);
+      });
       toast.success(t('admin.postEditor.toast.pageCreated', '页面创建成功'));
       navigate('/pages');
     } catch {

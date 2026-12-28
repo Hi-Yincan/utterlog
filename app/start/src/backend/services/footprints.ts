@@ -1,5 +1,9 @@
 import { table } from '../config';
-import { exec, many, nowUnix, one } from '../db/helpers';
+import { sql } from '../db/client';
+import { many, nowUnix } from '../db/helpers';
+import {
+  readFootprints, upsertFootprintPlace, upsertFootprintRoute, updateVisitCounts, type FootprintFilters,
+} from './footprint-store';
 import { optionValue } from '../db/options';
 
 export class FootprintServiceError extends Error {
@@ -45,115 +49,30 @@ function parseFootprintDate(value: unknown) {
   return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : 0;
 }
 
-function nullableNumber(value: unknown) {
-  if (value === null || value === undefined || value === '') return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
-
-async function upsertFootprintPlace(input: Record<string, unknown>) {
-  const countryName = String(input.country_name || '').trim();
-  const countryCode = String(input.country_code || '').trim().toUpperCase();
-  const cityName = String(input.city_name || '').trim();
-  if (!countryName && !countryCode && !cityName) return 0;
-  const latitude = nullableNumber(input.latitude);
-  const longitude = nullableNumber(input.longitude);
-  const coverUrl = String(input.cover_url || '').trim();
-  const existing = await one<{ id: number }>(
-    `select id from ${table('footprint_places')}
-     where lower(coalesce(country_code,'')) = lower($1)
-       and lower(coalesce(country_name,'')) = lower($2)
-       and lower(coalesce(city_name,'')) = lower($3)
-     limit 1`,
-    [countryCode, countryName, cityName],
-  );
-  const now = nowUnix();
-  if (existing?.id) {
-    await exec(
-      `update ${table('footprint_places')} set country_name=$1, country_code=$2, city_name=$3,
-       latitude=coalesce($4, latitude), longitude=coalesce($5, longitude),
-       cover_url=case when $6 != '' then $6 else cover_url end, updated_at=$7 where id=$8`,
-      [countryName, countryCode, cityName, latitude, longitude, coverUrl, now, existing.id],
-    );
-    return existing.id;
-  }
-  const inserted = await one<{ id: number }>(
-    `insert into ${table('footprint_places')}
-     (country_name, country_code, city_name, latitude, longitude, cover_url, visit_count, created_at, updated_at)
-     values ($1,$2,$3,$4,$5,$6,0,$7,$7) returning id`,
-    [countryName, countryCode, cityName, latitude, longitude, coverUrl, now],
-  );
-  return inserted?.id || 0;
-}
-
-async function upsertFootprintRoute(value: unknown) {
-  const name = String(value || '').trim();
-  if (!name) return 0;
-  const existing = await one<{ id: number }>(`select id from ${table('footprint_routes')} where lower(name)=lower($1) limit 1`, [name]);
-  if (existing?.id) return existing.id;
-  const inserted = await one<{ id: number }>(
-    `insert into ${table('footprint_routes')} (name, slug, description, sort_order, created_at, updated_at)
-     values ($1,$2,'',0,$3,$3) returning id`,
-    [name, name.trim().toLowerCase().replace(/\s+/g, '-'), nowUnix()],
-  );
-  return inserted?.id || 0;
-}
-
-async function refreshFootprintVisitCount(placeId: number) {
-  if (!placeId) return;
-  await exec(
-    `update ${table('footprint_places')} set visit_count = (
-       select count(distinct post_id) from ${table('post_footprints')} where place_id = $1
-     ), updated_at = $2 where id = $1`,
-    [placeId, nowUnix()],
-  );
-}
-
 export async function updatePostFootprint(id: number, input: Record<string, unknown>) {
   if (!Number.isInteger(id) || id <= 0) throw new FootprintServiceError(400, 'VALIDATION_ERROR', '参数错误');
-  const old = await one<{ place_id: number }>(`select coalesce(place_id,0) as place_id from ${table('post_footprints')} where id = $1`, [id]);
-  let placeId = Number(input.place_id || 0);
-  if (!placeId) placeId = await upsertFootprintPlace(input);
-  let routeId = Number(input.route_id || 0);
-  if (!routeId) routeId = await upsertFootprintRoute(input.route_name);
-  await exec(
-    `update ${table('post_footprints')}
-     set place_id=$1, route_id=$2, visited_at=$3, route_order=$4, keywords=$5, note=$6, updated_at=$7
-     where id=$8`,
-    [placeId || null, routeId || 0, parseFootprintDate(input.visited_at), Number(input.route_order || 0),
-      String(input.keywords || '').trim(), String(input.note || '').trim(), nowUnix(), id],
-  );
-  await refreshFootprintVisitCount(Number(old?.place_id || 0));
-  await refreshFootprintVisitCount(placeId);
+  await sql.begin(async tx => {
+    const [old] = await tx.unsafe<{ place_id: number }[]>(
+      `select place_id from ${table('post_footprints')} where id = $1 for update`, [id],
+    );
+    if (!old) throw new FootprintServiceError(404, 'NOT_FOUND', '足迹不存在');
+    const placeId = Number(input.place_id || 0) || await upsertFootprintPlace(tx, input);
+    // Retain the original admin slug format. Article edits also fold punctuation.
+    const routeId = Number(input.route_id || 0) || await upsertFootprintRoute(tx, input.route_name,
+      name => String(name).toLowerCase().replace(/\s+/g, '-'));
+    await tx.unsafe(
+      `update ${table('post_footprints')}
+       set place_id=$1, route_id=$2, visited_at=$3, route_order=$4, keywords=$5, note=$6, updated_at=$7
+       where id=$8`,
+      [placeId || null, routeId || 0, parseFootprintDate(input.visited_at), Number(input.route_order || 0),
+        String(input.keywords || '').trim(), String(input.note || '').trim(), nowUnix(), id],
+    );
+    await updateVisitCounts(tx, [old.place_id, placeId].filter(Boolean));
+  });
 }
 
-export async function listAdminFootprints(filters: { city?: string; country?: string; route?: string; keyword?: string } = {}) {
-  const where = [`p.type = 'post'`];
-  const params: unknown[] = [];
-  const addIlike = (sql: string, value: string | undefined) => {
-    const term = String(value || '').trim();
-    if (!term) return;
-    params.push(`%${term}%`);
-    where.push(sql.replaceAll('?', `$${params.length}`));
-  };
-  addIlike(`coalesce(fp.city_name,'') ilike ?`, filters.city);
-  addIlike(`(coalesce(fp.country_name,'') ilike ? or coalesce(fp.country_code,'') ilike ?)`, filters.country);
-  addIlike(`fr.name ilike ?`, filters.route);
-  addIlike(`(coalesce(fp.city_name,'') ilike ? or coalesce(fp.country_name,'') ilike ? or coalesce(fp.country_code,'') ilike ?)`, filters.keyword);
-  return many<Record<string, unknown>>(
-    `select pf.id, pf.post_id, p.status, p.title, p.slug, p.cover_url, p.display_id, p.created_at,
-            pf.visited_at, pf.route_order, coalesce(pf.keywords,'') as keywords,
-            coalesce(fp.id,0) as place_id, coalesce(fp.country_name,'') as country_name,
-            coalesce(fp.country_code,'') as country_code, coalesce(fp.city_name,'') as city_name,
-            fp.latitude, fp.longitude, coalesce(fr.id,0) as route_id, coalesce(fr.name,'') as route_name
-     from ${table('post_footprints')} pf
-     join ${table('posts')} p on p.id = pf.post_id
-     left join ${table('footprint_places')} fp on fp.id = pf.place_id
-     left join ${table('footprint_routes')} fr on fr.id = pf.route_id
-     where ${where.join(' and ')}
-     order by coalesce(nullif(pf.visited_at,0), p.created_at) desc, pf.id desc limit 200`,
-    params,
-  ).catch(() => []);
+export function listAdminFootprints(filters: FootprintFilters = {}) {
+  return readFootprints(filters, 'admin');
 }
 
 export async function listFootprintPlaces(searchValue = '') {

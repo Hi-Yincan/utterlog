@@ -1,3 +1,4 @@
+import type { PostUpdateInput } from '../../../shared/api/articles';
 
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from '@/lib/router';
@@ -199,7 +200,7 @@ export default function EditPostPage() {
     try {
       const tagNames = tagInput.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
       const nextStatus = saveStatus || status;
-      const payload: any = {
+      const payload: PostUpdateInput = {
         title: resolved.title.trim(), content: resolved.content,
         slug: slug || undefined,
         // 始终发送 cover_url 字段（即使空串）—— 后端用指针区分「没传」
@@ -224,9 +225,9 @@ export default function EditPostPage() {
       if (nextStatus === 'publish' && publishAt) {
         payload.published_at = publishAt;
       }
-      const response: any = await postsApi.update(postId, payload);
+      const response = await postsApi.update(postId, payload);
       toast.success(t('admin.postEditor.toast.updated', '文章更新成功'));
-      const nextId = response?.data?.id || response?.id;
+      const nextId = response.data.id;
       if (nextId && nextId !== postId) {
         navigate(`${postType === 'video' ? '/films' : '/posts'}/edit/${nextId}`, { replace: true });
       }

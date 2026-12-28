@@ -15,6 +15,7 @@ import type { ThemeContextData } from '@/lib/theme-context';
 import { getThemeComponents } from '@/lib/theme';
 import { DefaultNotFoundPage } from '@/components/blog/defaults';
 import { StartThemeShell } from '../components/StartThemeShell';
+import { apiMethods } from '../server/api-method-middleware';
 import { loadStartDocument } from '../server/document';
 import { startDocumentLinks } from '../lib/document';
 import { FA_SUBSET_CSS } from '../lib/fa-subset-inline';
@@ -29,6 +30,7 @@ const ASYNC_FONT_SCRIPT = `(function(){function a(e){var l=e.target;if(l&&l.getA
 import ContextMenu from '@/themes/ShanYing/ContextMenu';
 
 export const Route = createRootRoute({
+  server: { middleware: [apiMethods] },
   loader: () => loadStartDocument(),
   head: ({ loaderData }) => ({
     meta: [

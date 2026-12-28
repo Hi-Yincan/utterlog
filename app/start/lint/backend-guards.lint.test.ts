@@ -306,13 +306,15 @@ describe('访客 IP 的 SSR 透传', () => {
 });
 
 describe('登出请求显式带 Authorization 头', () => {
-  for (const target of ['app/admin/src/lib/api.ts', 'app/start/src/web/lib/api.ts']) {
-    test(target, () => {
+  test('两端共用显式携带登出令牌的账号客户端', () => {
+    for (const target of ['app/admin/src/lib/api.ts', 'app/start/src/web/lib/api.ts']) {
       const src = readFileSync(join(REPO_ROOT, target), 'utf8');
-      expect(src).toMatch(/logout:\s*\(accessToken\?:/);
-      expect(src).toContain('Authorization: `Bearer ${accessToken}`');
-    });
-  }
+      expect(src).toMatch(/export const authApi = createAccountApi\(/);
+    }
+    const shared = readFileSync(join(REPO_ROOT, 'app/shared/api/account-client.ts'), 'utf8');
+    expect(shared).toMatch(/logout:\s*\(accessToken\?:/);
+    expect(shared).toContain('Authorization: `Bearer ${accessToken}`');
+  });
 
   test('两端 store 的 logout 都不再无参调用 authApi.logout()', () => {
     for (const target of ['app/admin/src/lib/store.ts', 'app/start/src/web/lib/store.ts']) {

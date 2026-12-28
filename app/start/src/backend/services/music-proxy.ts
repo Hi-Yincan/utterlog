@@ -1,8 +1,9 @@
+import { musicSources, musicAssets as assetNames } from '../../../../shared/api/domains';
 import { table } from '../config';
 import { exec, nowUnix, one } from '../db/helpers';
 
-const musicPlatforms = new Set(['netease', 'tencent', 'kugou', 'kuwo', 'local']);
-const musicAssets = new Set(['cover', 'stream', 'lyric']);
+const musicPlatforms = new Set<string>(musicSources);
+const musicAssets = new Set<string>(assetNames);
 
 export class MusicProxyError extends Error {
   constructor(public status: number, public code: string, message: string) {

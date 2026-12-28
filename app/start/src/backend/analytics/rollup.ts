@@ -1,3 +1,5 @@
+export { rowsChanged } from '../db/result';
+import { rowsChanged } from '../db/result';
 import { table } from '../config';
 import { exec, many, nowUnix, one } from '../db/helpers';
 import { optionValue, saveOption } from '../db/options';
@@ -18,13 +20,6 @@ const dimensions: Record<string, string> = {
   os: 'os',
   device: 'device_type',
 };
-
-export function rowsChanged(result: unknown) {
-  if (result && typeof result === 'object' && 'count' in result) {
-    return Number((result as { count?: number }).count || 0);
-  }
-  return 0;
-}
 
 function parseDate(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || '').trim());

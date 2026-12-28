@@ -165,12 +165,13 @@ export async function approveAdminComment(id: number) {
 }
 
 export async function adminCommentPendingCounts() {
-  const [pending, spam] = await Promise.all([
-    one<{ count: string }>(`select count(*)::text as count from ${table('comments')} where status = 'pending'`),
-    one<{ count: string }>(`select count(*)::text as count from ${table('comments')} where status = 'spam'`),
-  ]);
-  const pendingCount = Number(pending?.count || 0);
-  return { count: pendingCount, pending: pendingCount, spam: Number(spam?.count || 0) };
+  const row = await one<{ pending: string; spam: string }>(
+    `select count(*) filter (where status = 'pending')::text as pending,
+            count(*) filter (where status = 'spam')::text as spam
+       from ${table('comments')} where status in ('pending', 'spam')`,
+  );
+  const pending = Number(row?.pending || 0);
+  return { count: pending, pending, spam: Number(row?.spam || 0) };
 }
 
 export async function replyToAdminComment(parentId: number, userId: number, input: unknown) {

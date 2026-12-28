@@ -1,3 +1,4 @@
+import { pageMeta } from '../pagination';
 import { verifyAccessToken } from '../auth/jwt';
 import { table } from '../config';
 import { exec, many, nowUnix, one } from '../db/helpers';
@@ -51,7 +52,7 @@ export async function listNotifications(userId: number, options: { page?: number
     [userId, perPage, (page - 1) * perPage],
   ).catch(() => []);
   const total = Number(totalRow?.count || 0);
-  return { rows: rows.map(notificationForResponse), meta: { total, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(total / perPage)) } };
+  return { rows: rows.map(notificationForResponse), meta: pageMeta(total, page, perPage) };
 }
 
 export async function unreadNotificationCount(userId: number) {

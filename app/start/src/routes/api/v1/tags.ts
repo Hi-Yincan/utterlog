@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { authenticateRequest } from '@backend/auth/session';
 import { listMetaRecords, saveMetaRecord } from '@backend/services/metas';
 import { apiOk, apiPaginated, withAdmin } from '../../../server/http';
+import { metaListOptions } from '../../../server/list-queries';
 
 export const Route = createFileRoute('/api/v1/tags')({
   server: { handlers: {
@@ -10,15 +11,9 @@ export const Route = createFileRoute('/api/v1/tags')({
       // 同步来源标识只给管理员看：后台的分类标签管理要看得见来源站点。
       const session = await authenticateRequest(request).catch(() => null);
       const isAdmin = session?.role === 'admin';
-      const paginated = ['page', 'per_page', 'limit', 'search', 'q'].some((key) => query.has(key));
-      const result = await listMetaRecords('tag', {
-        includeEmpty: query.get('include_empty') === 'true',
-        page: Number(query.get('page') || 1),
-        perPage: Number(query.get('per_page') || query.get('limit') || (paginated ? 20 : 500)),
-        search: query.get('search') || query.get('q') || '',
-        authed: isAdmin,
-      });
-      return paginated ? apiPaginated(result.rows, result.meta) : apiOk(result.rows);
+      const options = metaListOptions(query, 'tag', isAdmin);
+      const result = await listMetaRecords('tag', options);
+      return result.meta ? apiPaginated(result.rows, result.meta) : apiOk(result.rows);
     },
     POST: ({ request }) => withAdmin(request, async () => {
       const id = await saveMetaRecord('tag', await request.json().catch(() => ({})));

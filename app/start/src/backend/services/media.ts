@@ -1,3 +1,4 @@
+import { pageMeta } from '../pagination';
 import { existsSync, rmSync, statfsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { config, table } from '../config';
@@ -337,7 +338,7 @@ export async function listMediaRecords(options: {
     [...params, perPage, (page - 1) * perPage],
   );
   const total = Number(totalRow?.count || 0);
-  return { rows, meta: { total, page, per_page: perPage, total_pages: Math.max(1, Math.ceil(total / perPage)) } };
+  return { rows, meta: pageMeta(total, page, perPage) };
 }
 
 export async function mediaStorageStats() {

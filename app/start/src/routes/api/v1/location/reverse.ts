@@ -12,7 +12,12 @@ export const Route = createFileRoute('/api/v1/location/reverse')({ server: { han
       // 按 IP 限流（10 分钟 20 次），免得被人当免费接口刷。
       const throttled = checkPublicWriteThrottle('location:reverse', requestIp(request));
       if (throttled) return throttled;
-      return apiOk(await reverseLocation(Number(query.get('lat')), Number(query.get('lng'))));
+      // Number(null) and Number('') both produce 0, which is a valid coordinate.
+      // Reject missing values before they can trigger a paid upstream lookup.
+      const lat = query.get('lat')?.trim();
+      const lng = query.get('lng')?.trim();
+      if (!lat || !lng) return apiFail(400, 'VALIDATION_ERROR', '需要提供经纬度 lat 和 lng');
+      return apiOk(await reverseLocation(Number(lat), Number(lng)));
     } catch (error) {
       if (error instanceof FootprintServiceError) return apiFail(error.status, error.code, error.message);
       throw error;

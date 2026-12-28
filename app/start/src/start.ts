@@ -1,6 +1,5 @@
 import { createMiddleware, createStart } from '@tanstack/react-start';
 import { config } from '@backend/config';
-import { authenticateRequest, type AuthSession } from '@backend/auth/session';
 import { dbReady } from '@backend/db/client';
 import { optionValue } from '@backend/db/options';
 import { installRedirect } from '@backend/http/install-redirect';
@@ -10,7 +9,6 @@ import { isPublicCacheablePage, isVisitorPersonalizedPage } from './server/cache
 import { checkAuthThrottle } from './server/auth-throttle';
 
 export type StartRequestContext = {
-  session: AuthSession | null;
   requestId: string;
   clientIp: string;
 };
@@ -136,16 +134,14 @@ async function permalinkStructure() {
   return value;
 }
 
-// 公开内容页（分类 / 标签 / 归档等）对匿名访客渲染一致，交给 CDN 短期缓存以
-// 避免每次请求都穿透回源。文章详情页不在此列：阅读量在 SSR 同一请求里 +1，
-// 命中缓存会让计数停摆。多重守卫确保不会把带身份的响应缓存给他人：
-// 仅 GET/HEAD、200、匿名（无 session）、无 Set-Cookie、且未被上游设过缓存策略。
-const publicPageCache = createMiddleware().server(async ({ next, request, pathname, context }) => {
+// 只缓存匿名网页。带凭据时直接绕过共享缓存，不为判断缓存资格再查用户表。
+// API 路由自行鉴权，保留各自对匿名、无效令牌和角色的处理。
+const publicPageCache = createMiddleware().server(async ({ next, request, pathname }) => {
+  if (pathname.startsWith('/api/') || request.headers.has('authorization')) return next();
   const result = await next();
   const method = request.method.toUpperCase();
   if (method !== 'GET' && method !== 'HEAD') return result;
   if (result.response.status !== 200) return result;
-  if (context.session) return result;
   if (!isPublicCacheablePage(pathname, await permalinkStructure())) return result;
   const headers = new Headers(result.response.headers);
   if (headers.has('cache-control')) return result;
@@ -200,21 +196,12 @@ const securityHeaders = createMiddleware().server(async ({ next }) => {
   });
 });
 
-const authContext = createMiddleware().server(async ({ next, request }) => {
-  const authorization = request.headers.get('authorization') || '';
-  let session: AuthSession | null = null;
-  if (authorization.toLowerCase().startsWith('bearer ')) {
-    try {
-      session = await authenticateRequest(request);
-    } catch {
-      // Invalid or expired credentials remain anonymous. Protected handlers
-      // still return their normal 401/403 response through withAdmin.
-    }
-  }
-  const clientIp = requestIp(request);
-  return next({ context: { session, requestId: crypto.randomUUID(), clientIp } });
-});
+const requestContext = createMiddleware().server(async ({ next, request }) =>
+  next({ context: { clientIp: requestIp(request) } }));
 
 export const startInstance = createStart(() => ({
-  requestMiddleware: [errorBoundary, installGuard, brandingAssets, authContext, authThrottle, cors, bodyLimit, apiNoCache, publicPageCache, personalizedPageNoCache, securityHeaders],
+  requestMiddleware: [
+    errorBoundary, installGuard, brandingAssets, requestContext, authThrottle, cors, bodyLimit,
+    apiNoCache, publicPageCache, personalizedPageNoCache, securityHeaders,
+  ],
 }));

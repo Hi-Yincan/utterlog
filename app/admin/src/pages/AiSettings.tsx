@@ -440,7 +440,7 @@ export default function AiSettingsPage() {
 
   const clearAiData = async () => {
     try {
-      const r: any = await api.post('/ai/batch-delete');
+      const r: any = await api.post('/ai/batch-delete', { fields: ['summary', 'questions'] });
       const d = r.data || r;
       toast.success(t('admin.aiSettings.batch.clearSuccess', '已清空 {count} 篇文章的 AI 数据', { count: d?.updated ?? 0 }));
       setConfirmClearAiData(false);

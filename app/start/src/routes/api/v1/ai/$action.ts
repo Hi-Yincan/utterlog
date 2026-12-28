@@ -5,25 +5,12 @@ import {
   type AiActionResult,
   AiServiceError,
 } from '@backend/routes/ai';
+import { aiReadActions, aiWriteActions } from '@backend/ai/actions';
 import { apiFail, apiOk, apiPaginated, withAdmin } from '../../../../server/http';
 
-const getActions = new Set(['conversations', 'logs', 'stats', 'batch-status']);
-const postActions = new Set([
-  'test',
-  'generate-image',
-  'cover',
-  'chat',
-  'slug',
-  'summary',
-  'tags',
-  'format',
-  'query',
-  'batch-questions',
-  'batch-summary',
-  'batch-all',
-  'batch-delete',
-  'batch-stop',
-]);
+// Historically these two unimplemented selectors still pass through withAdmin before returning 404.
+const getActions = new Set<string>([...aiReadActions, 'conversations']);
+const postActions = new Set<string>([...aiWriteActions, 'chat']);
 
 function actionResponse(result: AiActionResult) {
   if (result.response) return result.response;
