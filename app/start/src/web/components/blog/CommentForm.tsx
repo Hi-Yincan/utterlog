@@ -87,12 +87,25 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
     return () => document.removeEventListener('mousedown', handler);
   }, [showEmoji]);
 
-  // 留言板折叠表单：展开后点击表单外的任意位置即收起，草稿保留在组件状态里。
+  // 折叠表单：展开后点击表单卡片或底部实际控件之外的位置即收起，草稿保留在组件状态里。
+  // 不能只看 <form> 边界 —— 输入卡片和底部按钮之间的空白也属于 <form>，
+  // 点那片空白同样应该收起。
   useEffect(() => {
     if (!collapsible || !expanded) return;
     const handler = (e: PointerEvent) => {
       const target = e.target as Node | null;
-      if (formRef.current && target && formRef.current.contains(target)) return;
+      if (!target) return;
+      if (!formRef.current?.contains(target)) {
+        setShowEmoji(false);
+        setExpanded(false);
+        return;
+      }
+      const el = target instanceof Element ? target : target.parentElement;
+      if (!el) return;
+      if (el.closest('.comment-form')) return;
+      if (el.closest('.comment-captcha-slot')) return;
+      const control = el.closest('button, input, textarea, select, a, label, [role="button"], [contenteditable="true"]');
+      if (control && formRef.current.contains(control)) return;
       setShowEmoji(false);
       setExpanded(false);
     };
@@ -543,7 +556,9 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
     {/* Bottom: captcha + submit (outside the border box) */}
     <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginTop: '12px', gap: '8px' }}>
       {!isAdmin && (
-        <CommentCaptcha key={captchaVersion} onVerified={setCaptchaResult} onReset={() => { setCaptchaResult(null); setCaptchaVersion((value) => value + 1); }} />
+        <span className="comment-captcha-slot" style={{ display: 'inline-flex' }}>
+          <CommentCaptcha key={captchaVersion} onVerified={setCaptchaResult} onReset={() => { setCaptchaResult(null); setCaptchaVersion((value) => value + 1); }} />
+        </span>
       )}
       <button type="submit" disabled={submitting} className="comment-submit-button"
         style={{ padding: '8px 20px', fontSize: '13px', fontWeight: 600, border: 'none', background: 'var(--color-primary)', color: 'var(--color-primary-text, #fff)', cursor: submitting ? 'wait' : 'pointer', opacity: submitting ? 0.6 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '80px' }}>

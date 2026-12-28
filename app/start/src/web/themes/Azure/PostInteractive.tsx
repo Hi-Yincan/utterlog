@@ -32,6 +32,7 @@ export function CommentSectionLive({ postId, title, excerpt, authorAvatar }: Com
       <CommentList
         postId={postId}
         title={title}
+        collapsibleForm
         onCommentCountChange={(count: number) => {
           if (typeof window !== 'undefined' && (window as any).__setCommentCount) {
             (window as any).__setCommentCount(count);

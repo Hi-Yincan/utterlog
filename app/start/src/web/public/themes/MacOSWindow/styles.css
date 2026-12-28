@@ -4431,6 +4431,10 @@ html[data-theme='MacOSWindow'] .comment-collapsed-bar:focus-visible .comment-col
   color: var(--mac-ink);
 }
 
+html[data-theme='MacOSWindow'] .mac-comments .comment-collapsed-bar {
+  margin-top: 24px;
+}
+
 html[data-theme='MacOSWindow'] .mac-guestbook .comment-form {
   margin-top: 0 !important;
   margin-bottom: 20px;

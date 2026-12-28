@@ -110,7 +110,7 @@ export default function PostPage({ post, options }: { post: any; options?: Recor
           <h2>评论</h2>
           <span>{Number(post?.comment_count || 0).toLocaleString()} 条</span>
         </header>
-        <CommentList postId={post?.id} title={post?.title} />
+        <CommentList postId={post?.id} title={post?.title} collapsibleForm />
       </section>
     </article>
   );

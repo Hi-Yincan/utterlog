@@ -2401,6 +2401,48 @@ html[data-img-effect="none"] :where([data-blog-image] img, img[data-blog-image])
   min-height: 220px;
 }
 
+/* 文章评论区 / 留言板顶部评论表单的折叠态：默认渲染成一条可点击的输入栏，
+   点击后展开完整表单。MacOSWindow 的 styles.css 里有同名的主题化覆盖。 */
+.comment-collapsed-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 24px 0 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.comment-collapsed-bar > :first-child {
+  flex: none;
+}
+
+.comment-collapsed-input {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--color-border, #e5e5e5);
+  border-radius: 21px;
+  background: var(--color-bg-soft, #fafafa);
+  color: var(--color-text-sub, #666);
+  font-size: 13px;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+
+.comment-collapsed-bar:hover .comment-collapsed-input,
+.comment-collapsed-bar:focus-visible .comment-collapsed-input {
+  border-color: var(--color-primary, #0052D9);
+  color: var(--color-text-main, #1a1a1a);
+}
+
 /* 点「回复」弹出的紧凑表单。字号比完整版还小（12/13px），iOS 上放大得更狠，
    而移动端恰恰是回复用得最多的地方。 */
 .comment-compact-input {

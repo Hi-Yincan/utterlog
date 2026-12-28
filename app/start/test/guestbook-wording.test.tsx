@@ -57,4 +57,13 @@ describe('留言板用词', () => {
     expect(html).not.toContain('发表留言');
     expect(html).not.toContain('提交留言');
   });
+
+  test('文章评论区开启折叠态后默认只渲染输入栏', async () => {
+    const CommentList = (await import('../src/web/components/blog/CommentList')).default;
+    const html = plain(renderToString(<CommentList postId={0} title="评论" collapsibleForm />));
+
+    expect(html).toContain('comment-collapsed-bar');
+    expect(html).toContain('写下你的评论…');
+    expect(html).not.toContain('提交评论');
+  });
 });

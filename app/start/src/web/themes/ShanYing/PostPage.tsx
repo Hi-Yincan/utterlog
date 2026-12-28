@@ -352,7 +352,7 @@ export default function PostPage({ post, options }: { post: any; options?: Recor
           <p className="sy-kicker">DISCUSSION</p>
           <h2>评论 · {Number(post?.comment_count || 0).toLocaleString()}</h2>
         </header>
-        <CommentList postId={post?.id} title={post?.title} />
+        <CommentList postId={post?.id} title={post?.title} collapsibleForm />
       </section>
 
       {excerpt && <p className="sy-sr-only">{excerpt}</p>}
