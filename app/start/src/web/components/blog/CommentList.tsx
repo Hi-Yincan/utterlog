@@ -620,6 +620,8 @@ export interface CommentListProps {
   title?: string;
   onCommentCountChange?: (count: number) => void;
   formPlacement?: 'top' | 'bottom';
+  /** 顶部留言表单默认折叠成输入栏，点击后展开 */
+  collapsibleForm?: boolean;
   /** 头像形状 —— 主题各自的偏好（圆形 / 方形） */
   avatarShape?: 'circle' | 'square';
   /** 评论卡片是否随滚动逐条显现 */
@@ -633,7 +635,7 @@ export interface CommentListProps {
   noun?: string;
 }
 
-export default function CommentList({ postId, title, onCommentCountChange, formPlacement = 'top', avatarShape = 'circle', revealOnScroll = false, floorStyle = 'floor', noun = '评论' }: CommentListProps) {
+export default function CommentList({ postId, title, onCommentCountChange, formPlacement = 'top', collapsibleForm = false, avatarShape = 'circle', revealOnScroll = false, floorStyle = 'floor', noun = '评论' }: CommentListProps) {
   const { options, theme } = useThemeContext();
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(false);
@@ -761,7 +763,7 @@ export default function CommentList({ postId, title, onCommentCountChange, formP
                 <i className="fa-regular fa-comments" style={{ fontSize: '14px', color: 'var(--color-primary, #0052D9)' }} />
                 {title && <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>{title}</span>}
               </span>
-              <span style={{ color: '#ddd' }}>|</span>
+              {title && <span style={{ color: '#ddd' }}>|</span>}
               <span><i className="fa-regular fa-users" style={{ marginRight: '4px', fontSize: '12px' }} />{topLevelCount} 人参与</span>
               <span><i className="fa-regular fa-message-lines" style={{ marginRight: '4px', fontSize: '12px' }} />{total} 条{noun}</span>
             </>
@@ -778,7 +780,7 @@ export default function CommentList({ postId, title, onCommentCountChange, formP
         )}
       </div>
 
-      {formPlacement === 'top' && <CommentForm postId={postId} onSuccess={handleCommentSuccess} noun={noun} />}
+      {formPlacement === 'top' && <CommentForm postId={postId} onSuccess={handleCommentSuccess} noun={noun} collapsible={collapsibleForm} />}
 
       {!loading && tree.length > 0 && (
         <div ref={listRevealRef} style={{ position: 'relative' }}>

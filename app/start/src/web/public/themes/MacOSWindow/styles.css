@@ -4358,6 +4358,154 @@ html[data-theme='MacOSWindow'] .mac-guestbook-intro p {
   line-height: 1.75;
 }
 
+/* 留言列表：参考 zishu / B 站评论，去掉逐条卡片框，做成平铺 + 嵌套回复。 */
+html[data-theme='MacOSWindow'] .mac-guestbook .mac-comments {
+  margin-top: 22px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-list-header {
+  margin-bottom: 14px !important;
+  padding: 6px 0 12px !important;
+  border-bottom: 1px solid var(--mac-line) !important;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-list-header-label {
+  gap: 14px !important;
+  color: var(--mac-muted) !important;
+  font-size: 12px !important;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-list-header button {
+  padding: 4px 10px !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: var(--mac-soft) !important;
+  color: var(--mac-muted) !important;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-list-header button:hover {
+  background: var(--mac-hover) !important;
+  color: var(--mac-ink) !important;
+}
+
+html[data-theme='MacOSWindow'] .comment-collapsed-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+html[data-theme='MacOSWindow'] .comment-collapsed-bar > :first-child {
+  flex: none;
+}
+
+html[data-theme='MacOSWindow'] .comment-collapsed-input {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 21px;
+  background: var(--mac-soft);
+  color: var(--mac-muted);
+  font-size: 13px;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+
+html[data-theme='MacOSWindow'] .comment-collapsed-bar:hover .comment-collapsed-input,
+html[data-theme='MacOSWindow'] .comment-collapsed-bar:focus-visible .comment-collapsed-input {
+  border-color: var(--mac-card-line);
+  color: var(--mac-ink);
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-form {
+  margin-top: 0 !important;
+  margin-bottom: 20px;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-thread {
+  margin-top: 0 !important;
+  padding: 16px 0;
+  border: 0 !important;
+  border-bottom: 1px solid var(--mac-line);
+  border-radius: 0;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-thread:last-child {
+  border-bottom: 0;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-card {
+  gap: 12px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-card--reply {
+  margin: 10px 0 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-thread-replies {
+  margin-left: 52px;
+  padding: 6px 0 0 16px !important;
+  border-left: 2px solid var(--mac-line);
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-floor {
+  display: none !important;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-meta {
+  gap: 6px !important;
+  margin-bottom: 4px !important;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-author {
+  color: var(--mac-strong) !important;
+  font-size: 13px !important;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-time,
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-geo,
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-tech {
+  color: var(--mac-muted) !important;
+  font-size: 11px !important;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-body {
+  color: var(--mac-ink) !important;
+  font-size: 14px !important;
+  line-height: 1.75 !important;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-corner {
+  top: 0 !important;
+  right: 0 !important;
+}
+
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-level-badge,
+html[data-theme='MacOSWindow'] .mac-guestbook .comment-admin-badge {
+  border-radius: 4px !important;
+}
+
 /* ═══ 10. 站点概览（/dashboard） ════════════════════════════════════════ */
 
 html[data-theme='MacOSWindow'] .mac-stat-grid {

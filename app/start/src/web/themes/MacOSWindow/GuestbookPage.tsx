@@ -37,10 +37,10 @@ export default function GuestbookPage({
       <section className="mac-comments" aria-label="留言与回复">
         <CommentList
           postId={postId}
-          title="留言"
           noun="留言"
           onCommentCountChange={setCount}
-          formPlacement="bottom"
+          formPlacement="top"
+          collapsibleForm
         />
       </section>
     </div>

@@ -48,9 +48,11 @@ interface CommentFormProps {
    * 三处文案都跟着它走。
    */
   noun?: string;
+  /** 留言板：默认收起成一条输入栏，点击后才展开完整表单。 */
+  collapsible?: boolean;
 }
 
-export default function CommentForm({ postId, parentId, onSuccess, onCancel, compact, noun = '评论' }: CommentFormProps) {
+export default function CommentForm({ postId, parentId, onSuccess, onCancel, compact, noun = '评论', collapsible = false }: CommentFormProps) {
   const { user, accessToken, logout } = useAuthStore();
   const { timeZone } = useThemeContext();
   const isAdmin = !!accessToken && !!user;
@@ -60,6 +62,7 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
   const [url, setUrl] = useState('');
   const [content, setContent] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [passportIdentity, setPassportIdentity] = useState<any>(null);
   const [showEmoji, setShowEmoji] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -205,6 +208,7 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
         toast.success('评论已提交，审核通过后将显示');
       }
       setContent('');
+      if (collapsible) setExpanded(false);
       const newId = res?.data?.id || res?.id;
       onSuccess?.(newId);
     } catch (err: any) {
@@ -338,6 +342,32 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
     );
   }
 
+  if (collapsible && !expanded) {
+    return (
+      <button
+        type="button"
+        className="comment-collapsed-bar"
+        aria-label={`写${noun}`}
+        onClick={() => {
+          setExpanded(true);
+          setTimeout(() => textareaRef.current?.focus(), 0);
+        }}
+      >
+        <CommentAvatar
+          name={name || '访客'}
+          candidates={avatarPreview}
+          src={isAdmin ? user?.avatar : undefined}
+          size={40}
+          alt=""
+          shape="circle"
+        />
+        <span className="comment-collapsed-input">
+          {noun === '留言' ? '进来和站长唠会嗑…' : `写下你的${noun}…`}
+        </span>
+      </button>
+    );
+  }
+
   return (
     <form onSubmit={handleFormSubmit}>
     <div className="comment-form" style={{ border: '1px solid var(--color-border, #eee)', marginTop: '24px' }}>
@@ -356,6 +386,15 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
 
         {/* Right side: user state */}
         <div style={{ fontSize: '12px', color: 'var(--color-text-dim)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          {collapsible && (
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              style={{ background: 'none', border: 'none', color: 'var(--color-text-dim)', cursor: 'pointer', fontSize: '12px', padding: 0 }}
+            >
+              收起
+            </button>
+          )}
           {isAdmin && (
             <>
               <span>以 <span style={{ color: 'var(--color-primary)', fontWeight: 600 }}>{name}</span> 的身份登录。</span>

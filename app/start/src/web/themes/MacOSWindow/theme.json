@@ -1,7 +1,7 @@
 {
   "id": "MacOSWindow",
   "name": "MacOS窗口",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "MacOS窗口 · 桌面底色上的圆角窗口，左侧会话侧栏与红黄绿三色灯、顶部 54px 工具栏与 ⌘K 搜索，右侧是干净的文章列表与长文阅读区；参考 zishu.me 的 macOS 窗口风格，支持浅色 / 深色 / 跟随系统",
   "author": "Utterlog",
   "screenshot": "screenshot.svg",
