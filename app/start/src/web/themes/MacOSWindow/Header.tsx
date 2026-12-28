@@ -10,9 +10,7 @@ import { formatDateInTimeZone } from '@/lib/timezone';
 import { postDateInput } from '@/lib/post-date';
 import {
   MacIcon,
-  cycleMacMode,
   excerptOf,
-  macModeLabel,
   useMacMode,
 } from './macos-shared';
 
@@ -102,7 +100,6 @@ export default function Header({
     window.location.href = `/search?q=${encodeURIComponent(q)}`;
   }, [query]);
 
-  const currentModeIcon = mode === 'dark' ? 'moon' : mode === 'light' ? 'sun' : 'desktop';
 
   const modal = searchOpen && typeof document !== 'undefined'
     ? createPortal(
@@ -199,15 +196,28 @@ export default function Header({
 
         <div className="mac-caption">{siteName}</div>
 
-        <button
-          type="button"
-          className="mac-tool-btn mac-theme-toggle"
-          title={`配色：${macModeLabel(mode)}（点击切换）`}
-          aria-label={`配色：${macModeLabel(mode)}，点击切换`}
-          onClick={() => setMode(cycleMacMode(mode))}
-        >
-          <MacIcon name={currentModeIcon} size={18} />
-        </button>
+        <div className="mac-theme-switch" role="group" aria-label="配色">
+          <button
+            type="button"
+            className="mac-tool-btn mac-theme-toggle"
+            title="浅色"
+            aria-label="浅色"
+            aria-pressed={mode === 'light'}
+            onClick={() => setMode('light')}
+          >
+            <MacIcon name="sun" size={18} />
+          </button>
+          <button
+            type="button"
+            className="mac-tool-btn mac-theme-toggle"
+            title="深色"
+            aria-label="深色"
+            aria-pressed={mode === 'dark'}
+            onClick={() => setMode('dark')}
+          >
+            <MacIcon name="moon" size={18} />
+          </button>
+        </div>
 
         <button
           type="button"

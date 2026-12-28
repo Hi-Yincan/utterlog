@@ -18,7 +18,7 @@ import { postDateInput } from '@/lib/post-date';
 
 /* ═══ 深浅模式状态机 ═══════════════════════════════════════════════ */
 
-export type MacMode = 'light' | 'dark' | 'system';
+export type MacMode = 'light' | 'dark';
 
 export const MAC_MODE_KEY = 'macos-mode';
 export const MAC_MODE_ATTR = 'macosMode';
@@ -26,14 +26,17 @@ const MAC_MODE_EVENT = 'macos-mode-change';
 
 export function applyMacMode(mode: MacMode) {
   if (typeof document === 'undefined') return;
-  const root = document.documentElement;
-  if (mode === 'system') delete root.dataset[MAC_MODE_ATTR];
-  else root.dataset[MAC_MODE_ATTR] = mode;
+  document.documentElement.dataset[MAC_MODE_ATTR] = mode;
 }
 
-/** 本地深浅偏好；system 表示跟随系统。 */
+function systemMacMode(): MacMode {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'light';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+/** 本地深浅偏好：只有浅色 / 深色两档，首次来访按浏览器深浅给个初始值。 */
 export function useMacMode() {
-  const [mode, setModeState] = useState<MacMode>('system');
+  const [mode, setModeState] = useState<MacMode>('light');
 
   useEffect(() => {
     let saved: string | null = null;
@@ -42,16 +45,16 @@ export function useMacMode() {
     } catch {
       saved = null;
     }
-    const next: MacMode = saved === 'light' || saved === 'dark' ? saved : 'system';
+    const next: MacMode = saved === 'light' || saved === 'dark' ? saved : systemMacMode();
     setModeState(next);
     applyMacMode(next);
     const syncMode = (event: Event) => {
       const changed = (event as CustomEvent<MacMode>).detail;
-      if (changed === 'light' || changed === 'dark' || changed === 'system') setModeState(changed);
+      if (changed === 'light' || changed === 'dark') setModeState(changed);
     };
     const syncStorage = (event: StorageEvent) => {
       if (event.key !== MAC_MODE_KEY) return;
-      const changed: MacMode = event.newValue === 'light' || event.newValue === 'dark' ? event.newValue : 'system';
+      const changed: MacMode = event.newValue === 'light' || event.newValue === 'dark' ? event.newValue : systemMacMode();
       setModeState(changed);
       applyMacMode(changed);
     };
@@ -75,16 +78,6 @@ export function useMacMode() {
   }, []);
 
   return { mode, setMode };
-}
-
-export function cycleMacMode(mode: MacMode): MacMode {
-  if (mode === 'system') return 'light';
-  if (mode === 'light') return 'dark';
-  return 'system';
-}
-
-export function macModeLabel(mode: MacMode) {
-  return mode === 'system' ? '跟随系统' : mode === 'light' ? '浅色' : '深色';
 }
 
 /* ═══ 线条图标（24px 描边，参考 zishu.me） ══════════════════════════ */

@@ -437,6 +437,18 @@ html[data-theme='MacOSWindow'] .mac-menu-toggle:hover {
   color: var(--mac-ink);
 }
 
+html[data-theme='MacOSWindow'] .mac-theme-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+html[data-theme='MacOSWindow'] .mac-theme-toggle[aria-pressed='true'] {
+  background: var(--mac-active);
+  color: var(--mac-ink);
+}
+
 html[data-theme='MacOSWindow'] .mac-caption {
   flex: 1;
   min-width: 0;
