@@ -68,6 +68,7 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
   const [editing, setEditing] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const emojiRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   // 身份框（非受控）：值由浏览器自动填充决定，React 不覆盖
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -85,6 +86,19 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, [showEmoji]);
+
+  // 留言板折叠表单：展开后点击表单外的任意位置即收起，草稿保留在组件状态里。
+  useEffect(() => {
+    if (!collapsible || !expanded) return;
+    const handler = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (formRef.current && target && formRef.current.contains(target)) return;
+      setShowEmoji(false);
+      setExpanded(false);
+    };
+    document.addEventListener('pointerdown', handler);
+    return () => document.removeEventListener('pointerdown', handler);
+  }, [collapsible, expanded]);
 
   const [hasCached, setHasCached] = useState(false);
   useEffect(() => {
@@ -369,7 +383,7 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
   }
 
   return (
-    <form onSubmit={handleFormSubmit}>
+    <form ref={formRef} onSubmit={handleFormSubmit}>
     <div className="comment-form" style={{ border: '1px solid var(--color-border, #eee)', marginTop: '24px' }}>
       {/* Header bar */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 16px', height: '60px', borderBottom: '1px solid var(--color-border, #eee)' }}>
