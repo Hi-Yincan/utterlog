@@ -1,3 +1,4 @@
+import { logAi, publicUsage } from '../ai/usage';
 import { aiCommentActions } from '../ai/actions';
 import { execChanged } from '../db/result';
 import { randomUUID } from 'node:crypto';
@@ -278,35 +279,6 @@ function excerptSection(excerpt: unknown) {
 function excerptBlock(excerpt: unknown) {
   const text = String(excerpt || '').trim();
   return text ? `文章主题：${text}\n` : '';
-}
-
-function usageToken(value: unknown) {
-  const n = Number(value || 0);
-  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
-}
-
-async function logAi(userId: number, provider: Record<string, unknown> | null, action: string, status: string, message: string, metadata: Record<string, unknown> = {}) {
-  const usage = metadata.usage && typeof metadata.usage === 'object' ? metadata.usage as Record<string, unknown> : {};
-  const promptTokens = usageToken(usage.prompt_tokens ?? usage.input_tokens);
-  const completionTokens = usageToken(usage.completion_tokens ?? usage.output_tokens);
-  const totalTokens = usageToken(usage.total_tokens) || promptTokens + completionTokens;
-  await exec(
-    `insert into ${table('ai_logs')} (user_id, provider, model, action, prompt_tokens, completion_tokens, total_tokens, status, message, metadata, created_at)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11)`,
-    [
-      userId || null,
-      provider?.slug || provider?.name || '',
-      provider?.model || '',
-      action,
-      promptTokens,
-      completionTokens,
-      totalTokens,
-      status,
-      message.slice(0, 1000),
-      JSON.stringify(metadata),
-      nowUnix(),
-    ],
-  ).catch(() => {});
 }
 
 function agentToolDef(name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []) {
@@ -712,8 +684,8 @@ async function callAiTextWithTools(messages: AgentMessage[], userId: number, onE
         const fallback = await callAiText(messages.filter((m) => typeof m.content === 'string').map((m) => ({ role: m.role, content: String(m.content || '') })), 'chat', userId);
         return fallback.content;
       }
-      const message = payload.error?.message || payload.error || `HTTP ${res.status}`;
-      await logAi(userId, provider, 'chat', 'error', String(message), { status: res.status, tool_calling: true });
+      const message = `AI 服务未能完成请求（HTTP ${res.status}）`;
+      await logAi(userId, provider, 'chat', 'error', { status: res.status });
       throw new Error(String(message));
     }
     const choice = payload.choices?.[0];
@@ -739,7 +711,7 @@ async function callAiTextWithTools(messages: AgentMessage[], userId: number, onE
       continue;
     }
     const content = String(msg.content || payload.choices?.[0]?.text || '').trim();
-    await logAi(userId, provider, 'chat', 'success', content, { usage: payload.usage || {}, tool_calling: hadToolCalls });
+    await logAi(userId, provider, 'chat', 'success', { usage: payload.usage });
     return content;
   }
   return '工具调用轮次过多，已停止。';
@@ -774,9 +746,9 @@ export async function callAiText(messages: { role: string; content: string }[], 
       const res = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
       const payload: any = await res.json().catch(() => ({}));
       if (!res.ok || payload.error) {
-        const message = payload.error?.message || payload.error || `HTTP ${res.status}`;
-        await logAi(userId, provider, action, 'error', String(message), { status: res.status });
-        errors.push(`[${provider.name || provider.slug || model}] ${message}`);
+        const message = `AI 服务未能完成请求（HTTP ${res.status}）`;
+        await logAi(userId, provider, action, 'error', { status: res.status });
+        errors.push(message);
         continue;
       }
       const content = isAnthropicEndpoint(endpoint)
@@ -784,16 +756,16 @@ export async function callAiText(messages: { role: string; content: string }[], 
         : String(payload.choices?.[0]?.message?.content || payload.choices?.[0]?.text || '').trim();
       if (!content) {
         const message = 'AI 返回内容为空';
-        await logAi(userId, provider, action, 'error', message, { status: res.status });
-        errors.push(`[${provider.name || provider.slug || model}] ${message}`);
+        await logAi(userId, provider, action, 'error', { status: res.status, code: 'empty_response' });
+        errors.push(message);
         continue;
       }
-      await logAi(userId, provider, action, 'success', content, { usage: payload.usage || {} });
+      await logAi(userId, provider, action, 'success', { usage: payload.usage });
       return { content, provider, usage: payload.usage || {} };
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'AI 请求失败';
-      await logAi(userId, provider, action, 'error', message);
-      errors.push(`[${provider.name || provider.slug || model}] ${message}`);
+    } catch {
+      const message = 'AI 服务连接失败';
+      await logAi(userId, provider, action, 'error', { code: 'unavailable' });
+      errors.push(message);
     }
   }
 
@@ -1012,11 +984,11 @@ async function callAiImage(prompt: string, userId: number, requestedSize = '') {
           ? await generateDashScopeImage(provider, prompt, size)
           : await generateOpenAiCompatImage(provider, prompt, size);
     const saved = await persistAiImage(generated.bytes, generated.mimeType || 'image/png', provider);
-    await logAi(userId, provider, 'image', 'success', saved.url, { flavor, size });
+    await logAi(userId, provider, 'image', 'success');
     return saved;
-  } catch (err) {
-    const message = err instanceof Error ? err.message : '图片生成失败';
-    await logAi(userId, provider, 'image', 'error', String(message));
+  } catch {
+    const message = '图片生成失败';
+    await logAi(userId, provider, 'image', 'error');
     throw new Error(String(message));
   }
 }
@@ -1198,13 +1170,16 @@ async function callEmbedding(text: string, userId: number) {
   });
   const payload: any = await res.json().catch(() => ({}));
   if (!res.ok || payload.error) {
-    const message = payload.error?.message || payload.error || `HTTP ${res.status}`;
-    await logAi(userId, provider, 'embedding', 'error', String(message));
+    const message = `AI 服务未能完成请求（HTTP ${res.status}）`;
+    await logAi(userId, provider, 'embedding', 'error', { status: res.status });
     throw new Error(String(message));
   }
   const embedding = payload.data?.[0]?.embedding || payload.embedding;
-  if (!Array.isArray(embedding) || embedding.length === 0) throw new Error('embedding provider 返回为空');
-  await logAi(userId, provider, 'embedding', 'success', `embedding:${embedding.length}`, { tokens: payload.usage || {} });
+  if (!Array.isArray(embedding) || embedding.length === 0) {
+    await logAi(userId, provider, 'embedding', 'error', { code: 'empty_response' });
+    throw new Error('embedding provider 返回为空');
+  }
+  await logAi(userId, provider, 'embedding', 'success', { usage: payload.usage });
   return embedding.map((value: unknown) => Number(value)).filter((value: number) => Number.isFinite(value));
 }
 
@@ -1321,7 +1296,7 @@ async function testAiProviderPayload(value: unknown, userId: number) {
     throw new AiServiceError(400, 'BAD_REQUEST', '端点、模型和 API Key 为必填项');
   }
   if (providerType === 'image') {
-    await logAi(userId, { endpoint, model, slug: 'test' }, 'test-image', 'success', 'image provider config checked');
+    await logAi(userId, { endpoint, model, slug: 'test' }, 'test-image', 'success');
     return { ok: true, content: '图片提供商已完成本地配置校验；为避免触发生成计费，测试连接不会请求图片生成端点。', model };
   }
   try {
@@ -1345,26 +1320,27 @@ async function testAiProviderPayload(value: unknown, userId: number) {
     });
     const result: any = await response.json().catch(() => ({}));
     if (!response.ok || result.error) {
-      const message = String(result.error?.message || result.error || `HTTP ${response.status}`);
-      await logAi(userId, { endpoint, model, slug: 'test' }, `test-${providerType}`, 'error', message);
+      const message = `AI 测试请求失败（HTTP ${response.status}）`;
+      await logAi(userId, { endpoint, model, slug: 'test' }, `test-${providerType}`, 'error', { status: response.status });
       throw new AiServiceError(400, 'API_ERROR', message);
     }
     if (providerType === 'embedding') {
       const embedding = result.data?.[0]?.embedding || result.embedding;
       if (!Array.isArray(embedding) || embedding.length === 0) {
         const message = 'embedding provider 返回为空';
-        await logAi(userId, { endpoint, model, slug: 'test' }, 'test-embedding', 'error', message);
+        await logAi(userId, { endpoint, model, slug: 'test' }, 'test-embedding', 'error', { code: 'empty_response' });
         throw new AiServiceError(400, 'API_ERROR', message);
       }
-      await logAi(userId, { endpoint, model, slug: 'test' }, 'test-embedding', 'success', `embedding:${embedding.length}`);
+      await logAi(userId, { endpoint, model, slug: 'test' }, 'test-embedding', 'success', { usage: result.usage });
       return { ok: true, content: `Embedding OK (${embedding.length} dimensions)`, model };
     }
     const content = result.content?.[0]?.text || result.choices?.[0]?.message?.content || result.choices?.[0]?.text || '';
-    await logAi(userId, { endpoint, model, slug: 'test' }, 'test-text', 'success', String(content || 'OK'));
+    await logAi(userId, { endpoint, model, slug: 'test' }, 'test-text', 'success', { usage: result.usage });
     return { ok: true, content: String(content || 'OK'), model };
   } catch (error) {
     if (error instanceof AiServiceError) throw error;
-    throw new AiServiceError(400, 'CONNECTION_ERROR', error instanceof Error ? error.message : 'AI 连接失败');
+    await logAi(userId, { model, slug: 'test' }, `test-${providerType}`, 'error', { code: 'unavailable' });
+    throw new AiServiceError(400, 'CONNECTION_ERROR', 'AI 连接失败');
   }
 }
 
@@ -1373,11 +1349,11 @@ export async function aiGetActionPayload(action: string, userId: number, searchP
     const { page, perPage, offset } = pageParams(searchParams);
     const total = await one<{ count: string }>(`select count(*)::text as count from ${table('ai_logs')}`).catch(() => null);
     const rows = await many<Record<string, unknown>>(
-      `select * from ${table('ai_logs')} order by created_at desc, id desc limit $1 offset $2`,
+      `select id, user_id, provider, model, action, prompt_tokens, completion_tokens, total_tokens, status, message, metadata, created_at from ${table('ai_logs')} order by created_at desc, id desc limit $1 offset $2`,
       [perPage, offset],
     ).catch(() => []);
     const count = Number(total?.count || 0);
-    return { data: rows, pagination: { total: count, page, per_page: perPage, total_pages: Math.ceil(count / perPage) } };
+    return { data: rows.map(publicUsage), pagination: { total: count, page, per_page: perPage, total_pages: Math.ceil(count / perPage) } };
   }
   if (action === 'stats') {
     // 不按 user_id 过滤：自动跑的那几类（comment-audit / comment-reply / reader-chat /

@@ -1,30 +1,12 @@
+import { logAi } from '../ai/usage';
 import { table } from '../config';
-import { exec, many, nowUnix, one } from '../db/helpers';
+import { many, one } from '../db/helpers';
 import { assertPublicHttpUrl } from '../http/public-url';
 
 async function activeEmbeddingProvider() {
   return one<Record<string, unknown>>(
     `select * from ${table('ai_providers')} where type = 'embedding' and is_active = true order by is_default desc, sort_order asc, id asc limit 1`,
   ).catch(() => null);
-}
-
-async function logAiEvent(provider: Record<string, unknown> | null, action: string, status: string, message: string, metadata: Record<string, unknown> = {}) {
-  const usage = ((metadata.usage || metadata.tokens) && typeof (metadata.usage || metadata.tokens) === 'object')
-    ? (metadata.usage || metadata.tokens) as Record<string, unknown>
-    : {};
-  const tokenValue = (value: unknown) => {
-    const count = Number(value || 0);
-    return Number.isFinite(count) && count > 0 ? Math.trunc(count) : 0;
-  };
-  const promptTokens = tokenValue(usage.prompt_tokens ?? usage.input_tokens);
-  const completionTokens = tokenValue(usage.completion_tokens ?? usage.output_tokens);
-  const totalTokens = tokenValue(usage.total_tokens) || promptTokens + completionTokens;
-  await exec(
-    `insert into ${table('ai_logs')} (user_id, provider, model, action, prompt_tokens, completion_tokens, total_tokens, status, message, metadata, created_at)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11)`,
-    [null, provider?.slug || provider?.name || '', provider?.model || '', action, promptTokens, completionTokens,
-      totalTokens, status, message.slice(0, 1000), JSON.stringify(metadata), nowUnix()],
-  ).catch(() => {});
 }
 
 /**
@@ -96,7 +78,7 @@ async function requestEmbedding(provider: Record<string, unknown>, text: string)
     await assertPublicHttpUrl(endpoint);
   } catch {
     // 地址不合法（内网 / 解析不了 / 不是 http）—— 不发请求。
-    await logAiEvent(provider, 'search-embedding', 'error', 'embedding provider endpoint is not allowed');
+    await logAi(0, provider, 'search-embedding', 'error', { code: 'blocked_endpoint' });
     return null;
   }
   const timeoutMs = Math.min(Math.max(5_000, Number(provider.timeout || 30) * 1000), EMBEDDING_TIMEOUT_CAP_MS);
@@ -105,16 +87,22 @@ async function requestEmbedding(provider: Record<string, unknown>, text: string)
     headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({ model, input: text }),
     signal: AbortSignal.timeout(timeoutMs),
-  });
+  }).catch(() => null);
+  if (!response) {
+    await logAi(0, provider, 'search-embedding', 'error', { code: 'unavailable' });
+    return null;
+  }
   const payload: any = await response.json().catch(() => ({}));
   if (!response.ok || payload.error) {
-    const message = payload.error?.message || payload.error || `HTTP ${response.status}`;
-    await logAiEvent(provider, 'search-embedding', 'error', String(message));
+    await logAi(0, provider, 'search-embedding', 'error', { status: response.status });
     return null;
   }
   const embedding = payload.data?.[0]?.embedding || payload.embedding;
-  if (!Array.isArray(embedding) || embedding.length === 0) return null;
-  await logAiEvent(provider, 'search-embedding', 'success', `embedding:${embedding.length}`, { tokens: payload.usage || {} });
+  if (!Array.isArray(embedding) || embedding.length === 0) {
+    await logAi(0, provider, 'search-embedding', 'error', { code: 'empty_response' });
+    return null;
+  }
+  await logAi(0, provider, 'search-embedding', 'success', { usage: payload.usage });
   const values = embedding.map((value: unknown) => Number(value)).filter((value: number) => Number.isFinite(value));
   return values.length ? `[${values.join(',')}]` : null;
 }

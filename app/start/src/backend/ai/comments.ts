@@ -1,3 +1,4 @@
+import { logAi } from './usage';
 import { table } from '../config';
 import { exec, intParam, nowUnix, one } from '../db/helpers';
 import { optionValue } from '../db/options';
@@ -92,25 +93,6 @@ async function activeAiProvider(type = 'text', purpose = '') {
   );
 }
 
-async function logAi(provider: Record<string, unknown> | null, action: string, status: string, message: string, metadata: Record<string, unknown> = {}) {
-  // token 三列要写：另外两处写 ai_logs 的地方（routes/ai.ts、services/search.ts）
-  // 都解析了 usage，只有这里漏了，导致后台「总 Token 消耗」里评论审核和自动回复
-  // 恒为 0 —— 而这两类是唯一自动触发、唯一会失控烧钱的调用。
-  const usage = (metadata.usage || {}) as Record<string, unknown>;
-  const promptTokens = Number(usage.prompt_tokens ?? usage.input_tokens ?? 0) || 0;
-  const completionTokens = Number(usage.completion_tokens ?? usage.output_tokens ?? 0) || 0;
-  await exec(
-    `insert into ${table('ai_logs')} (user_id, provider, model, action, prompt_tokens, completion_tokens, total_tokens, status, message, metadata, created_at)
-     values (null,$1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)`,
-    [
-      provider?.slug || provider?.name || '', provider?.model || '', action,
-      promptTokens, completionTokens,
-      Number(usage.total_tokens ?? 0) || promptTokens + completionTokens,
-      status, message.slice(0, 1000), JSON.stringify(metadata), nowUnix(),
-    ],
-  ).catch(() => {});
-}
-
 /**
  * 评论侧的 AI 调用。
  *
@@ -122,7 +104,7 @@ async function logAi(provider: Record<string, unknown> | null, action: string, s
 async function callAiText(messages: { role: string; content: string }[], action: string) {
   const provider = await activeAiProvider('text', aiPurposeForAction(action));
   if (!provider) {
-    await logAi(null, action, 'error', '未配置启用的文本 AI 提供商', {});
+    await logAi(0, null, action, 'error', { code: 'not_configured' });
     console.warn(`[ai] ${action} 跳过：未配置启用的文本 AI 提供商`);
     throw new Error('未配置启用的文本 AI 提供商');
   }
@@ -148,31 +130,26 @@ async function callAiText(messages: { role: string; content: string }[], action:
   let res: Response;
   try {
     res = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
-  } catch (err) {
-    // 超时和网络错误走这里 —— 原来这一条完全静默
-    const message = err instanceof Error ? err.message : String(err);
-    await logAi(provider, action, 'error', `请求失败：${message}`, { timeout });
-    console.warn(`[ai] ${action} 请求失败:`, message);
-    throw err;
+  } catch {
+    await logAi(0, provider, action, 'error', { code: 'unavailable' });
+    throw new Error('AI 服务连接失败');
   }
 
   const payload: any = await res.json().catch(() => ({}));
   if (!res.ok || payload.error) {
-    const message = payload.error?.message || payload.error || `HTTP ${res.status}`;
-    await logAi(provider, action, 'error', String(message), { status: res.status });
-    console.warn(`[ai] ${action} 返回错误:`, String(message));
-    throw new Error(String(message));
+    await logAi(0, provider, action, 'error', { status: res.status });
+    throw new Error('AI 请求失败');
   }
   const content = isAnthropicEndpoint(endpoint)
     ? (payload.content || []).map((part: any) => part.text || '').join('\n').trim()
     : String(payload.choices?.[0]?.message?.content || payload.choices?.[0]?.text || '').trim();
   // 空返回按失败记：原来照样记 success，接上「空回复也能发布」就会发出一条只有徽章的评论
   if (!content) {
-    await logAi(provider, action, 'error', '模型返回空内容', { usage: payload.usage || {} });
+    await logAi(0, provider, action, 'error', { usage: payload.usage, code: 'empty_response' });
     console.warn(`[ai] ${action} 模型返回空内容`);
     throw new Error('模型返回空内容');
   }
-  await logAi(provider, action, 'success', content, { usage: payload.usage || {} });
+  await logAi(0, provider, action, 'success', { usage: payload.usage });
   return content;
 }
 
@@ -267,11 +244,8 @@ export async function logAuditDecision(
   audit: { passed: boolean; confidence: number; reason: string } | null,
   finalStatus: string,
 ) {
-  const verdict = !audit ? '未判定' : audit.passed ? '通过' : '不通过';
-  const detail = audit ? `置信度 ${audit.confidence}${audit.reason ? `，理由：${audit.reason}` : ''}` : '模型未给出可用结论';
-  await logAi(null, 'comment-audit-decision', audit && !audit.passed ? 'error' : 'success',
-    `评论 #${commentId} 审核${verdict}（${detail}）→ 最终状态 ${finalStatus}`,
-    { comment_id: commentId, passed: audit?.passed ?? null, confidence: audit?.confidence ?? null, final_status: finalStatus });
+  await logAi(0, null, 'comment-audit-decision', audit && !audit.passed ? 'error' : 'success',
+    { code: 'reviewed', comment_id: commentId, passed: audit?.passed ?? null, confidence: audit?.confidence ?? null, final_status: finalStatus });
 }
 
 export async function auditCommentContent(content: string): Promise<AiAuditResult | null> {
@@ -280,7 +254,7 @@ export async function auditCommentContent(content: string): Promise<AiAuditResul
   const raw = await callAiText([{ role: 'user', content: prompt }], 'comment-audit');
   const result = parseAuditResult(raw);
   if (!result) {
-    console.warn('[ai-audit] 无法解析模型返回，按未审核处理:', raw.slice(0, 200));
+    console.warn('[ai-audit] 无法解析模型返回，按未审核处理');
     return null;
   }
   const threshold = Math.max(0, Math.min(1, Number(await optionValue('ai_comment_audit_threshold', '0.8')) || 0.8));
@@ -419,10 +393,10 @@ export async function enqueueAiCommentReply(input: {
         console.warn(`[ai-reply] 队列 #${queueId} 已被人工处理，跳过自动发布`);
       }
     }
-  } catch (err) {
+  } catch {
     await exec(
       `update ${table('ai_comment_queue')} set status = 'error', error_msg = $1 where id = $2`,
-      [err instanceof Error ? err.message.slice(0, 500) : 'AI 回复生成失败', queueId],
+      ['AI 回复生成失败', queueId],
     ).catch(() => {});
   }
 }

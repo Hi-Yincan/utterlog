@@ -131,8 +131,13 @@ describe('AI 的可观测性', () => {
     expect(stats).not.toMatch(/from \$\{table\('ai_logs'\)\} where user_id/);
   });
 
-  test('评论侧的 logAi 会写 token 三列', () => {
-    const src = sourceOf('backend/ai/comments.ts');
+  test('校稿、评论与向量检索共用脱敏日志，保留 token 三列', () => {
+    for (const module of ['backend/routes/ai.ts', 'backend/ai/comments.ts', 'backend/services/search.ts']) {
+      const source = sourceOf(module);
+      expect(source).toContain('await logAi(');
+      expect(source).not.toContain("insert into ${table('ai_logs')}");
+    }
+    const src = sourceOf('backend/ai/usage.ts');
     const logAi = src.slice(src.indexOf('async function logAi'), src.indexOf('async function logAi') + 1200);
     for (const col of ['prompt_tokens', 'completion_tokens', 'total_tokens']) {
       expect(logAi).toContain(col);

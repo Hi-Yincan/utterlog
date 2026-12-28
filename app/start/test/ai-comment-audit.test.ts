@@ -19,6 +19,8 @@ const NOW = 1_800_000_000;
 
 let options: Record<string, string> = {};
 let aiRawResponse = '';
+let providerRejects = false;
+const usageRows: unknown[][] = [];
 let aiShouldThrow: Error | null = null;
 let insertedStatus = '';
 /** 模型被调用的次数 —— 用它确认「审核到底跑没跑」。 */
@@ -38,7 +40,7 @@ mock.module('../src/backend/db/options', () => ({
 mock.module('../src/backend/db/helpers', () => ({
   one: async (sql: string) => {
     if (sql.includes('ai_providers')) {
-      return aiShouldThrow ? null : { id: 1, endpoint: 'https://api.example.com/v1/chat', model: 'gpt', api_key: 'k', timeout: 30 };
+      return { id: 1, endpoint: 'https://api.example.com/v1/chat', model: 'gpt', api_key: 'k', timeout: 30 };
     }
     if (sql.includes('from') && sql.includes('posts')) return { id: 31, title: 'T', slug: 's', allow_comment: true };
     if (sql.includes('count(*)')) {
@@ -55,7 +57,10 @@ mock.module('../src/backend/db/helpers', () => ({
     }
     return [];
   },
-  exec: async () => ({ count: 1 }),
+  exec: async (query: string, values: unknown[]) => {
+    if (query.includes('ai_logs')) usageRows.push(values);
+    return { count: 1 };
+  },
   nowUnix: () => NOW,
   intParam: (v: string | undefined, f = 0) => Number(v ?? f) || f,
   pageParams: () => ({ page: 1, perPage: 20 }),
@@ -130,6 +135,7 @@ globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => 
   aiCalls += 1;
   lastRequestBody = String(init?.body || '');
   if (aiShouldThrow) throw aiShouldThrow;
+  if (providerRejects) return Response.json({ error: { message: aiRawResponse } }, { status: 502 });
   return new Response(JSON.stringify({ choices: [{ message: { content: aiRawResponse } }] }), { status: 200 });
 }) as typeof fetch;
 
@@ -140,10 +146,29 @@ beforeEach(() => {
   options = { ai_comment_audit_enabled: 'true' };
   aiRawResponse = '';
   aiShouldThrow = null;
+  providerRejects = false;
+  usageRows.length = 0;
   insertedStatus = '';
   aiCalls = 0;
   lastRequestBody = '';
   approvedEmailCount = '0';
+});
+
+describe('业务链路只写受控用量', () => {
+  for (const outcome of ['success', 'rejected', 'timeout']) {
+    test(outcome, async () => {
+      const privateText = '仅供作者查看 https://local.invalid/a sk-secret-key';
+      aiRawResponse = JSON.stringify({ passed: false, confidence: 0.95, reason: privateText });
+      aiShouldThrow = outcome === 'timeout' ? new Error(privateText) : null;
+      providerRejects = outcome === 'rejected';
+      const result = await auditCommentContent(privateText).catch((e: Error) => e.message);
+      if (outcome !== 'success') expect(String(result)).not.toContain('sk-secret');
+      expect(usageRows).toHaveLength(1);
+      const logged = JSON.stringify(usageRows);
+      expect(logged).not.toMatch(/仅供作者|sk-secret|https|reason|api_key/);
+      expect(usageRows[0]?.[8]).toBe(({ success: 'ok', rejected: 'provider_error', timeout: 'unavailable' })[outcome]);
+    });
+  }
 });
 
 describe('模型输出的容错', () => {

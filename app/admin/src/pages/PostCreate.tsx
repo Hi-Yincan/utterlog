@@ -12,12 +12,13 @@ import {
 import { SaveButton } from '@/components/ui/save-button';
 import {
   Sparkles, Loader2, CloudUpload, X, PenLine,
-  WandSparkles, UserRound, Smile, Shrink, Expand, AlignLeft, Search, Code, ListTree,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { firstMarkdownH1, resolveMarkdownTitle } from '@/lib/markdown';
 
+import { Proofread } from '@/components/editor/Proofread';
+import { useReviewText } from '@/components/editor/useReviewText';
 import MarkdownEditor from '@/components/editor/MarkdownEditor';
 import { adminDateYMDHM } from '@/lib/timezone';
 import FootprintEditor, { type FootprintFormValue, normalizeFootprintsForPayload } from '@/components/FootprintEditor';
@@ -61,7 +62,8 @@ export default function CreatePostPage() {
   const coverFileRef = useRef<HTMLInputElement>(null);
 
   const [title, setTitle] = useState('');
-  const [content, setContent] = useState('');
+  const editor = useReviewText();
+  const { content, setContent } = editor;
   const [slug, setSlug] = useState('');
   const [coverUrl, setCoverUrl] = useState('');
   const [categoryId, setCategoryId] = useState<number | ''>('');
@@ -76,9 +78,6 @@ export default function CreatePostPage() {
   const [footprintsEnabled, setFootprintsEnabled] = useState(false);
   const [footprints, setFootprints] = useState<FootprintFormValue[]>([]);
   const [coverUploading, setCoverUploading] = useState(false);
-  const [showAiModal, setShowAiModal] = useState(false);
-  const [aiProcessing, setAiProcessing] = useState(false);
-  const [aiResult, setAiResult] = useState('');
   const [slugLoading, setSlugLoading] = useState(false);
   const [excerptLoading, setExcerptLoading] = useState(false);
   const [tagsLoading, setTagsLoading] = useState(false);
@@ -251,6 +250,7 @@ export default function CreatePostPage() {
               </div>
               <div className="border border-border bg-card">
                 <MarkdownEditor
+                  textareaRef={editor.area}
                   value={content}
                   onChange={setContent}
                   minHeight="360px"
@@ -261,6 +261,7 @@ export default function CreatePostPage() {
           ) : (
             <div className="flex-1 overflow-hidden">
               <MarkdownEditor
+                textareaRef={editor.area}
                 value={content}
                 onChange={(val) => {
                   if (!title.trim()) {
@@ -313,15 +314,7 @@ export default function CreatePostPage() {
                 {t('admin.common.back', '返回')}
               </Button>
             </div>
-            {aiFlags.polish && (
-              <Button
-                variant="outline"
-                className="w-full gap-1.5 border-primary text-primary hover:bg-primary hover:text-primary-foreground"
-                onClick={() => setShowAiModal(true)}
-              >
-                <Sparkles /> {t('admin.postEditor.aiProcessArticle', 'AI 处理文章')}
-              </Button>
-            )}
+            {aiFlags.polish && <Proofread editor={editor} />}
           </div>
 
           {/* Settings */}
@@ -608,110 +601,6 @@ export default function CreatePostPage() {
               </div>
             ))}
           </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* AI Processing Modal */}
-      {/* 处理中也允许关闭：/ai/polish 没有超时，卡住时把用户锁在模态里没有逃生出口。
-          关掉只是不看结果，请求继续跑完自然丢弃。 */}
-      <Dialog open={showAiModal} onOpenChange={setShowAiModal}>
-        <DialogContent className="flex max-h-[80vh] w-140 max-w-[90vw] flex-col gap-0 p-0">
-          <DialogHeader className="border-b border-border px-5 py-4">
-            <DialogTitle className="flex items-center gap-1.5 text-sm-plus">
-              <Sparkles className="size-4" /> {t('admin.postEditor.aiProcessArticle', 'AI 处理文章')}
-            </DialogTitle>
-          </DialogHeader>
-
-          <div className="border-b border-border px-5 py-4">
-            <p className="mb-3 text-xs text-muted-foreground">{t('admin.postEditor.aiProcessHint', '选择 AI 处理方式，处理完成后可预览并插入到编辑器')}</p>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { key: 'polish', label: t('admin.postEditor.aiAction.polish', '润色优化'), icon: WandSparkles, prompt: 'Proofread and lightly polish this Markdown article. Preserve facts, meaning, tone, language, code blocks, links, images, front matter, technical terms, and version numbers. Fix only clear grammar, spelling, punctuation, spacing, and structure issues. Do not add or remove information. Output only the complete Markdown:' },
-                { key: 'formal', label: t('admin.postEditor.aiAction.formal', '正式风格'), icon: UserRound, prompt: 'Rewrite this article in a clear, professional tone. Preserve all facts, meaning, structure, links, images, code blocks, technical terms, and the original language. Do not invent information. Output only the complete Markdown:' },
-                { key: 'casual', label: t('admin.postEditor.aiAction.casual', '轻松风格'), icon: Smile, prompt: 'Rewrite this article in a natural, friendly, conversational tone. Preserve all facts, meaning, structure, links, images, code blocks, technical terms, and the original language. Do not invent information. Output only the complete Markdown:' },
-                { key: 'concise', label: t('admin.postEditor.aiAction.concise', '精简压缩'), icon: Shrink, prompt: 'Shorten this article while preserving its core facts, conclusions, necessary context, links, images, code blocks, and the original language. Remove repetition, not essential information. Output only the complete Markdown:' },
-                { key: 'expand', label: t('admin.postEditor.aiAction.expand', '扩展丰富'), icon: Expand, prompt: 'Expand this article only where useful by clarifying existing ideas and adding practical detail without inventing facts. Preserve the original language and all existing links, images, code blocks, and technical terms. Output only the complete Markdown:' },
-                { key: 'format', label: t('admin.postEditor.aiAction.format', '智能排版'), icon: AlignLeft, prompt: `Reformat this article for readability in Markdown without changing its meaning or removing information. Add a clear H2/H3 hierarchy only where the structure is implied, use lists for parallel items, tables for genuine comparisons, and blockquotes for existing quotations. Preserve front matter, links, images, code blocks, HTML, technical terms, and the original language. Output only the complete Markdown:` },
-                { key: 'seo', label: t('admin.postEditor.aiAction.seo', 'SEO 优化'), icon: Search, prompt: 'Improve this article for SEO without inventing facts or changing its meaning. Clarify heading hierarchy, make key terms natural, improve the opening context, and suggest image alt text only when appropriate. Preserve the original language, links, images, code blocks, and technical terms. Output only the complete Markdown:' },
-                { key: 'html2md', label: 'HTML→MD', icon: Code, prompt: 'Convert this HTML content to clean Markdown. Preserve every piece of content, heading hierarchy, links, images, tables, code blocks, and meaningful attributes. Remove presentation-only markup. Output only the Markdown:' },
-                { key: 'toc', label: t('admin.postEditor.aiAction.toc', '生成目录'), icon: ListTree, prompt: 'Create a concise Markdown table of contents from the article headings, then return the complete article with a consistent heading hierarchy. Preserve all original content, links, images, code blocks, technical terms, and language. Output the TOC first and nothing else:' },
-              ].map(item => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.key}
-                    disabled={aiProcessing}
-                    onClick={async () => {
-                      if (!content.trim()) { toast.error(t('admin.postEditor.toast.fillContentFirst', '请先填写内容')); return; }
-                      setAiProcessing(true);
-                      setAiResult('');
-                      try {
-                        const text = content.length > 3000 ? content.slice(0, 3000) : content;
-                        const r: any = await api.post('/ai/format', { content: item.prompt + '\n\n' + text });
-                        if (r.data?.content || r.content) {
-                          setAiResult(r.data?.content || r.content);
-                        } else {
-                          toast.error(t('admin.postEditor.toast.processFailed', '处理失败'));
-                        }
-                      } catch { toast.error(t('admin.postEditor.toast.aiUnavailable', 'AI 服务不可用')); }
-                      setAiProcessing(false);
-                    }}
-                    className="flex flex-col items-center gap-1 border border-border bg-muted p-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary disabled:cursor-wait disabled:opacity-50"
-                  >
-                    <Icon className="size-4.5" />
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Result */}
-          <div className="min-h-37.5 flex-1 overflow-auto px-5 py-4">
-            {aiProcessing && (
-              <div className="flex items-center justify-center gap-2 py-10 text-xs-plus text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" /> {t('admin.postEditor.aiProcessing', 'AI 处理中…')}
-              </div>
-            )}
-            {aiResult && !aiProcessing && (
-              <pre className="m-0 max-h-75 overflow-auto whitespace-pre-wrap break-words bg-muted p-3 font-mono text-xs leading-relaxed text-foreground">
-                {aiResult}
-              </pre>
-            )}
-            {!aiResult && !aiProcessing && (
-              <p className="py-10 text-center text-xs-plus text-muted-foreground">
-                {t('admin.postEditor.aiEmptyHint', '选择上方处理方式，AI 将处理你的文章内容')}
-              </p>
-            )}
-          </div>
-
-          {/* Actions */}
-          {aiResult && !aiProcessing && (
-            <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
-              <Button variant="outline" onClick={() => {
-                navigator.clipboard.writeText(aiResult);
-                toast.success(t('admin.postEditor.toast.copied', '已复制到剪贴板'));
-              }}>
-                {t('admin.common.copy', '复制')}
-              </Button>
-              <Button variant="outline" onClick={() => {
-                setContent(content + '\n\n' + aiResult);
-                setShowAiModal(false);
-                setAiResult('');
-                toast.success(t('admin.postEditor.toast.appended', '已追加到内容末尾'));
-              }}>
-                {t('admin.postEditor.append', '追加')}
-              </Button>
-              <Button onClick={() => {
-                setContent(aiResult);
-                setShowAiModal(false);
-                setAiResult('');
-                toast.success(t('admin.postEditor.toast.replaced', '已替换内容'));
-              }}>
-                {t('admin.postEditor.replaceContent', '替换内容')}
-              </Button>
-            </div>
-          )}
         </DialogContent>
       </Dialog>
     </>

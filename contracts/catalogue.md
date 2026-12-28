@@ -337,7 +337,7 @@
 | [`POST /api/v1/ai/batch-stop`](../app/start/src/routes/api/v1/ai/$action.ts) | 停止批处理 | 管理员 | JSON | [后台·AiSettings.tsx](../app/admin/src/pages/AiSettings.tsx) |
 | [`POST /api/v1/ai/batch-summary`](../app/start/src/routes/api/v1/ai/$action.ts) | 批量生成摘要 | 管理员 | JSON | — |
 | [`POST /api/v1/ai/cover`](../app/start/src/routes/api/v1/ai/$action.ts) | 生成封面 | 管理员 | JSON | [后台·PostCreate.tsx](../app/admin/src/pages/PostCreate.tsx)、[后台·PostEdit.tsx](../app/admin/src/pages/PostEdit.tsx) |
-| [`POST /api/v1/ai/format`](../app/start/src/routes/api/v1/ai/$action.ts) | 整理格式 | 管理员 | JSON | [后台·PostCreate.tsx](../app/admin/src/pages/PostCreate.tsx)、[后台·PostEdit.tsx](../app/admin/src/pages/PostEdit.tsx) |
+| [`POST /api/v1/ai/format`](../app/start/src/routes/api/v1/ai/$action.ts) | 整理格式 | 管理员 | JSON | [后台·Proofread.tsx](../app/admin/src/components/editor/Proofread.tsx) |
 | [`POST /api/v1/ai/generate-image`](../app/start/src/routes/api/v1/ai/$action.ts) | 生成图片 | 管理员 | JSON | — |
 | [`GET /api/v1/ai/logs`](../app/start/src/routes/api/v1/ai/$action.ts) | 调用日志 | 管理员 | JSON | [后台·AiLogs.tsx](../app/admin/src/pages/AiLogs.tsx) |
 | [`GET /api/v1/ai/providers`](../app/start/src/routes/api/v1/ai/providers.ts) | 列出模型提供商 | 管理员 | JSON | [后台·AiSettings.tsx](../app/admin/src/pages/AiSettings.tsx) |

@@ -343,6 +343,7 @@ function ToolbarDropdown({
 
 /* ── component ── */
 interface MarkdownEditorProps {
+  textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -516,6 +517,7 @@ function SafePreview({ value }: { value: string }) {
 }
 
 export default function MarkdownEditor({
+  textareaRef,
   value,
   onChange,
   placeholder,
@@ -525,7 +527,8 @@ export default function MarkdownEditor({
   onInsertContent,
 }: MarkdownEditorProps) {
   const { t } = useI18n();
-  const taRef = useRef<HTMLTextAreaElement>(null);
+  const localRef = useRef<HTMLTextAreaElement>(null);
+  const taRef = textareaRef ?? localRef;
   const headingBtnRef = useRef<HTMLButtonElement>(null);
   const colorBtnRef = useRef<HTMLButtonElement>(null);
   const codeLangBtnRef = useRef<HTMLButtonElement>(null);
