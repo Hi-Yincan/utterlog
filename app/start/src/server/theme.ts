@@ -88,14 +88,19 @@ let snapshot: ThemeSnapshot | null = null;
 let snapshotPending: Promise<ThemeSnapshot> | null = null;
 
 async function loadThemeSnapshot(): Promise<ThemeSnapshot> {
-  const [opts, categories, tags, stats, ownerData] = await Promise.all([
+  const [opts, allCategories, tags, stats, ownerData] = await Promise.all([
     getOptionsMap(),
     // 只取白名单里的列：整行 18 列里有一多半前台一处都不读。
-    listMetas('category', false, THEME_CATEGORY_FIELDS),
+    // 空分类也取回来：后台新建但还没发文章的分类（比如 HGC）需要在前台
+    // 分类筛选里出现，只把空的系统「默认分类」挡掉。
+    listMetas('category', true, THEME_CATEGORY_FIELDS),
     listMetas('tag', false, THEME_TAG_FIELDS),
     archiveStatsPayload(),
     getOwnerPublic(),
   ]);
+  const categories = allCategories.filter((category: any) => (
+    Number(category.count) > 0 || String(category.slug || '').toLowerCase() !== 'default'
+  ));
   return { at: Date.now(), opts: { ...opts }, categories, tags, stats, owner: ownerData };
 }
 
