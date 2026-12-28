@@ -1,4 +1,4 @@
-import { createRouter } from '@tanstack/react-router';
+import { createRouter, defaultParseSearch, defaultStringifySearch } from '@tanstack/react-router';
 import { routeTree } from './routeTree.gen';
 import RoutePending from './components/RoutePending';
 import { homePagePathRewrite } from './lib/home-pagination';
@@ -9,7 +9,22 @@ export function getRouter() {
     // 首页分页：地址栏是 /page/2，router 内部仍是 '/' + ?page=2。
     // 详见 lib/home-pagination.ts —— 这是「翻页不重挂布局」的全部机关。
     rewrite: homePagePathRewrite,
+    // 表单里的 q 始终是文本，保留年份、长编号和引号。页码等参数仍按路由默认规则处理。
+    parseSearch(raw) {
+      const search = defaultParseSearch(raw);
+      if ('q' in search) search.q = new URLSearchParams(raw).get('q') ?? '';
+      return search;
+    },
+    stringifySearch(search) {
+      const raw = defaultStringifySearch(search);
+      if (typeof search.q !== 'string') return raw;
+      const params = new URLSearchParams(raw);
+      params.set('q', search.q);
+      return `?${params}`;
+    },
     scrollRestoration: true,
+    // 窗口内的正文独立滚动。新导航回到顶端，后退仍由路由还原之前的位置。
+    scrollToTopSelectors: ['[data-scroll-restoration-id="mac-main"]'],
     defaultPreload: 'intent',
     // 悬停/聚焦 50ms 就开始预取，命中后点击基本是即时的。
     defaultPreloadDelay: 50,

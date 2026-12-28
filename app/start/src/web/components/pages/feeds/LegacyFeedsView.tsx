@@ -10,7 +10,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import api from '@/lib/api';
+import { useThemeContext } from '@/lib/theme-context';
 import PageTitle from '@/components/blog/PageTitle';
+import LoadError from '@/components/blog/LoadError';
 import { formatRelativeTime } from '@/lib/relative-time';
 
 interface FeedItem {
@@ -63,6 +65,9 @@ type FeedStats = { rss_count: number; count_total: number; last_fetched_at: numb
 type FeedSort = 'latest' | 'hot';
 
 export default function LegacyFeedsView() {
+  const { theme } = useThemeContext();
+  const isMacWindow = theme.name === 'MacOSWindow';
+  const requestId = useRef(0);
   const [items, setItems] = useState<FeedItem[]>([]);
   const [sort, setSort] = useState<FeedSort>('latest');
   // 订阅源数 / 总文章数 / 最后抓取时间。标题栏原本只显示 items.length，
@@ -70,6 +75,7 @@ export default function LegacyFeedsView() {
   const [stats, setStats] = useState<FeedStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [failedPage, setFailedPage] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   // After the first auto-load past page 1, subsequent page increments
@@ -124,10 +130,13 @@ export default function LegacyFeedsView() {
   }, [autoLoadExhausted, hasMore, loading, loadingMore, page, sort]);
 
   const loadFeeds = async (targetPage: number, reset: boolean, sortMode: FeedSort = sort) => {
+    const current = ++requestId.current;
+    setFailedPage(null);
     if (reset) setLoading(true);
     else setLoadingMore(true);
     try {
       const r: any = await api.get(`/social/feed-timeline?page=${targetPage}&sort=${sortMode}`);
+      if (current !== requestId.current) return;
       const data = r.data || [];
       const meta = r.meta || {};
       const mapped: FeedItem[] = data.map((item: any) => ({
@@ -146,16 +155,19 @@ export default function LegacyFeedsView() {
       setHasMore(!!meta.has_more);
     } catch {
       // Fallback — only on very first load, not on page-2+ errors.
-      if (reset) {
+      if (reset && current === requestId.current) {
         try {
           const linksRes: any = await api.get('/links', { params: { per_page: 500 } });
           const links = (linksRes.data || []).filter((l: any) => l.rss_url);
           const allItems: FeedItem[] = [];
+          let loaded = 0;
           for (const link of links) {
+            if (current !== requestId.current) return;
             try {
               const proxyUrl = `/api/v1/rss/parse?url=${encodeURIComponent(link.rss_url)}`;
               const resp: any = await api.get(proxyUrl);
-              if (resp.items) {
+              if (Array.isArray(resp.items)) {
+                loaded++;
                 resp.items.forEach((item: any) => {
                   allItems.push({
                     title: item.title,
@@ -169,12 +181,21 @@ export default function LegacyFeedsView() {
               }
             } catch {}
           }
+          if (current !== requestId.current) return;
+          if (!loaded) throw new Error('Feed unavailable');
           allItems.sort((a, b) => new Date(b.pubDate || '').getTime() - new Date(a.pubDate || '').getTime());
           setItems(allItems);
           setHasMore(false);
-        } catch {}
+        } catch {
+          if (current !== requestId.current) return;
+          setHasMore(false);
+          setFailedPage(1);
+        }
+      } else if (current === requestId.current) {
+        setFailedPage(targetPage);
       }
     }
+    if (current !== requestId.current) return;
     setLoading(false);
     setLoadingMore(false);
   };
@@ -182,13 +203,14 @@ export default function LegacyFeedsView() {
   const changeSort = (next: FeedSort) => {
     if (next === sort) return;
     setSort(next);
+    setFaviconLoaded({});
     setActiveCard(null);
     setAutoLoadExhausted(false);
     loadFeeds(1, true, next);
   };
 
   const sortSwitch = (
-    <div role="group" aria-label="订阅排序" style={{
+    <div role="group" aria-label="订阅排序" className={isMacWindow ? 'mac-filters' : undefined} style={isMacWindow ? undefined : {
       display: 'inline-flex', alignItems: 'center', padding: '3px',
       borderRadius: '8px', background: 'var(--community-soft, #f2f2f6)',
     }}>
@@ -200,7 +222,7 @@ export default function LegacyFeedsView() {
             type="button"
             aria-pressed={selected}
             onClick={() => changeSort(key)}
-            style={{
+            style={isMacWindow ? undefined : {
               padding: '4px 16px', border: 0, borderRadius: '6px',
               background: selected ? 'var(--community-surface, #fff)' : 'transparent',
               color: selected ? 'var(--community-text, #1a1a1a)' : 'var(--community-muted, #888)',
@@ -217,45 +239,52 @@ export default function LegacyFeedsView() {
     </div>
   );
 
+  const summary = (
+    <>
+      <strong>{stats?.count_total ?? items.length}</strong> 篇近月更新
+      {stats?.rss_count ? <> · <strong>{stats.rss_count}</strong> 个 RSS</> : null}
+      {stats?.last_fetched_at ? <> · <strong>{timeAgo(stats.last_fetched_at)}</strong> 更新</> : null}
+    </>
+  );
+
   return (
     <div
+      className={isMacWindow ? 'mac-feeds' : undefined}
       onClick={() => setActiveCard(null)}
       style={{
-        minHeight: 'calc(100vh - 200px)',
+        minHeight: isMacWindow ? undefined : 'calc(100vh - 200px)',
         position: 'relative',
       }}
     >
       <PageTitle
         title="订阅"
         icon="fa-sharp fa-light fa-rss"
-        meta={
-          // 措辞与 NebulaFeedsView 保持一致；但不用它那个 blog-page-title-stat
-          // 类名 —— 那套样式按主题而定，不是所有主题都有定义（缺定义的会拿到
-          // 无样式的裸 span），所以这里用「·」分隔。
-          <>
-            <strong>{stats?.count_total ?? items.length}</strong> 篇近月更新
-            {stats?.rss_count ? <> · <strong>{stats.rss_count}</strong> 个 RSS</> : null}
-            {stats?.last_fetched_at ? <> · <strong>{timeAgo(stats.last_fetched_at)}</strong> 更新</> : null}
-          </>
-        }
+        actions={isMacWindow ? sortSwitch : undefined}
+        meta={isMacWindow ? undefined : summary}
       />
 
-      <div style={{ padding: isMobile ? '24px 16px 80px' : '32px 32px 80px' }}>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '20px' }}>
-        {sortSwitch}
-      </div>
+      <div style={isMacWindow ? undefined : { padding: isMobile ? '24px 16px 80px' : '32px 32px 80px' }}>
+      {isMacWindow ? (
+        <div className="mac-feed-summary">{summary}</div>
+      ) : (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '20px' }}>
+          {sortSwitch}
+        </div>
+      )}
       {loading ? (
         <div style={{ textAlign: 'center', padding: '80px 0' }}>
           <p style={{ fontSize: '13px', color: 'var(--community-muted, #999)' }}>加载中…</p>
         </div>
+      ) : failedPage === 1 ? (
+        <LoadError label="订阅" onRetry={() => loadFeeds(1, true)} />
       ) : items.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '80px 0' }}>
           <p style={{ fontSize: '15px', color: 'var(--community-muted, #999)', marginBottom: '8px' }}>暂无订阅内容</p>
-          <p style={{ fontSize: '13px', color: 'var(--community-muted, #bbb)' }}>在后台友链管理中添加 RSS 地址即可</p>
+          {!isMacWindow && <p style={{ fontSize: '13px', color: 'var(--community-muted, #bbb)' }}>在后台友链管理中添加 RSS 地址即可</p>}
         </div>
       ) : isMobile ? (
         /* Mobile: simple vertical list */
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '500px', margin: '0 auto' }}>
+        <div className={isMacWindow ? 'mac-feed-grid' : undefined} style={isMacWindow ? undefined : { display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '500px', margin: '0 auto' }}>
           {items.map((item, i) => {
             const name = decodeEntities(item.sourceName || item.site_name || '');
             const color = getSourceColor(name);
@@ -268,10 +297,10 @@ export default function LegacyFeedsView() {
             const initial = name ? name[0].toUpperCase() : '?';
             const showInitial = !favicon || !faviconLoaded[i];
             return (
-              <a key={i} href={item.link} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
-                <div style={{ background: 'var(--community-surface, #fff)', borderRadius: '2px', padding: '20px', boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
+              <a key={item.link} href={item.link} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
+                <div className="feed-paper" style={isMacWindow ? undefined : { background: 'var(--community-surface, #fff)', borderRadius: '2px', padding: '20px', boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div className="feed-source" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <div style={{ width: '24px', height: '24px', borderRadius: '50%', background: 'var(--community-surface, #fff)', color: color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 700, overflow: 'hidden', position: 'relative' }}>
                         {showInitial && <span>{initial}</span>}
                         {favicon && (
@@ -287,7 +316,7 @@ export default function LegacyFeedsView() {
                           />
                         )}
                       </div>
-                      <span style={{ fontSize: '12px', color: 'var(--community-muted, #7a7670)', fontWeight: 500 }}>{name}</span>
+                      <span title={name} style={{ fontSize: '12px', color: 'var(--community-muted, #7a7670)', fontWeight: 500 }}>{name}</span>
                     </div>
                     <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px', flexShrink: 0 }}>
                       <span style={{ fontSize: '10px', color: 'var(--community-muted, #b8b4ad)' }}>{timeAgo(date)}</span>
@@ -308,7 +337,7 @@ export default function LegacyFeedsView() {
           })}
         </div>
       ) : (() => {
-        const handleCardClick = (e: React.MouseEvent, i: number, link: string) => {
+        const handleCardClick = (e: React.SyntheticEvent, i: number, link: string) => {
           e.stopPropagation();
           if (activeCard === i) {
             window.open(link, '_blank', 'noopener,noreferrer');
@@ -321,7 +350,7 @@ export default function LegacyFeedsView() {
           // would shift up. Re-measure each click in case the user has
           // resized the window since the last expansion.
           const el = cardRefs.current[i];
-          if (el) {
+          if (el && !isMacWindow) {
             setCollapsedHeights(prev => ({ ...prev, [i]: el.offsetHeight }));
           }
           const newZ = topZ + 1;
@@ -333,7 +362,8 @@ export default function LegacyFeedsView() {
         return (
           <div
             onClick={(e) => { if (e.target === e.currentTarget) setActiveCard(null); }}
-            style={{
+            className={isMacWindow ? 'mac-feed-grid' : undefined}
+            style={isMacWindow ? undefined : {
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
               gap: '32px 24px',
@@ -360,27 +390,39 @@ export default function LegacyFeedsView() {
 
               return (
                 <div
-                  key={i}
+                  key={item.link}
                   ref={(el) => { cardRefs.current[i] = el; }}
                   onClick={(e) => handleCardClick(e, i, item.link)}
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isActive}
+                  aria-label={`${isActive ? '打开原文' : '展开摘要'}：${decodeEntities(item.title)}`}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setActiveCard(null);
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleCardClick(e, i, item.link);
+                    }
+                  }}
                   style={{
                     position: 'relative',
                     transform: `rotate(${isActive ? 0 : rotation * 0.4}deg) scale(${isActive ? 1.02 : 1})`,
                     zIndex: isActive ? topZ : z,
-                    cursor: isActive ? 'pointer' : 'default',
+                    cursor: 'pointer',
                     transition: 'transform 0.25s ease, box-shadow 0.25s ease',
                     // When active, freeze the wrapper at its captured
                     // collapsed height. The inner card lifts into
                     // position:absolute below and overflows downward
                     // to overlay the row beneath us, but the grid
                     // track stays exactly where it was.
-                    minHeight: isActive && collapsedHeights[i]
+                    minHeight: !isMacWindow && isActive && collapsedHeights[i]
                       ? `${collapsedHeights[i]}px`
                       : undefined,
                   }}
                 >
                   <div
-                    style={{
+                    className="feed-paper"
+                    style={isMacWindow ? undefined : {
                       background: 'var(--community-surface, #fff)',
                       borderRadius: '2px',
                       padding: '24px',
@@ -398,7 +440,7 @@ export default function LegacyFeedsView() {
                   >
                     {/* Top row: avatar + name | time */}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                      <div className="feed-source" style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
                         <div style={{
                           width: '28px', height: '28px', borderRadius: '50%',
                           background: 'var(--community-surface, #fff)', color: color,
@@ -420,7 +462,7 @@ export default function LegacyFeedsView() {
                             />
                           )}
                         </div>
-                        <span style={{ fontSize: '12px', color: 'var(--community-muted, #7a7670)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+                        <span title={name} style={{ fontSize: '12px', color: 'var(--community-muted, #7a7670)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
                       </div>
                       <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px', flexShrink: 0 }}>
                         <span style={{ fontSize: '10px', color: 'var(--community-muted, #b8b4ad)', letterSpacing: '0.05em' }}>
@@ -454,7 +496,7 @@ export default function LegacyFeedsView() {
 
                     {/* Read hint when active */}
                     {isActive && (
-                      <div style={{ marginTop: '12px', fontSize: '11px', color: '#4a9e8e', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <div style={{ marginTop: '12px', fontSize: '11px', color: 'var(--feed-link-color, #4a9e8e)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                         <i className="fa-regular fa-arrow-up-right-from-square" style={{ fontSize: '11px' }} /> 点击阅读全文
                       </div>
                     )}
@@ -467,12 +509,14 @@ export default function LegacyFeedsView() {
       })()}
 
       {/* Infinite-scroll sentinel (triggers one auto-load) + manual button */}
-      {items.length > 0 && hasMore && (
+      {!loading && items.length > 0 && hasMore && (
         <div ref={sentinelRef} style={{ padding: '32px 0', textAlign: 'center' }}>
           {loadingMore ? (
             <span style={{ fontSize: '13px', color: 'var(--community-muted, #888)' }}>
               <i className="fa-solid fa-spinner fa-spin" style={{ marginRight: 6 }} /> 加载中…
             </span>
+          ) : failedPage !== null ? (
+            <LoadError label="更多订阅" onRetry={() => loadFeeds(failedPage, false)} />
           ) : autoLoadExhausted ? (
             <button
               onClick={() => loadFeeds(page + 1, false, sort)}

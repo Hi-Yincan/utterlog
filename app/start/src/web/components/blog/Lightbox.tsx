@@ -26,6 +26,7 @@
  * 样式全部走 globals.css 的 .vi-overlay / .vi-stage / .vi-img / .vi-tools。
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useFocusTrap } from '@/components/ui/Modal';
 
 interface LightboxProps {
   list: { src: string; alt: string }[];
@@ -45,9 +46,15 @@ const FLIP_CLOSE_EASE = 'cubic-bezier(0.4, 0, 1, 1)';
 export default function Lightbox({ list, index: startIndex, onClose, originRect }: LightboxProps) {
   const [index, setIndex] = useState(startIndex);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const reduceMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const [imgOut, setImgOut] = useState(false);   // triggers translateY+fade on the img between prev/next swaps
   const [closing, setClosing] = useState(false); // fades overlay out before unmount
   const imgRef = useRef<HTMLImageElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap({ active: true, containerRef: dialogRef });
   // FLIP 只在首次挂载跑一次；翻页（prev/next）的 img 通过 key 强制
   // remount，会用现有 CSS keyframe vi-img-in 做淡入，不重跑 FLIP。
   const flippedRef = useRef(false);
@@ -75,7 +82,7 @@ export default function Lightbox({ list, index: startIndex, onClose, originRect 
   // 强制 reflow 后再开启 transition + 清零 transform（Play）→ 浏览器
   // 自动把它从 origin 平滑放大到全屏。无 originRect 时退化用 CSS。
   useLayoutEffect(() => {
-    if (flippedRef.current || !originRect) return;
+    if (reduceMotion || flippedRef.current || !originRect) return;
     const img = imgRef.current;
     if (!img) return;
 
@@ -99,15 +106,18 @@ export default function Lightbox({ list, index: startIndex, onClose, originRect 
 
     if (img.complete && img.naturalWidth > 0) {
       // 缩略图已在浏览器缓存（页面里本来就显示了），同一 src 通常立即 ready
-      requestAnimationFrame(apply);
+      const frame = requestAnimationFrame(apply);
+      return () => cancelAnimationFrame(frame);
     } else {
       img.addEventListener('load', apply, { once: true });
       return () => img.removeEventListener('load', apply);
     }
-  }, [computeOriginTransform, originRect]);
+  }, [computeOriginTransform, originRect, reduceMotion]);
 
   const closeSoft = useCallback(() => {
     if (closing) return;
+    window.clearTimeout(timer.current);
+    if (reduceMotion) return onClose();
     setClosing(true);
     // FLIP close: 把 img transform 回 origin，让它"飞回"缩略图位置。
     // 没 originRect 或 FLIP 还没跑成功时，退化为 CSS 的 vi-img-close
@@ -125,21 +135,21 @@ export default function Lightbox({ list, index: startIndex, onClose, originRect 
         waitMs = FLIP_CLOSE_MS;
       }
     }
-    window.setTimeout(onClose, waitMs);
-  }, [closing, onClose, originRect, computeOriginTransform]);
+    timer.current = window.setTimeout(onClose, waitMs);
+  }, [closing, onClose, originRect, computeOriginTransform, reduceMotion]);
 
   const step = useCallback((dir: 1 | -1) => {
-    if (list.length < 2) return;
-    const next = (index + dir + list.length) % list.length;
-    setImgOut(true);
-    // Swap the src mid-way so the in-animation plays on the new image
-    // — 之前的图先 translateY+fade 滑下，brief blank，下一张 slide in。
-    window.setTimeout(() => {
-      setIndex(next);
+    if (list.length < 2 || closing || imgOut) return;
+    const swap = () => {
+      setIndex((current) => (current + dir + list.length) % list.length);
       setLoading(true);
+      setFailed(false);
       setImgOut(false);
-    }, 300);
-  }, [index, list.length]);
+    };
+    if (reduceMotion) return swap();
+    setImgOut(true);
+    timer.current = window.setTimeout(swap, 300);
+  }, [list.length, closing, imgOut, reduceMotion]);
 
   // Keyboard: Esc closes, arrows navigate.
   useEffect(() => {
@@ -179,6 +189,10 @@ export default function Lightbox({ list, index: startIndex, onClose, originRect 
 
   return (
     <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="图片预览"
       className={`vi-overlay${closing ? ' vi-closing' : ''}`}
       onClick={(e) => {
         // Click outside the image (on the backdrop layer or overlay
@@ -197,20 +211,25 @@ export default function Lightbox({ list, index: startIndex, onClose, originRect 
             <rect className="vi-loading-react" width="40" height="4" fill="currentColor" />
           </svg>
         )}
-        <img
-          key={current.src}
-          ref={imgRef}
-          className="vi-img"
-          src={current.src}
-          alt={current.alt || ''}
-          decoding="async"
-          draggable={false}
-          onLoad={() => setLoading(false)}
-        />
+        {failed ? (
+          <p role="status" style={{ position: 'relative', color: '#fff' }}>图片加载失败</p>
+        ) : (
+          <img
+            key={index}
+            ref={imgRef}
+            className="vi-img"
+            src={current.src}
+            alt={current.alt || ''}
+            decoding="async"
+            draggable={false}
+            onLoad={() => setLoading(false)}
+            onError={() => { setLoading(false); setFailed(true); }}
+          />
+        )}
       </div>
 
       <div className="vi-tools">
-        <div className="vi-count">
+        <div className="vi-count" aria-live="polite">
           <b>{index + 1}</b>/{list.length}
         </div>
         <div className="vi-nav">

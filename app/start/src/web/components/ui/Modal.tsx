@@ -40,7 +40,9 @@ const FOCUSABLE_SELECTOR = [
 function isFocusable(el: HTMLElement): boolean {
   if (el.hasAttribute('disabled')) return false;
   if (el.getAttribute('aria-hidden') === 'true') return false;
-  if (el.closest('[hidden]')) return false;
+  // 原生按钮也能显式退出 Tab 顺序，inert 子树仍可能有可见尺寸。
+  if (el.hasAttribute('tabindex') && el.tabIndex < 0) return false;
+  if (el.closest('[hidden], [inert]')) return false;
   return el.getClientRects().length > 0;
 }
 

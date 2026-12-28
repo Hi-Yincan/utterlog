@@ -18,7 +18,7 @@ mock.module('@tanstack/react-router', () => ({
   useRouterState: () => ({ pathname: '/', searchStr: '', search: {} }),
 }));
 
-/** 主题正文容器的锚点 id。skip-link 与两个主题布局必须用同一个。 */
+/** 主题正文容器的锚点 id。skip-link 与各主题布局必须用同一个。 */
 const MAIN_CONTENT_ID = 'main-content';
 
 describe('skip-link', () => {
@@ -60,7 +60,56 @@ describe('skip-link', () => {
   });
 });
 
+describe('窗口主题的导航', () => {
+  test('工具栏指向侧栏，跳过导航的目标是独立滚动的正文', async () => {
+    const Layout = (await import('../src/web/themes/MacOSWindow/Layout')).default;
+    const html = renderToString(<Layout>正文</Layout>);
+    expect(html).toMatch(/<aside [^>]*id="site-nav"/);
+    expect(html).toMatch(/<button [^>]*aria-controls="site-nav"[^>]*aria-expanded="true"/);
+    expect(html).toContain('aria-haspopup="dialog"');
+    const main = html.match(/<main [^>]*>/)?.[0] || '';
+    expect(main).toContain(`id="${MAIN_CONTENT_ID}"`);
+    expect(main).toContain('tabindex="-1"');
+    expect(main).toContain('data-scroll-restoration-id="mac-main"');
+  });
+
+  test('评论尚未返回时，保留标题并避免先提示读者抢沙发', async () => {
+    const { ThemeProvider } = await import('../src/web/lib/theme-context');
+    const CommentList = (await import('../src/web/components/blog/CommentList')).default;
+    const ctx: any = { theme: { name: 'MacOSWindow' }, timeZone: 'UTC', options: {} };
+    const html = renderToString(
+      <ThemeProvider value={ctx}><CommentList postId={1} collapsibleForm /></ThemeProvider>,
+    );
+    expect(html).toContain('<h2>评论</h2>');
+    expect(html).not.toContain('comment-empty');
+    expect(html).not.toContain('人参与');
+  });
+
+  test('空分类和非空分类同时存在时，首页筛选与分类列表都保留空分类', async () => {
+    const Categories = (await import('../src/web/themes/MacOSWindow/CategoriesPage')).default;
+    const Home = (await import('../src/web/themes/MacOSWindow/HomePage')).default;
+    const categories = [
+      { id: 1, name: '随记', slug: 'notes', count: 3 },
+      { id: 2, name: '读书', slug: 'books', count: 0 },
+    ];
+    const list = renderToString(<Categories categories={categories} />);
+    const home = renderToString(<Home categories={categories} />);
+    for (const category of categories) {
+      expect(list).toContain(`href="/categories/${category.slug}"`);
+      expect(home).toContain(`>${category.name}</button>`);
+    }
+  });
+});
+
 describe('输入框的可访问名', () => {
+  test('嵌套回复也有完整的身份和内容标签', async () => {
+    const CommentForm = (await import('../src/web/components/blog/CommentForm')).default;
+    const html = renderToString(<CommentForm postId={1} parentId={2} compact />);
+    for (const label of ['昵称', '邮箱', '网站', '回复内容']) {
+      expect(html).toContain(`aria-label="${label}"`);
+    }
+  });
+
   test('评论身份三件套都有中文 aria-label', async () => {
     const CommentForm = (await import('../src/web/components/blog/CommentForm')).default;
     const html = renderToString(<CommentForm postId={1} />);
@@ -94,6 +143,25 @@ describe('div 当按钮的地方换成了真按钮', () => {
     const MusicPlayer = (await import('../src/web/components/blog/MusicPlayer')).default;
     const html = renderToString(<MusicPlayer title="歌" artist="人" cover="/c.jpg" url="https://x/songs/1" />);
     expect(html).toContain('aria-label="播放进度"');
+  });
+
+  test('说说里的每张图片可用键盘预览，并尊重关闭灯箱的设置', async () => {
+    const Moments = (await import('../src/web/components/pages/moments/MomentsClient')).default;
+    const { ThemeProvider } = await import('../src/web/lib/theme-context');
+    const moments = [{ id: 1, created_at: 1, images: ['/a.jpg', '/b.jpg'] }];
+    const render = (lightbox: boolean) => {
+      const ctx: any = { theme: { name: 'MacOSWindow' }, timeZone: 'UTC', options: { image_lightbox: String(lightbox) } };
+      return renderToString(
+        <ThemeProvider value={ctx}><Moments initialLoaded initialMoments={moments} /></ThemeProvider>,
+      );
+    };
+    const enabled = render(true);
+    expect(enabled).toContain('aria-label="按时间筛选"');
+    expect(enabled).toContain('aria-label="按标签筛选"');
+    expect(enabled).toContain('aria-label="查看第 1 张图片"');
+    expect(enabled).toContain('aria-label="查看第 2 张图片"');
+    expect(enabled).not.toMatch(/<button [^>]*class="moment-photo"[^>]*disabled/);
+    expect(render(false).match(/<button [^>]*class="moment-photo"[^>]*disabled/g)).toHaveLength(2);
   });
 
   test('相册卡片由一个覆盖整个卡片的 button 承担点击', async () => {

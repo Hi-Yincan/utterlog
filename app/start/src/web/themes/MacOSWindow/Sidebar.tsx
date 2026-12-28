@@ -93,8 +93,10 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const isActive = (href: string) => {
     if (!href || href === '#') return false;
     if (/^https?:\/\//i.test(href)) return false;
-    if (href === '/') return pathname === '/';
-    return pathname === href || pathname.startsWith(`${href}/`);
+    const path = href.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
+    if (path === '/') return pathname === '/' || /^\/page\/\d+\/?$/.test(pathname);
+    if (path === '/archives' && pathname.startsWith('/date/')) return true;
+    return pathname === path || pathname.startsWith(`${path}/`);
   };
 
   const renderLink = (link: SidebarLink, key: string) => {
@@ -110,7 +112,7 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         {...(link.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
       >
         <MacIcon name={icon} />
-        <span>{link.label}</span>
+        <span title={link.label}>{link.label}</span>
         {link.external && <MacIcon name="external" size={13} className="mac-nav-external" />}
       </Link>
     );
@@ -126,7 +128,21 @@ export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
       <Link href="/" className="mac-profile" onClick={onNavigate}>
         <span className="mac-profile-avatar" aria-hidden="true">
-          {avatar ? <img src={avatar} alt="" width={40} height={40} loading="eager" decoding="async" /> : (siteName.slice(0, 1) || 'U')}
+          {Array.from(siteName)[0] || 'U'}
+          {avatar && (
+            <img
+              src={avatar}
+              alt=""
+              width={40}
+              height={40}
+              loading="eager"
+              decoding="async"
+              ref={(img) => {
+                if (img?.complete && !img.naturalWidth) img.hidden = true;
+              }}
+              onError={(event) => { event.currentTarget.hidden = true; }}
+            />
+          )}
         </span>
         <span className="mac-profile-copy">
           <strong>{siteName}</strong>

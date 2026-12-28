@@ -3,10 +3,9 @@ import { PublicPage } from '../components/PublicPage';
 import { loadPublicPage, publicPageHead } from '../lib/public-route';
 
 export const Route = createFileRoute('/search')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    q: typeof search.q === 'string' ? search.q : '',
-  }),
-  loaderDeps: ({ search }) => ({ query: search.q }),
+  validateSearch: (search: Record<string, unknown>): { q?: string } =>
+    typeof search.q === 'string' ? { q: search.q } : {},
+  loaderDeps: ({ search }) => ({ query: search.q ?? '' }),
   loader: ({ deps, preload }) => loadPublicPage({ kind: 'search', query: deps.query }, preload),
   head: ({ loaderData }) => publicPageHead(loaderData),
   component: SearchPage,

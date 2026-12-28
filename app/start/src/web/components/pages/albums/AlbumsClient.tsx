@@ -2,6 +2,10 @@
 
 import { useState, useEffect } from 'react';
 import PageTitle from '@/components/blog/PageTitle';
+import LoadError from '@/components/blog/LoadError';
+import Lightbox from '@/components/blog/Lightbox';
+import { imageEffectAttrs } from '@/lib/blog-image';
+import { useThemeContext } from '@/lib/theme-context';
 
 interface Album {
   id: number;
@@ -21,53 +25,61 @@ interface Photo {
 }
 
 export default function AlbumsPage({ initialAlbums }: { boot?: unknown; initialAlbums?: Album[] } = {}) {
+  const { options } = useThemeContext();
+  const canPreview = imageEffectAttrs(options).lightbox;
   const hasInitialData = initialAlbums !== undefined;
   const [albums, setAlbums] = useState<Album[]>(initialAlbums || []);
   const [selectedAlbum, setSelectedAlbum] = useState<Album | null>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
-  const [lightbox, setLightbox] = useState<number | null>(null);
+  const [lightbox, setLightbox] = useState<{ index: number; originRect: DOMRect } | null>(null);
+  const [loadingPhotos, setLoadingPhotos] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(!hasInitialData);
 
-  const apiBase = '/api/v1';
+  const pending = selectedAlbum ? loadingPhotos : loading;
 
   useEffect(() => {
-    if (hasInitialData) return;
-    fetch(`${apiBase}/public/albums?per_page=500`)
-      .then(r => r.json())
-      .then(r => {
-        setAlbums(r.data?.albums || r.data || []);
-        setLoading(false);
+    if (!pending) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const request = selectedAlbum
+      ? fetch(`/api/v1/public/albums/${encodeURIComponent(selectedAlbum.slug || selectedAlbum.id)}?per_page=500`, { signal })
+      : fetch('/api/v1/public/albums?per_page=500', { signal });
+    request
+      .then((response) => {
+        if (!response.ok) throw new Error('Album unavailable');
+        return response.json();
       })
-      .catch(() => setLoading(false));
-  }, []);
+      .then(({ data }) => {
+        if (signal.aborted) return;
+        const items = selectedAlbum ? data?.photos : data?.albums ?? data;
+        if (!Array.isArray(items)) throw new Error('Invalid album response');
+        if (selectedAlbum) setPhotos(items);
+        else setAlbums(items);
+      })
+      .catch(() => { if (!signal.aborted) setFailed(true); })
+      .finally(() => {
+        if (signal.aborted) return;
+        setLoading(false);
+        setLoadingPhotos(false);
+      });
+    return () => controller.abort();
+  }, [selectedAlbum, pending]);
 
-  const openAlbum = async (album: Album) => {
-    setSelectedAlbum(album);
-    setPhotos([]);
-    try {
-      const r = await fetch(`${apiBase}/public/albums/${album.slug || album.id}?per_page=500`);
-      const data = await r.json();
-      setPhotos(data.data?.photos || []);
-    } catch {}
+  const retryLoad = () => {
+    setFailed(false);
+    if (selectedAlbum) setLoadingPhotos(true);
+    else setLoading(true);
   };
 
-  const closeLightbox = () => setLightbox(null);
-  const prevPhoto = () => setLightbox(i => i !== null && i > 0 ? i - 1 : i);
-  const nextPhoto = () => setLightbox(i => i !== null && i < photos.length - 1 ? i + 1 : i);
+  const openAlbum = (album: Album) => {
+    setPhotos([]);
+    setFailed(false);
+    setLoadingPhotos(true);
+    setSelectedAlbum(album);
+  };
 
-  // Keyboard navigation for lightbox
-  useEffect(() => {
-    if (lightbox === null) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeLightbox();
-      if (e.key === 'ArrowLeft') prevPhoto();
-      if (e.key === 'ArrowRight') nextPhoto();
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [lightbox, photos.length]);
-
-  if (loading) return <div style={{ padding: '60px 0', textAlign: 'center', color: '#9ca3af' }}>Loading...</div>;
+  if (loading) return <p role="status" className="album-state" style={{ padding: '60px 0', textAlign: 'center', color: '#9ca3af' }}>正在加载相册…</p>;
 
   // Album detail view
   if (selectedAlbum) {
@@ -77,9 +89,9 @@ export default function AlbumsPage({ initialAlbums }: { boot?: unknown; initialA
           title={selectedAlbum.title}
           icon="fa-light fa-images"
           subtitle={selectedAlbum.description}
-          meta={<><strong>{photos.length}</strong> 张照片</>}
+          meta={<><strong>{loadingPhotos || failed ? selectedAlbum.photo_count : photos.length}</strong> 张照片</>}
           actions={
-            <button onClick={() => { setSelectedAlbum(null); setPhotos([]); }} style={{
+            <button onClick={() => { setSelectedAlbum(null); setLoadingPhotos(false); setFailed(false); setPhotos([]); }} style={{
               background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-primary, #0052D9)',
               fontSize: '14px', display: 'flex', alignItems: 'center', gap: '6px',
             }}>
@@ -88,26 +100,25 @@ export default function AlbumsPage({ initialAlbums }: { boot?: unknown; initialA
           }
         />
 
-        <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 20px 32px' }}>
-        {photos.length === 0 ? (
-          <p style={{ color: '#9ca3af', textAlign: 'center', padding: '40px 0' }}>This album is empty</p>
+        <div className="album-body" style={{ maxWidth: '1200px', margin: '0 auto', padding: 'var(--public-list-padding, 0 20px 32px)' }}>
+        {failed ? (
+          <LoadError label="照片" onRetry={retryLoad} />
+        ) : loadingPhotos || photos.length === 0 ? (
+          <p role="status" className="album-state" style={{ color: '#9ca3af', textAlign: 'center', padding: '40px 0' }}>
+            {loadingPhotos ? '正在加载照片…' : '相册里还没有照片。'}
+          </p>
         ) : (
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))',
             gap: '12px',
           }}>
             {photos.map((photo, idx) => (
-              <button key={photo.id} type="button" onClick={() => {
-                // Honour Settings → 图片处理 → 启用灯箱. When the
-                // admin toggles lightbox off, the click is a no-op
-                // (we keep cursor: pointer for SSR-stable styling;
-                // visually identical, just non-interactive).
-                if (document.documentElement.dataset.imgLightbox === '0') return;
-                setLightbox(idx);
+              <button className="album-photo" key={photo.id} type="button" disabled={!canPreview} onClick={(event) => {
+                setLightbox({ index: idx, originRect: event.currentTarget.getBoundingClientRect() });
               }} aria-label={`查看照片：${photo.name}`} style={{
                 display: 'block', width: '100%', padding: 0, border: 'none',
-                aspectRatio: '4/3', overflow: 'hidden', cursor: 'pointer',
+                aspectRatio: '4/3', overflow: 'hidden', cursor: canPreview ? 'zoom-in' : 'default',
                 background: '#f3f4f6', position: 'relative',
               }}>
                 <img
@@ -115,7 +126,7 @@ export default function AlbumsPage({ initialAlbums }: { boot?: unknown; initialA
                   alt={photo.name}
                   loading="lazy"
                   style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.3s' }}
-                  onMouseOver={e => (e.currentTarget.style.transform = 'scale(1.05)')}
+                  onMouseOver={e => { if (canPreview) e.currentTarget.style.transform = 'scale(1.05)'; }}
                   onMouseOut={e => (e.currentTarget.style.transform = 'scale(1)')}
                 />
               </button>
@@ -124,52 +135,13 @@ export default function AlbumsPage({ initialAlbums }: { boot?: unknown; initialA
         )}
         </div>
 
-        {/* Lightbox */}
-        {lightbox !== null && photos[lightbox] && (
-          <div style={{
-            position: 'fixed', inset: 0, zIndex: 9999,
-            background: 'rgba(0,0,0,0.92)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            {/* 点背景关闭：原来是整个遮罩 div 挂 onClick，键盘触发不了。
-                现在背景单独是一层真正的 button（覆盖整屏但在图片之下）。 */}
-            <button type="button" onClick={closeLightbox} aria-label="关闭预览"
-              style={{ position: 'absolute', inset: 0, zIndex: 0, padding: 0, border: 'none', background: 'transparent', cursor: 'default' }} />
-
-            <button onClick={e => { e.stopPropagation(); prevPhoto(); }} disabled={lightbox === 0} style={{
-              position: 'absolute', left: '20px', top: '50%', transform: 'translateY(-50%)',
-              background: 'rgba(255,255,255,0.15)', border: 'none', color: '#fff', width: '44px', height: '44px',
-              cursor: 'pointer', fontSize: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
-              <i className="fa-solid fa-chevron-left" />
-            </button>
-
-            <img
-              src={photos[lightbox].url}
-              alt=""
-              onClick={e => e.stopPropagation()}
-              style={{ position: 'relative', zIndex: 1, maxWidth: '90vw', maxHeight: '90vh', objectFit: 'contain' }}
-            />
-
-            <button onClick={e => { e.stopPropagation(); nextPhoto(); }} disabled={lightbox === photos.length - 1} style={{
-              position: 'absolute', right: '20px', top: '50%', transform: 'translateY(-50%)',
-              background: 'rgba(255,255,255,0.15)', border: 'none', color: '#fff', width: '44px', height: '44px',
-              cursor: 'pointer', fontSize: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
-              <i className="fa-solid fa-chevron-right" />
-            </button>
-
-            <button onClick={closeLightbox} style={{
-              position: 'absolute', top: '20px', right: '20px',
-              background: 'rgba(255,255,255,0.15)', border: 'none', color: '#fff', width: '36px', height: '36px',
-              cursor: 'pointer', fontSize: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
-              <i className="fa-solid fa-xmark" />
-            </button>
-
-            <div style={{ position: 'absolute', bottom: '20px', color: 'rgba(255,255,255,0.7)', fontSize: '13px' }}>
-              {lightbox + 1} / {photos.length}
-            </div>
-          </div>
+        {lightbox && (
+          <Lightbox
+            list={photos.map((photo) => ({ src: photo.url, alt: photo.name }))}
+            index={lightbox.index}
+            originRect={lightbox.originRect}
+            onClose={() => setLightbox(null)}
+          />
         )}
       </div>
     );
@@ -181,20 +153,22 @@ export default function AlbumsPage({ initialAlbums }: { boot?: unknown; initialA
       <PageTitle
         title="相册"
         icon="fa-light fa-images"
-        meta={<><strong>{albums.length}</strong> 个相册</>}
+        meta={failed ? undefined : <><strong>{albums.length}</strong> 个相册</>}
       />
 
-      <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 20px 32px' }}>
-      {albums.length === 0 ? (
-        <p style={{ color: '#9ca3af', textAlign: 'center', padding: '60px 0' }}>No albums yet</p>
+      <div className="album-body" style={{ maxWidth: '1200px', margin: '0 auto', padding: 'var(--public-list-padding, 0 20px 32px)' }}>
+      {failed ? (
+        <LoadError label="相册" onRetry={retryLoad} />
+      ) : albums.length === 0 ? (
+        <p className="album-state" style={{ color: '#9ca3af', textAlign: 'center', padding: '60px 0' }}>暂无相册</p>
       ) : (
         <div style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))',
           gap: '20px',
         }}>
           {albums.map(album => (
-            <div key={album.id} style={{
+            <div key={album.id} className="album-card" style={{
               position: 'relative', cursor: 'pointer', overflow: 'hidden', background: '#fff',
               border: '1px solid #e5e7eb', transition: 'box-shadow 0.2s',
             }}
@@ -215,7 +189,7 @@ export default function AlbumsPage({ initialAlbums }: { boot?: unknown; initialA
                 {album.description && (
                   <p style={{ fontSize: '13px', color: '#6b7280', marginBottom: '8px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{album.description}</p>
                 )}
-                <span style={{ fontSize: '12px', color: '#9ca3af' }}>{album.photo_count} photos</span>
+                <span style={{ fontSize: '12px', color: '#9ca3af' }}>{album.photo_count} 张照片</span>
               </div>
               {/* 整张卡片可点，但真正的按钮是这一层覆盖按钮：
                   卡片里有 h2 / p，不能塞进 button（button 只收短语内容），

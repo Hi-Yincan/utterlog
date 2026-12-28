@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Outlet, useChildMatches } from '@tanstack/react-router';
 import { PublicPage } from '../../components/PublicPage';
 import { loadPublicPage, publicPageHead, publicRouteNumber } from '../../lib/public-route';
 
@@ -12,5 +12,7 @@ export const Route = createFileRoute('/date/$year')({
 });
 
 function YearArchivePage() {
-  return <PublicPage data={Route.useLoaderData()} />;
+  const data = Route.useLoaderData();
+  const hasChild = useChildMatches({ select: (matches) => matches.length > 0 });
+  return hasChild ? <Outlet /> : <PublicPage data={data} />;
 }

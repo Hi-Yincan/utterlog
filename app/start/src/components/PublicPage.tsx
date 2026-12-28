@@ -345,20 +345,20 @@ function formatSearchDate(post: any, timeZone: string) {
 function MediaGrid({ data }: { data: Extract<PublicPageData, { kind: 'shelf' }> }) {
   const meta = shelfMeta[data.shelf];
   return (
-    <div style={{ minHeight: 'calc(100vh - 200px)' }}>
+    <div className="public-media-page" style={{ minHeight: 'var(--public-page-min-height, calc(100vh - 200px))' }}>
       <PageTitle
         title={meta.title}
         icon={meta.icon}
         subtitle={meta.subtitle}
         meta={<><strong>{data.items.length}</strong> {meta.unit}</>}
       />
-      <div style={{ padding: '32px' }}>
+      <div style={{ padding: 'var(--public-list-padding, 32px)' }}>
         {data.items.length === 0 ? (
           <p className="text-dim" style={{ textAlign: 'center', padding: '80px 0' }}>暂无内容</p>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, var(--public-cover-width, 160px)), 1fr))', gap: 16 }}>
             {data.items.map((item: any) => (
-              <div key={item.id || item.title} style={{ border: '1px solid var(--color-border)', background: 'var(--color-bg)', overflow: 'hidden' }}>
+              <div key={item.id || item.title} className="public-media-card" style={{ border: '1px solid var(--color-border)', background: 'var(--color-bg)', overflow: 'hidden' }}>
                 <div style={{ width: '100%', aspectRatio: meta.imageRatio, background: 'var(--color-bg-soft)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   {item.cover_url ? (
                     <img src={item.cover_url} alt={item.title || ''} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -383,16 +383,17 @@ function MediaGrid({ data }: { data: Extract<PublicPageData, { kind: 'shelf' }> 
 
 function SearchPage({ data }: { data: Extract<PublicPageData, { kind: 'search' }> }) {
   return (
-    <div style={{ minHeight: 'calc(100vh - 200px)' }}>
+    <div className="public-search-page" style={{ minHeight: 'var(--public-page-min-height, calc(100vh - 200px))' }}>
       <PageTitle title="搜索" icon="fa-sharp fa-light fa-magnifying-glass" />
-      <div style={{ padding: '0 32px 32px' }}>
-        <form action="/search" method="GET" style={{ marginBottom: 24 }}>
+      <div style={{ padding: 'var(--public-list-padding, 0 32px 32px)' }}>
+        <form action="/search" method="GET" role="search" style={{ marginBottom: 24 }}>
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               type="text"
               name="q"
               defaultValue={data.query}
               placeholder="搜索文章、关键词或标题"
+              aria-label="搜索文章"
               style={{ flex: 1, padding: '10px 16px', fontSize: 15, border: '1px solid var(--color-border)', background: 'var(--color-bg-card)', color: 'var(--color-text-main)', outline: 'none' }}
             />
             <button type="submit" style={{ padding: '10px 24px', fontSize: 14, fontWeight: 500, background: 'var(--color-primary)', color: '#fff', border: 'none', cursor: 'pointer' }}>搜索</button>
@@ -404,8 +405,8 @@ function SearchPage({ data }: { data: Extract<PublicPageData, { kind: 'search' }
               搜索 <strong style={{ color: 'var(--color-text-main)' }}>&ldquo;{data.query}&rdquo;</strong> 共找到 <strong>{data.total}</strong> 篇文章
             </p>
             {data.results.length ? data.results.map((post: any) => (
-              <PostLink key={post.id} post={post} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '16px 20px', border: '1px solid var(--color-border)', textDecoration: 'none' }}>
-                {post.cover_url ? <img src={post.cover_url} alt="" loading="lazy" style={{ width: 80, height: 56, objectFit: 'cover', flexShrink: 0 }} /> : null}
+              <PostLink className="public-search-result" key={post.id} post={post} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '16px 20px', border: '1px solid var(--color-border)', textDecoration: 'none' }}>
+                {post.cover_url ? <img src={post.cover_url} data-blog-image="" data-loaded="0" alt="" loading="lazy" style={{ width: 80, height: 56, objectFit: 'cover', flexShrink: 0 }} /> : null}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <h3 style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-main)', marginBottom: 4 }}>{post.title}</h3>
                   {post.excerpt ? <p style={{ fontSize: 13, color: 'var(--color-text-sub)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{post.excerpt}</p> : null}
@@ -431,12 +432,12 @@ function FilmsPage({ data }: { data: Extract<PublicPageData, { kind: 'films' }> 
     return qs ? `/films?${qs}` : '/films';
   };
   return (
-    <div style={{ minHeight: 'calc(100vh - 200px)' }}>
+    <div className="public-media-page" style={{ minHeight: 'var(--public-page-min-height, calc(100vh - 200px))' }}>
       <PageTitle title="影视" icon="fa-sharp fa-light fa-clapperboard-play" subtitle="在线播放" meta={<><strong>{data.total}</strong> 部影视</>} />
-      <div style={{ padding: '24px 32px 32px' }}>
-        <div style={{ display: 'flex', gap: 6, marginBottom: 16, overflowX: 'auto', paddingBottom: 4 }}>
+      <div style={{ padding: 'var(--public-list-padding, 24px 32px 32px)' }}>
+        <div className="public-media-tabs" style={{ display: 'flex', gap: 6, marginBottom: 16, overflowX: 'auto', paddingBottom: 4 }}>
           {filmTabs.map((tab) => (
-            <a key={tab.key || 'all'} href={link({ video_type: tab.key })} style={{ flexShrink: 0, padding: '7px 14px', fontSize: 13, fontWeight: 500, borderRadius: 999, textDecoration: 'none', background: data.filters.video_type === tab.key ? 'var(--color-primary)' : 'var(--color-bg-soft)', color: data.filters.video_type === tab.key ? '#fff' : 'var(--color-text-main)' }}>
+            <a key={tab.key || 'all'} aria-current={data.filters.video_type === tab.key ? 'page' : undefined} href={link({ video_type: tab.key })} style={{ flexShrink: 0, padding: '7px 14px', fontSize: 13, fontWeight: 500, borderRadius: 999, textDecoration: 'none', background: data.filters.video_type === tab.key ? 'var(--color-primary)' : 'var(--color-bg-soft)', color: data.filters.video_type === tab.key ? '#fff' : 'var(--color-text-main)' }}>
               {tab.label}
             </a>
           ))}
@@ -444,10 +445,10 @@ function FilmsPage({ data }: { data: Extract<PublicPageData, { kind: 'films' }> 
         {data.items.length === 0 ? (
           <p className="text-dim" style={{ textAlign: 'center', padding: '80px 0' }}>暂无影视</p>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, var(--public-cover-width, 160px)), 1fr))', gap: 16 }}>
             {data.items.map((item: any) => (
               <a key={item.id} href={`/films/${encodeURIComponent(item.slug || item.display_id || item.id)}`} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
-                <div style={{ border: '1px solid var(--color-border)', background: 'var(--color-bg)', overflow: 'hidden' }}>
+                <div className="public-media-card" style={{ border: '1px solid var(--color-border)', background: 'var(--color-bg)', overflow: 'hidden' }}>
                   <div style={{ width: '100%', aspectRatio: '2/3', background: 'var(--color-bg-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
                     {item.cover_url ? <img src={item.cover_url} alt={item.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <i className="fa-sharp fa-light fa-clapperboard-play" style={{ fontSize: 36, color: 'var(--color-text-dim)' }} />}
                   </div>
@@ -461,7 +462,7 @@ function FilmsPage({ data }: { data: Extract<PublicPageData, { kind: 'films' }> 
           </div>
         )}
         {data.totalPages > 1 ? (
-          <div style={{ marginTop: 32, display: 'flex', justifyContent: 'center', gap: 6, fontSize: 13 }}>
+          <div className="public-media-pages" style={{ marginTop: 32, display: 'flex', justifyContent: 'center', gap: 6, fontSize: 13 }}>
             {data.page > 1 ? <a href={link({ page: String(data.page - 1) })} style={{ padding: '6px 14px', border: '1px solid var(--color-border)', textDecoration: 'none', color: 'var(--color-text-main)' }}>上一页</a> : null}
             <span style={{ padding: '6px 14px', color: 'var(--color-text-sub)' }}>第 {data.page} / {data.totalPages} 页</span>
             {data.page < data.totalPages ? <a href={link({ page: String(data.page + 1) })} style={{ padding: '6px 14px', border: '1px solid var(--color-border)', textDecoration: 'none', color: 'var(--color-text-main)' }}>下一页</a> : null}
@@ -479,9 +480,9 @@ function DateArchive({ data }: { data: Extract<PublicPageData, { kind: 'date' }>
       ? `${data.year}/${String(data.month).padStart(2, '0')} 归档`
       : `${data.year} 年度归档`;
   return (
-    <div>
+    <div className="public-date-archive">
       <PageTitle title={title} icon="fa-regular fa-calendar" meta={<><strong>{data.posts.length}</strong> 篇文章</>} />
-      <div style={{ padding: '0 32px 32px' }}>
+      <div style={{ padding: 'var(--public-list-padding, 0 32px 32px)' }}>
         {data.posts.length ? data.posts.map((post: any) => (
           <PostLink key={post.id} post={post} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--color-divider)', textDecoration: 'none' }}>
             <span style={{ fontSize: 13, color: 'var(--color-text-dim)', width: 48, flexShrink: 0 }}>{formatMonthDayInTimeZone(postDateInput(post), data.timeZone)}</span>

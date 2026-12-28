@@ -4,7 +4,6 @@ import Link from '@/components/AppLink';
 import { MacIcon } from './macos-shared';
 
 export default function CategoriesPage({ categories = [] }: { categories?: any[] }) {
-  const visible = categories.filter((category: any) => Number(category.count) > 0);
   const total = categories.reduce((sum: number, item: any) => sum + (Number(item.count) || 0), 0);
 
   return (
@@ -20,7 +19,7 @@ export default function CategoriesPage({ categories = [] }: { categories?: any[]
       {categories.length === 0 && <p className="mac-empty">还没有创建分类。</p>}
 
       <div className="mac-cat-grid">
-        {(visible.length ? visible : categories).map((category: any) => (
+        {categories.map((category: any) => (
           <Link
             key={category.id}
             href={`/categories/${encodeURIComponent(category.slug)}`}
@@ -31,7 +30,7 @@ export default function CategoriesPage({ categories = [] }: { categories?: any[]
             </span>
             <span className="mac-cat-copy">
               <strong>{category.name}</strong>
-              <small>{category.description || `关于${category.name}的记录与分享`}</small>
+              <small>{category.description || (category.count ? `关于${category.name}的记录与分享` : '暂无文章')}</small>
             </span>
             <span className="mac-cat-count">{category.count || 0} 篇</span>
           </Link>

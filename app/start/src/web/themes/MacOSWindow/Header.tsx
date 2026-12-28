@@ -19,9 +19,11 @@ const API_BASE = '/api/v1';
 export default function Header({
   sidebarOpen = false,
   onToggleSidebar,
+  onOpenSearch,
 }: {
   sidebarOpen?: boolean;
   onToggleSidebar?: () => void;
+  onOpenSearch?: () => void;
 }) {
   const pathname = usePathname();
   const { site, timeZone } = useThemeContext();
@@ -31,11 +33,16 @@ export default function Header({
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
 
   const siteName = site.title || 'Utterlog';
+  const openSearch = useCallback(() => {
+    onOpenSearch?.();
+    setSearchOpen(true);
+  }, [onOpenSearch]);
 
   useEffect(() => {
     setSearchOpen(false);
@@ -44,44 +51,43 @@ export default function Header({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        if (document.querySelector('[aria-modal="true"]') && !searchOpen) return;
         event.preventDefault();
-        setSearchOpen(true);
-      } else if (event.key === 'Escape') {
+        openSearch();
+      } else if (event.key === 'Escape' && !event.isComposing) {
         setSearchOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  useEffect(() => {
-    if (!searchOpen) return;
-    const id = window.requestAnimationFrame(() => inputRef.current?.focus());
-    return () => window.cancelAnimationFrame(id);
-  }, [searchOpen]);
+  }, [openSearch, searchOpen]);
 
   useFocusTrap({ active: searchOpen, containerRef: modalRef, initialFocusRef: inputRef });
 
   useEffect(() => {
     const q = query.trim();
+    setFailed(false);
     if (!searchOpen || q.length < 2) {
       setResults([]);
       setSearching(false);
       return;
     }
     const controller = new AbortController();
+    setSearching(true);
     const timer = window.setTimeout(async () => {
-      setSearching(true);
       try {
         const response = await fetch(
           `${API_BASE}/posts?status=publish&per_page=8&search=${encodeURIComponent(q)}`,
           { signal: controller.signal },
         );
+        if (!response.ok) throw new Error('Search request failed');
         const payload = await response.json();
         const list = Array.isArray(payload?.data) ? payload.data : (payload?.data?.posts || []);
-        setResults(Array.isArray(list) ? list : []);
+        if (!controller.signal.aborted) setResults(Array.isArray(list) ? list : []);
       } catch {
-        if (!controller.signal.aborted) setResults([]);
+        if (controller.signal.aborted) return;
+        setResults([]);
+        setFailed(true);
       } finally {
         if (!controller.signal.aborted) setSearching(false);
       }
@@ -100,7 +106,6 @@ export default function Header({
     window.location.href = `/search?q=${encodeURIComponent(q)}`;
   }, [query]);
 
-
   const modal = searchOpen && typeof document !== 'undefined'
     ? createPortal(
         <div
@@ -114,6 +119,7 @@ export default function Header({
             type="button"
             className="mac-search-modal-overlay"
             aria-label="关闭搜索"
+            tabIndex={-1}
             onClick={() => setSearchOpen(false)}
           />
           <div className="mac-search-modal-content">
@@ -124,6 +130,7 @@ export default function Header({
                   ref={inputRef}
                   id="mac-modal-search-input"
                   type="search"
+                  enterKeyHint="search"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder="搜索文章、关键词或标题…"
@@ -136,19 +143,20 @@ export default function Header({
                   aria-label="关闭搜索"
                   onClick={() => setSearchOpen(false)}
                 >
-                  <MacIcon name="close" size={16} />
+                  取消
                 </button>
               </form>
             </div>
-            <div className="mac-search-results">
+            <div className="mac-search-results" aria-live="polite" aria-busy={searching}>
               {searching && <p className="mac-search-tip">搜索中…</p>}
               {!searching && query.trim().length < 2 && (
                 <div className="mac-search-tips">
                   <p>输入至少两个字符开始搜索</p>
-                  <p><kbd>Enter</kbd> 跳转到完整搜索页 · <kbd>Esc</kbd> 关闭</p>
+                  <p className="mac-search-shortcuts"><kbd>Enter</kbd> 查看全部结果 · <kbd>Esc</kbd> 关闭</p>
                 </div>
               )}
-              {!searching && query.trim().length >= 2 && results.length === 0 && (
+              {failed && <p className="mac-search-tip">搜索暂时不可用，请稍后重试。</p>}
+              {!failed && !searching && query.trim().length >= 2 && results.length === 0 && (
                 <p className="mac-search-tip">没有找到相关文章</p>
               )}
               {!searching && results.map((post) => (
@@ -183,6 +191,7 @@ export default function Header({
   return (
     <>
       <header className="mac-toolbar">
+        <div className="mac-lights" aria-hidden="true"><i /><i /><i /></div>
         <button
           type="button"
           className="mac-menu-toggle"
@@ -210,7 +219,9 @@ export default function Header({
           type="button"
           className="mac-find"
           aria-label="搜索文章"
-          onClick={() => setSearchOpen(true)}
+          aria-haspopup="dialog"
+          aria-expanded={searchOpen}
+          onClick={openSearch}
         >
           <MacIcon name="search" />
           <span>搜索文章</span>

@@ -17,6 +17,7 @@ import toast from 'react-hot-toast';
 // 表情 slug → 文件名映射
 import emojiPack from '@/public/emoji/bilibili/pack-bilibili.json';
 import LoadingSpinner from './LoadingSpinner';
+import LoadError from './LoadError';
 const emojiMap = new Map(emojiPack.emojis.map(e => [e.slug, e]));
 
 // 渲染评论纯文本 + 表情图片（不使用 Markdown）
@@ -229,6 +230,7 @@ function CommentRow({ comment, postId, depth, floor, parentComment, onReplySucce
   const browser = comment.browser_name || '';
   const isReply = depth > 0;
   const isShanYing = theme.name === 'ShanYing';
+  const isMacWindow = theme.name === 'MacOSWindow';
   const location = commentLocation(comment.geo);
 
   const handleEditSubmit = async () => {
@@ -531,7 +533,10 @@ function CommentRow({ comment, postId, depth, floor, parentComment, onReplySucce
 
         {/* 右上角：编号 / 编辑+回复按钮 */}
         <div className="comment-corner" style={{ position: 'absolute', top: '10px', right: '12px' }}>
-          {hovered || showReply || isEditing ? (
+          {isMacWindow && floor !== undefined && !isReply && !hovered && !showReply && !isEditing && (
+            <span className="comment-floor">{floor} 楼</span>
+          )}
+          {isMacWindow || hovered || showReply || isEditing ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
               {canEdit && remaining > 0 && !isEditing && (
                 <button
@@ -556,6 +561,8 @@ function CommentRow({ comment, postId, depth, floor, parentComment, onReplySucce
                     cursor: 'pointer', display: 'flex', alignItems: 'center',
                   }}
                   title={showReply ? '取消回复' : '回复'}
+                  aria-expanded={showReply}
+                  aria-label={`${showReply ? '取消回复' : '回复'} ${comment.author}`}
                 >
                   <i className="fa-solid fa-reply" />
                 </button>
@@ -638,7 +645,8 @@ export interface CommentListProps {
 export default function CommentList({ postId, title, onCommentCountChange, formPlacement = 'top', collapsibleForm = false, avatarShape = 'circle', revealOnScroll = false, floorStyle = 'floor', noun = '评论' }: CommentListProps) {
   const { options, theme } = useThemeContext();
   const [comments, setComments] = useState<Comment[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(theme.name === 'MacOSWindow');
+  const [loadFailed, setLoadFailed] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -649,8 +657,10 @@ export default function CommentList({ postId, title, onCommentCountChange, formP
   // 虚设 —— admin 无论选 newest/oldest 都看不到效果。
   const [order, setOrder] = useState<'newest' | 'oldest'>(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('comment_order');
-      if (saved === 'newest' || saved === 'oldest') return saved;
+      try {
+        const saved = localStorage.getItem('comment_order');
+        if (saved === 'newest' || saved === 'oldest') return saved;
+      } catch { /* 无法读取偏好时仍使用站点默认值。 */ }
     }
     const fromAdmin = options?.comment_order;
     if (fromAdmin === 'newest' || fromAdmin === 'oldest') return fromAdmin;
@@ -678,6 +688,7 @@ export default function CommentList({ postId, title, onCommentCountChange, formP
   // 风格：原列表保持显示，新数据回来后无缝替换，不让用户感觉"页面重载"。
   const fetchComments = async (mode: 'initial' | 'switch' | 'silent' = 'initial') => {
     const version = ++requestVersion.current;
+    setLoadFailed(false);
     if (mode === 'initial') setLoading(true);
     else if (mode === 'switch') setSwitching(true);
     try {
@@ -686,7 +697,9 @@ export default function CommentList({ postId, title, onCommentCountChange, formP
       setComments(data);
       setTotal(data.length);
       onCommentCountChange?.(data.length);
-    } catch {} finally {
+    } catch {
+      if (version === requestVersion.current) setLoadFailed(true);
+    } finally {
       if (version === requestVersion.current) {
         setLoading(false);
         setSwitching(false);
@@ -727,7 +740,7 @@ export default function CommentList({ postId, title, onCommentCountChange, formP
   const handleOrderToggle = () => {
     setOrder(prev => {
       const next = prev === 'newest' ? 'oldest' : 'newest';
-      localStorage.setItem('comment_order', next);
+      try { localStorage.setItem('comment_order', next); } catch { /* 本次访问仍可切换排序。 */ }
       return next;
     });
   };
@@ -753,10 +766,16 @@ export default function CommentList({ postId, title, onCommentCountChange, formP
         marginLeft: '-32px', marginRight: '-32px', marginBottom: '24px',
       }}>
         <div className="comment-list-header-label" style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '13px', color: 'var(--color-text-sub, #666)' }}>
+          {theme.name === 'MacOSWindow' && noun === '评论' && <h2>评论</h2>}
           {loading ? (
             <LoadingSpinner size={16} color="currentColor" />
-          ) : (
-            theme.name === 'ShanYing' ? (
+          ) : loadFailed && total === 0 ? null : (
+            theme.name === 'MacOSWindow' ? (
+              <>
+                {noun === '评论' && <span>{total} 条</span>}
+                <span><i className="fa-regular fa-users" aria-hidden="true" /> {new Set(comments.map((c) => c.author)).size} 人参与</span>
+              </>
+            ) : theme.name === 'ShanYing' ? (
               <span className="comment-list-total"><i className="fa-regular fa-comment" /> {total} 条{noun}</span>
             ) : <>
               <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
@@ -770,7 +789,7 @@ export default function CommentList({ postId, title, onCommentCountChange, formP
           )}
         </div>
         {total > 0 && (
-          <button onClick={handleOrderToggle} style={{
+          <button onClick={handleOrderToggle} aria-label={order === 'newest' ? '最新在前，切换到最早在前' : '最早在前，切换到最新在前'} style={{
             background: 'none', border: '1px solid var(--color-border, #eee)', padding: '4px 10px',
             fontSize: '12px', color: 'var(--color-text-sub, #666)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px',
           }}>
@@ -782,10 +801,12 @@ export default function CommentList({ postId, title, onCommentCountChange, formP
 
       {formPlacement === 'top' && <CommentForm postId={postId} onSuccess={handleCommentSuccess} noun={noun} collapsible={collapsibleForm} />}
 
+      {loadFailed && <LoadError label={noun} onRetry={() => fetchComments(total ? 'switch' : 'initial')} />}
+
       {!loading && tree.length > 0 && (
         <div ref={listRevealRef} style={{ position: 'relative' }}>
           {switching && (
-            <div style={{ position: 'absolute', inset: 0, background: 'rgba(255,255,255,0.7)', zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div className="comment-switching" style={{ position: 'absolute', inset: 0, background: 'rgba(255,255,255,0.7)', zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <LoadingSpinner size={20} color="currentColor" />
             </div>
           )}
@@ -795,8 +816,8 @@ export default function CommentList({ postId, title, onCommentCountChange, formP
         </div>
       )}
 
-      {!loading && tree.length === 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '36px 0 28px', marginBottom: '16px' }}>
+      {!loading && !loadFailed && tree.length === 0 && (
+        <div className="comment-empty" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '36px 0 28px', marginBottom: '16px' }}>
           <i className="fa-solid fa-couch" style={{ fontSize: '48px', color: '#ddd' }} />
           <p style={{ fontSize: '13px', color: '#bbb', marginTop: '10px' }}>
             沙发还空着，来发表第一条{noun}吧

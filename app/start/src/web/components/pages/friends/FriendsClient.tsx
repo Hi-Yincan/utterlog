@@ -6,6 +6,8 @@
 // 组内是该订阅抓到的最新几篇文章。这里只负责渲染。
 
 import PageTitle from '@/components/blog/PageTitle';
+import { useThemeContext } from '@/lib/theme-context';
+import { formatMonthDayInTimeZone } from '@/lib/timezone';
 
 interface FriendPost {
   title: string;
@@ -23,19 +25,12 @@ interface FriendItem {
   posts: FriendPost[];
 }
 
-function formatDate(value: number) {
-  const time = Number(value || 0);
-  if (!time) return '';
-  const date = new Date(time * 1000);
-  if (Number.isNaN(date.getTime())) return '';
-  return `${date.getMonth() + 1}/${date.getDate()}`;
-}
-
 export default function FriendsClient({ friends = [] }: { friends?: FriendItem[] }) {
+  const { timeZone } = useThemeContext();
   const list = Array.isArray(friends) ? friends : [];
 
   return (
-    <div style={{ maxWidth: 960, margin: '0 auto', padding: 32 }}>
+    <div className="friends-page" style={{ maxWidth: 960, margin: '0 auto', padding: 'var(--public-list-padding, 32px)' }}>
       <PageTitle title="朋友圈" icon="fa-regular fa-rss" />
       {list.length === 0 ? (
         <p style={{ color: 'var(--text-light)' }}>暂无好友动态</p>
@@ -91,7 +86,7 @@ export default function FriendsClient({ friends = [] }: { friends?: FriendItem[]
                         {post.title}
                       </a>
                       <span style={{ fontSize: 12, color: 'var(--text-light)', marginLeft: 8 }}>
-                        {formatDate(post.pubDate)}
+                        {post.pubDate ? formatMonthDayInTimeZone(post.pubDate, timeZone) : ''}
                       </span>
                       {post.description ? (
                         <div style={{ fontSize: 13, color: 'var(--text-light)' }}>{post.description}</div>

@@ -68,6 +68,7 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
   const [editing, setEditing] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const emojiRef = useRef<HTMLDivElement>(null);
+  const emojiButtonRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   // 身份框（非受控）：值由浏览器自动填充决定，React 不覆盖
   const nameRef = useRef<HTMLInputElement>(null);
@@ -81,10 +82,20 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
   useEffect(() => {
     if (!showEmoji) return;
     const handler = (e: MouseEvent) => {
-      if (emojiRef.current && !emojiRef.current.contains(e.target as Node)) setShowEmoji(false);
+      const target = e.target as Node;
+      if (!emojiRef.current?.contains(target) && !emojiButtonRef.current?.contains(target)) setShowEmoji(false);
+    };
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setShowEmoji(false);
+      emojiButtonRef.current?.focus();
     };
     document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener('keydown', dismiss);
+    return () => {
+      document.removeEventListener('mousedown', handler);
+      document.removeEventListener('keydown', dismiss);
+    };
   }, [showEmoji]);
 
   // 折叠表单：展开后点击表单卡片或底部实际控件之外的位置即收起，草稿保留在组件状态里。
@@ -92,7 +103,8 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
   // 点那片空白同样应该收起。
   useEffect(() => {
     if (!collapsible || !expanded) return;
-    const handler = (e: PointerEvent) => {
+    // 等浏览器确定点击目标再收起，避免按下时表单缩短，让下方的回复或重试按钮移走。
+    const handler = (e: MouseEvent) => {
       const target = e.target as Node | null;
       if (!target) return;
       if (!formRef.current?.contains(target)) {
@@ -109,8 +121,8 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
       setShowEmoji(false);
       setExpanded(false);
     };
-    document.addEventListener('pointerdown', handler);
-    return () => document.removeEventListener('pointerdown', handler);
+    document.addEventListener('click', handler, true);
+    return () => document.removeEventListener('click', handler, true);
   }, [collapsible, expanded]);
 
   const [hasCached, setHasCached] = useState(false);
@@ -119,16 +131,16 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
       setName(user.nickname || user.username || '');
       setEmail(user.email || '');
     } else {
-      const saved = localStorage.getItem('comment_user');
-      if (saved) {
-        try {
+      try {
+        const saved = localStorage.getItem('comment_user');
+        if (saved) {
           const d = JSON.parse(saved);
           if (d.name) setName(d.name);
           if (d.email) setEmail(d.email);
           if (d.url) setUrl(d.url);
           if (d.name && d.email) setHasCached(true);
-        } catch {}
-      }
+        }
+      } catch { /* 浏览器禁用本地存储时仍可填写身份。 */ }
     }
   }, [isAdmin]);
 
@@ -168,7 +180,16 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
   });
 
   const handleLogout = () => { logout(); setHasCached(false); setName(''); setEmail(''); setUrl(''); setEditing(false); setFieldsEpoch((v) => v + 1); };
-  const handleClearCache = () => { localStorage.removeItem('comment_user'); setHasCached(false); setName(''); setEmail(''); setUrl(''); setEditing(false); setFieldsEpoch((v) => v + 1); window.dispatchEvent(new CustomEvent('utterlog-comment-user')); };
+  const handleClearCache = () => {
+    try { localStorage.removeItem('comment_user'); } catch { /* 仍清空当前表单。 */ }
+    setHasCached(false);
+    setName('');
+    setEmail('');
+    setUrl('');
+    setEditing(false);
+    setFieldsEpoch((v) => v + 1);
+    window.dispatchEvent(new CustomEvent('utterlog-comment-user'));
+  };
 
   // 真 <form> 的 submit 事件：回车提交与点「提交评论」按钮走同一条路。
   // 提交按钮是 type="submit"，所以点击时浏览器也会触发这个事件 ——
@@ -217,8 +238,10 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
         captcha_id: captchaResult?.captcha_id || '', captcha_code: captchaResult?.captcha_code || '',
       }, { headers });
 
-      localStorage.setItem('comment_user', JSON.stringify({ name: finalName, email: finalEmail, url: finalUrl }));
-      setHasCached(true);
+      try {
+        localStorage.setItem('comment_user', JSON.stringify({ name: finalName, email: finalEmail, url: finalUrl }));
+        setHasCached(true);
+      } catch { /* 记住身份失败不影响服务器已经接收的评论。 */ }
       setEditing(false);
       // 通知悬浮条上的「评论身份」入口刷新头像与昵称
       window.dispatchEvent(new CustomEvent('utterlog-comment-user'));
@@ -277,6 +300,7 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
 
     return (
       <form
+        className="comment-reply-form"
         onSubmit={handleFormSubmit}
         style={{ background: 'var(--color-bg-soft)', border: '1px solid var(--color-border)' }}
       >
@@ -329,7 +353,7 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
               </>
             )}
             {!identified && !editing && (
-              <span>必填项已用 <span style={{ color: '#e53e3e' }}>*</span> 标注</span>
+              <span>必填项已用 <span style={{ color: 'var(--comment-required, #e53e3e)' }}>*</span> 标注</span>
             )}
             {!identified && editing && (
               <button type="button" onClick={() => setEditing(false)} style={linkBtn}>取消更换</button>
@@ -341,15 +365,15 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
         <div style={{ padding: '12px' }}>
           {/* Info fields (anonymous first-timer OR editing cached info) */}
           {showInfoFields && (
-            <div style={{ display: 'flex', gap: '6px', marginBottom: '8px' }}>
+            <div className="comment-reply-fields" style={{ display: 'flex', gap: '6px', marginBottom: '8px' }}>
               <input ref={nameRef} key={`n-${fieldsEpoch}`} className="comment-compact-input" defaultValue={name} onChange={e => setName(e.target.value)} placeholder="昵称*" name="author" autoComplete="name" autoCapitalize="off" spellCheck={false} aria-label="昵称" style={inputStyle} />
               <input ref={emailRef} key={`e-${fieldsEpoch}`} className="comment-compact-input" defaultValue={email} onChange={e => setEmail(e.target.value)} placeholder="邮箱*" type="email" name="email" autoComplete="email" autoCapitalize="off" spellCheck={false} aria-label="邮箱" style={inputStyle} />
-              <input ref={urlRef} key={`u-${fieldsEpoch}`} defaultValue={url} onChange={e => setUrl(e.target.value)} placeholder="网站" name="url" autoComplete="url" autoCapitalize="off" spellCheck={false} aria-label="网站" style={inputStyle} />
+              <input ref={urlRef} key={`u-${fieldsEpoch}`} className="comment-compact-input" defaultValue={url} onChange={e => setUrl(e.target.value)} placeholder="网站" name="url" autoComplete="url" autoCapitalize="off" spellCheck={false} aria-label="网站" style={inputStyle} />
             </div>
           )}
 
           <textarea className="comment-compact-textarea" ref={textareaRef} value={content} onChange={e => setContent(e.target.value)}
-            placeholder="写下你的回复…" rows={3}
+            placeholder="写下你的回复…" aria-label="回复内容" rows={3}
             style={{ width: '100%', padding: '10px', lineHeight: 1.6, border: '1px solid var(--color-border)', background: 'var(--color-bg-card)', outline: 'none', resize: 'vertical', color: 'var(--color-text-main)', fontFamily: 'inherit', borderRadius: 0 }} />
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
@@ -416,7 +440,7 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
           {collapsible && (
             <button
               type="button"
-              onClick={() => setExpanded(false)}
+              onClick={() => { setShowEmoji(false); setExpanded(false); }}
               style={{ background: 'none', border: 'none', color: 'var(--color-text-dim)', cursor: 'pointer', fontSize: '12px', padding: 0 }}
             >
               收起
@@ -437,7 +461,7 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
             </>
           )}
           {!isAdmin && !hasCached && !passportIdentity?.identified && (
-            <span>必填项已用 <span style={{ color: '#e53e3e' }}>*</span> 标注</span>
+            <span>必填项已用 <span style={{ color: 'var(--comment-required, #e53e3e)' }}>*</span> 标注</span>
           )}
           {!isAdmin && passportIdentity?.identified && (
             <>
@@ -486,6 +510,7 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
             value={content}
             onChange={e => setContent(e.target.value)}
             placeholder={noun}
+            aria-label={`${noun}内容`}
             className="comment-textarea"
             style={{
               flex: 1, border: 'none', outline: 'none', resize: 'vertical',
@@ -497,7 +522,7 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
 
         {/* Emoji button inside textarea area */}
         <div style={{ position: 'absolute', left: '12px', bottom: '8px' }}>
-          <button type="button" onClick={() => setShowEmoji(!showEmoji)} title="表情"
+          <button ref={emojiButtonRef} type="button" aria-expanded={showEmoji} onClick={() => setShowEmoji(!showEmoji)} title="表情"
             style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', color: showEmoji ? 'var(--color-primary)' : 'var(--color-text-dim)', fontSize: '18px', display: 'flex', alignItems: 'center', transition: 'color 0.15s' }}>
             <i className="fa-regular fa-face-smile" />
           </button>
@@ -519,7 +544,7 @@ export default function CommentForm({ postId, parentId, onSuccess, onCancel, com
 
         {/* Emoji panel */}
         {showEmoji && (
-          <div ref={emojiRef} style={{
+          <div ref={emojiRef} className="comment-emoji-grid" style={{
             position: 'absolute', left: '8px', bottom: '36px', zIndex: 50,
             width: '342px', padding: '6px',
             background: 'var(--color-bg-card, #fff)', border: '1px solid var(--color-border, #eee)',

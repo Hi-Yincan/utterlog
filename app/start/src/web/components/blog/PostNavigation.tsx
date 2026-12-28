@@ -227,6 +227,7 @@ export default function PostNavigation({ postId, coverUrl, pageSize }: { postId:
                 key={tab.key}
                 className={`post-related-tab${activeTab === tab.key ? ' active' : ''}`}
                 onClick={() => { setActiveTab(tab.key); setPageIndex(0); }}
+                aria-pressed={activeTab === tab.key}
                 disabled={tab.count === 0}
               >
                 {tab.label}
@@ -236,6 +237,7 @@ export default function PostNavigation({ postId, coverUrl, pageSize }: { postId:
               className="post-related-refresh"
               onClick={handleRefresh}
               title="换一批"
+              aria-label="换一批"
             >
               <i className={`fa-light fa-arrows-rotate${refreshing ? ' fa-spin' : ''}`} />
             </button>
@@ -247,7 +249,7 @@ export default function PostNavigation({ postId, coverUrl, pageSize }: { postId:
               const coverSrc = post.cover_url || randomCoverUrl(post.id, options);
               const mon = formatDateInTimeZone(postDateInput(post), 'zh-CN', { month: 'short', day: 'numeric' }, timeZone);
               return (
-                <PostLink key={post.id} post={post} className="post-related-card cover-zoom">
+                <PostLink key={post.id} post={post} title={post.title} className="post-related-card cover-zoom">
                   <div className="post-related-card-cover">
                     <LazyCardImage src={coverSrc} alt={post.title} />
                     <span className="post-related-card-date">{mon}</span>

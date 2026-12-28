@@ -28,7 +28,7 @@ export function PostRows({ posts, timeZone }: { posts: any[]; timeZone: string }
         const date = postDisplayDate(post);
         return (
           <li className="mac-post-row" key={post.id}>
-            <PostLink post={post} prefetch className="mac-post-row-link">
+            <PostLink post={post} prefetch className="mac-post-row-link" title={post.title}>
               <span className={`mac-post-icon mac-tone-${tone.key}`} aria-hidden="true">
                 <MacIcon name={tone.icon} size={16} />
               </span>
@@ -74,6 +74,7 @@ export default function HomePage({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const requestId = useRef(0);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   // 分类结果按「分类 + 页码」缓存；悬停/聚焦按钮时提前请求，点击即命中。
   const categoryCache = useRef(new Map<string, FilteredState>());
   const categoryRequests = useRef(new Map<string, Promise<FilteredState>>());
@@ -167,6 +168,12 @@ export default function HomePage({
   const currentTotalPages = active === 'all' ? totalPages : (filtered?.totalPages || 1);
   const groups = useMemo(() => groupPostsByMonth(currentPosts, timeZone), [currentPosts, timeZone]);
 
+  const changeCategoryPage = (target: number) => {
+    headingRef.current?.focus({ preventScroll: true });
+    headingRef.current?.closest('.mac-main')?.scrollTo({ top: 0 });
+    void loadCategory(active, target);
+  };
+
   const pagerLink = (target: number) => (target <= 1 ? '/' : `/?page=${target}`);
   const canPrev = currentPage > 1;
   const canNext = currentPage < currentTotalPages;
@@ -174,7 +181,7 @@ export default function HomePage({
   return (
     <div className="mac-home" aria-busy={loading || undefined}>
       <div className="mac-heading">
-        <h1>最近文章</h1>
+        <h1 ref={headingRef} tabIndex={-1}>最近文章</h1>
         {visibleCategories.length > 0 && (
           <div className="mac-filters" role="group" aria-label="按分类筛选">
             <button
@@ -188,6 +195,7 @@ export default function HomePage({
               <button
                 key={category.id}
                 type="button"
+                title={category.name}
                 aria-pressed={active === category.id}
                 disabled={loading && active === category.id}
                 onPointerEnter={() => prefetchCategory(category.id)}
@@ -244,7 +252,7 @@ export default function HomePage({
               type="button"
               className="mac-pager-btn"
               disabled={!canPrev}
-              onClick={() => loadCategory(active, currentPage - 1)}
+              onClick={() => changeCategoryPage(currentPage - 1)}
             >
               <MacIcon name="chevron-left" size={14} /> 上一页
             </button>
@@ -265,7 +273,7 @@ export default function HomePage({
               type="button"
               className="mac-pager-btn"
               disabled={!canNext}
-              onClick={() => loadCategory(active, currentPage + 1)}
+              onClick={() => changeCategoryPage(currentPage + 1)}
             >
               下一页 <MacIcon name="chevron-right" size={14} />
             </button>

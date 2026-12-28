@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from '@/components/AppLink';
 import CommentList from '@/components/blog/CommentList';
 import PostContent from '@/components/blog/PostContent';
@@ -19,6 +20,8 @@ export default function PostPage({ post, options }: { post: any; options?: Recor
   const mergedOptions = options || ctx.options || {};
   const timeZone = ctx.timeZone || resolveSiteTimeZone(mergedOptions);
 
+  const [comments, setComments] = useState<{ postId: number; count: number }>();
+  const commentCount = comments && comments.postId === post.id ? comments.count : Number(post.comment_count || 0);
   const isVideo = post?.type === 'video';
   const displayDate = postDateInput(post);
   const published = formatDateInTimeZone(displayDate, 'zh-CN', {
@@ -75,8 +78,8 @@ export default function PostPage({ post, options }: { post: any; options?: Recor
 
           <div className="mac-post-stats">
             <span title="阅读数"><MacIcon name="eye" size={14} /> {Number(post?.view_count || 0).toLocaleString()}</span>
-            <a href="#comments-section" className="mac-post-stat-link">
-              <MacIcon name="comment" size={14} /> {Number(post?.comment_count || 0).toLocaleString()}
+            <a href="#comments-section" className="mac-post-stat-link" aria-label={`跳到评论（${commentCount} 条）`}>
+              <MacIcon name="comment" size={14} /> {commentCount.toLocaleString()}
             </a>
             {wordCount > 0 && (
               <span title="字数"><MacIcon name="essay" size={14} /> {wordCount.toLocaleString()} 字</span>
@@ -102,15 +105,16 @@ export default function PostPage({ post, options }: { post: any; options?: Recor
       </div>
 
       <section className="mac-post-nav" aria-label="继续阅读">
-        <PostNavigation postId={post?.id} coverUrl={post?.cover_url} />
+        <PostNavigation key={post?.id} postId={post?.id} coverUrl={post?.cover_url} />
       </section>
 
       <section className="mac-comments" id="comments-section" aria-label="评论">
-        <header className="mac-section-head">
-          <h2>评论</h2>
-          <span>{Number(post?.comment_count || 0).toLocaleString()} 条</span>
-        </header>
-        <CommentList postId={post?.id} title={post?.title} collapsibleForm />
+        <CommentList
+          key={post.id}
+          postId={post.id}
+          onCommentCountChange={(count) => setComments({ postId: post.id, count })}
+          collapsibleForm
+        />
       </section>
     </article>
   );

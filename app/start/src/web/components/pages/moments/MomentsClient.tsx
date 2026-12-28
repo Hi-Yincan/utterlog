@@ -4,9 +4,11 @@ import { useCallback, useEffect, useMemo, useState, useRef, memo } from 'react';
 import { momentsApi, mediaApi, geoApi } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import { useThemeContext } from '@/lib/theme-context';
+import { imageEffectAttrs } from '@/lib/blog-image';
 import { datePartsInTimeZone } from '@/lib/timezone';
 import { formatRelativeTime } from '@/lib/relative-time';
 import PageTitle from '@/components/blog/PageTitle';
+import LoadError from '@/components/blog/LoadError';
 import Lightbox from '@/components/blog/Lightbox';
 import ResilientImage from '@/components/blog/ResilientImage';
 import { useFocusTrap } from '@/components/ui/Modal';
@@ -67,10 +69,12 @@ const tagColors = [
 ];
 
 // 为每个标签生成稳定且分散的颜色
-function getTagColor(tag: string) {
+function getTagColor(tag: string, highContrast = false) {
   let hash = 0;
   for (let i = 0; i < tag.length; i++) hash = ((hash << 5) - hash + tag.charCodeAt(i) * 31) >>> 0;
-  return tagColors[hash % tagColors.length];
+  const color = tagColors[hash % tagColors.length];
+  // 仅压暗铺在白字下的底色，保留标签间的色相差别。
+  return highContrast ? { ...color, bg: `color-mix(in srgb, ${color.bg} 68%, black)` } : color;
 }
 
 function formatMomentSource(source?: string | null) {
@@ -91,9 +95,6 @@ function momentCardHeightForImages(imageCount: number) {
   if (imageCount > 0) return 330;
   return 310;
 }
-
-/** 没有评论时的占位数组：必须复用同一个引用，否则 memo 每次都失效。 */
-const NO_COMMENTS: any[] = [];
 
 function getMomentPositions(moments: any[], cols = 4) {
   const cardW = 250;
@@ -149,8 +150,9 @@ type MomentCardProps = {
   commentsOpen: boolean;
   /** 评论是否在加载 */
   commentsLoading: boolean;
-  /** 已加载的评论（空数组用共享常量，保证引用稳定） */
-  comments: any[];
+  /** undefined 代表还没有成功读取数据，空数组才代表没有评论。 */
+  comments?: any[];
+  onRetryComments: (momentId: number) => void;
   onTagClick: (event: React.MouseEvent, tag: string) => void;
   onLike: (event: React.MouseEvent<HTMLButtonElement>, moment: any) => void;
   onToggleComments: (event: React.MouseEvent, moment: any, index: number) => void;
@@ -174,6 +176,7 @@ const MomentCard = memo(function MomentCard({
   commentsOpen,
   commentsLoading,
   comments,
+  onRetryComments,
   onTagClick,
   onLike,
   onToggleComments,
@@ -181,7 +184,9 @@ const MomentCard = memo(function MomentCard({
   onOpenLightbox,
 }: MomentCardProps) {
   const tag = moment.mood || null;
-  const tagColor = tag ? getTagColor(tag) : null;
+  const { theme, options } = useThemeContext();
+  const canPreview = imageEffectAttrs(options).lightbox;
+  const tagColor = tag ? getTagColor(tag, theme.name === 'MacOSWindow') : null;
   const imgs = useMemo(() => parseImages(moment), [moment]);
   const sourceLabel = useMemo(() => formatMomentSource(moment.source), [moment]);
   const compactHeight = momentCardHeightForImages(imgs.length);
@@ -197,6 +202,9 @@ const MomentCard = memo(function MomentCard({
       {/* Tag badge — 在 frame 之外，不被 inner clip 裁掉 */}
       {tag && tagColor && (
         <button
+          type="button"
+          className="moment-mood"
+          aria-label={`按标签筛选：${tag}`}
           onClick={(e) => onTagClick(e, tag)}
           style={{
             position: 'absolute', top: '-6px', right: '-6px', zIndex: 2,
@@ -208,7 +216,7 @@ const MomentCard = memo(function MomentCard({
             display: 'flex', alignItems: 'center', gap: '3px',
           }}
         >
-          <span style={{ fontSize: '11px' }}>+</span> {tag}
+          <span aria-hidden="true" style={{ fontSize: '11px' }}>+</span> <span>{tag}</span>
         </button>
       )}
 
@@ -248,15 +256,23 @@ const MomentCard = memo(function MomentCard({
         </div>
 
         {/* Images */}
-        {imgs.length === 1 && (
-          <ResilientImage src={imgs[0]} alt="" onClick={(e) => { e.stopPropagation(); onOpenLightbox(imgs, 0, e.currentTarget.getBoundingClientRect()); }}
-            style={{ width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', cursor: 'zoom-in', display: 'block' }} />
-        )}
-        {imgs.length >= 2 && (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px' }}>
+        {imgs.length > 0 && (
+          <div style={{ display: 'grid', gridTemplateColumns: imgs.length === 1 ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: '2px' }}>
             {imgs.map((url, idx) => (
-              <ResilientImage key={idx} src={url} alt="" onClick={(e) => { e.stopPropagation(); onOpenLightbox(imgs, idx, e.currentTarget.getBoundingClientRect()); }}
-                style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', cursor: 'zoom-in', display: 'block' }} />
+              <button
+                key={idx}
+                type="button"
+                className="moment-photo"
+                disabled={!canPreview}
+                aria-label={`查看第 ${idx + 1} 张图片`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onOpenLightbox(imgs, idx, event.currentTarget.getBoundingClientRect());
+                }}
+                style={{ display: 'block', width: '100%', padding: 0, border: 0, background: 'transparent', cursor: canPreview ? 'zoom-in' : 'default' }}
+              >
+                <ResilientImage src={url} alt="" style={{ width: '100%', aspectRatio: imgs.length === 1 ? '16 / 9' : '1', objectFit: 'cover', display: 'block' }} />
+              </button>
             ))}
           </div>
         )}
@@ -269,8 +285,8 @@ const MomentCard = memo(function MomentCard({
             aria-label={moment.liked ? '取消点赞' : '点赞'}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '30px', padding: '4px 10px',
-              border: `1px solid ${moment.liked ? '#d94f66' : 'var(--community-border, #dedad4)'}`,
-              borderRadius: '999px', background: moment.liked ? '#d94f66' : 'transparent',
+              border: `1px solid ${moment.liked ? 'var(--moment-like-active, #d94f66)' : 'var(--community-border, #dedad4)'}`,
+              borderRadius: '999px', background: moment.liked ? 'var(--moment-like-active, #d94f66)' : 'transparent',
               color: moment.liked ? '#fff' : 'var(--community-muted, #7a7670)', cursor: liking ? 'wait' : 'pointer',
               font: 'inherit', fontSize: '12px', fontWeight: 600, opacity: liking ? 0.7 : 1,
             }}
@@ -285,8 +301,8 @@ const MomentCard = memo(function MomentCard({
             aria-label={commentsOpen ? '收起评论' : '展开评论'}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '30px', padding: '4px 10px',
-              border: `1px solid ${commentsOpen ? '#4a9e8e' : 'var(--community-border, #dedad4)'}`,
-              borderRadius: '999px', background: commentsOpen ? '#4a9e8e' : 'transparent',
+              border: `1px solid ${commentsOpen ? 'var(--moment-comment-active, #4a9e8e)' : 'var(--community-border, #dedad4)'}`,
+              borderRadius: '999px', background: commentsOpen ? 'var(--moment-comment-active, #4a9e8e)' : 'transparent',
               color: commentsOpen ? '#fff' : 'var(--community-muted, #7a7670)', cursor: 'pointer',
               font: 'inherit', fontSize: '12px', fontWeight: 600,
             }}
@@ -302,6 +318,8 @@ const MomentCard = memo(function MomentCard({
           >
             {commentsLoading ? (
               <p style={{ margin: 0, fontSize: '12px', color: 'var(--community-muted, #9e9a93)', textAlign: 'center', padding: '10px 0' }}>评论加载中…</p>
+            ) : !comments ? (
+              <LoadError label="评论" onRetry={() => onRetryComments(momentId)} />
             ) : comments.length === 0 ? (
               <p style={{ margin: '0 0 10px', fontSize: '12px', color: 'var(--community-muted, #9e9a93)', textAlign: 'center', padding: '6px 0' }}>还没有评论，来抢沙发～</p>
             ) : (
@@ -348,6 +366,7 @@ export default function MomentsPage({
   const seededTags = cachedMoments?.tags?.length ? cachedMoments.tags : (initialTags.length ? initialTags : DEFAULT_TAGS);
   const [moments, setMoments] = useState<any[]>(seededMoments);
   const [loading, setLoading] = useState(!cachedMoments && !initialLoaded);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [showComposer, setShowComposer] = useState(Boolean(initialComposerOpen));
   const [content, setContent] = useState('');
   const [mood, setMood] = useState('');
@@ -384,7 +403,9 @@ export default function MomentsPage({
     try {
       const r: any = await momentsApi.comments(momentId);
       setCommentsCache((cache) => ({ ...cache, [momentId]: r.data || [] }));
-    } catch {} finally {
+    } catch {
+      // 网络失败时不写入空数组，允许原地重试。
+    } finally {
       setCommentLoadingIds((ids) => ids.filter((x) => x !== momentId));
     }
   }, []);
@@ -522,6 +543,7 @@ export default function MomentsPage({
   topZRef.current = topZ;
   const cardZsRef = useRef(cardZs);
   cardZsRef.current = cardZs;
+  const isMacWindow = theme.name === 'MacOSWindow';
   const [isMobile, setIsMobile] = useState(false);
   // 列数随视口宽度自适应：<640=1, <960=2, <1280=3, 否则 4
   // ShanYing 内容区较窄，最多 3 列；其余主题按视口断点自适应。
@@ -564,6 +586,8 @@ export default function MomentsPage({
     const hasFreshCache = momentsPageCache && Date.now() - momentsPageCache.fetchedAt < MOMENTS_CACHE_TTL;
     fetchMoments({ silent: Boolean(hasFreshCache || initialLoaded) });
     fetchTags();
+    // 窗口内卡片由内容区网格排版，浏览器宽度不代表可用宽度。
+    if (isMacWindow) return;
     // Nebula 主题强制对齐 960px 内容容器，最多 3 列；其他主题按视口断点
     const isNebula = theme?.name === 'Nebula';
     const check = () => {
@@ -578,7 +602,7 @@ export default function MomentsPage({
     check();
     window.addEventListener('resize', check);
     return () => window.removeEventListener('resize', check);
-  }, [theme?.name]);
+  }, [theme?.name, isMacWindow]);
 
   // 工具栏避让 footer：监听 .blog-main 滚动，footer 露出多少 toolbar 就上抬多少
   //
@@ -624,8 +648,19 @@ export default function MomentsPage({
       if (showCalendar && calendarRef.current && !calendarRef.current.contains(e.target as Node)) setShowCalendar(false);
       if (showTagPanel && tagPanelRef.current && !tagPanelRef.current.contains(e.target as Node)) setShowTagPanel(false);
     };
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      const panel = showCalendar ? calendarRef : tagPanelRef;
+      setShowCalendar(false);
+      setShowTagPanel(false);
+      panel.current?.querySelector('button')?.focus();
+    };
     document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener('keydown', dismiss);
+    return () => {
+      document.removeEventListener('mousedown', handler);
+      document.removeEventListener('keydown', dismiss);
+    };
   }, [showCalendar, showTagPanel]);
 
   // Keyboard handler 只剩 composer 的 Escape；lightbox 的 Esc/←→ 已由
@@ -641,6 +676,7 @@ export default function MomentsPage({
 
   const fetchMoments = async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) setLoading(true);
+    setLoadFailed(false);
     try {
       const r: any = await momentsApi.list({ per_page: 50 });
       const nextMoments = r.data || [];
@@ -650,7 +686,9 @@ export default function MomentsPage({
         tags,
         fetchedAt: Date.now(),
       };
-    } catch {} finally {
+    } catch {
+      if (!opts?.silent) setLoadFailed(true);
+    } finally {
       if (!opts?.silent) setLoading(false);
     }
   };
@@ -826,8 +864,8 @@ export default function MomentsPage({
 
   // 散落布局的坐标与容器高度：只跟列表和列数有关
   const { positions, height: containerH } = useMemo(
-    () => getMomentPositions(filteredMoments, cols),
-    [filteredMoments, cols],
+    () => isMacWindow ? { positions: [], height: 0 } : getMomentPositions(filteredMoments, cols),
+    [filteredMoments, cols, isMacWindow],
   );
   // 容器宽度随列数收口，少几列时不留大片右侧空白：cols*250 + (cols-1)*35 + 50 噪声余量
   const containerW = cols * 250 + (cols - 1) * 35 + 50;
@@ -850,14 +888,28 @@ export default function MomentsPage({
     setCardZs(prev => ({ ...prev, [i]: newZ }));
   }, []);
 
-  const isMacWindow = theme.name === 'MacOSWindow';
+  const selectDate = (year: number | null, month: number | null = null) => {
+    setFilterYear(year);
+    setFilterMonth(month);
+    setShowCalendar(false);
+    calendarRef.current?.querySelector('button')?.focus({ preventScroll: true });
+  };
+
+  const selectTag = (tag: string | null) => {
+    setFilterTag(tag);
+    setShowTagPanel(false);
+    tagPanelRef.current?.querySelector('button')?.focus({ preventScroll: true });
+  };
+
   const renderMomentFilters = (inline: boolean) => (
-    <div style={{ display: 'flex', alignItems: 'center', padding: inline ? 0 : '0 4px', gap: '2px', position: 'relative' }}>
+    <div style={{ display: 'flex', alignItems: 'center', padding: inline ? 0 : '0 4px', gap: '2px', position: inline ? 'static' : 'relative' }}>
             {/* 日历筛选 */}
-            <div style={{ position: 'relative' }} ref={calendarRef}>
+            <div style={{ position: inline ? 'static' : 'relative' }} ref={calendarRef}>
               <button
                 className="mac-moments-trigger"
-                onClick={() => setShowCalendar(!showCalendar)}
+                aria-expanded={showCalendar}
+                aria-label="按时间筛选"
+                onClick={() => { setShowCalendar(!showCalendar); setShowTagPanel(false); }}
                 title="按时间筛选"
                 style={{
                   width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -885,14 +937,14 @@ export default function MomentsPage({
 
                 return (
                   <div className="moments-popover" style={{
-                    position: 'absolute', ...(inline ? { top: '44px', right: 0 } : { bottom: '48px', left: '50%', transform: 'translateX(-50%)' }), zIndex: 1200,
+                    position: 'absolute', ...(inline ? { top: 'calc(100% + 6px)', right: 0 } : { bottom: '48px', left: '50%', transform: 'translateX(-50%)' }), zIndex: 1200,
                     background: 'var(--community-surface, #fff)', border: '1px solid var(--community-border, #e5e5e5)', borderRadius: '8px',
                     boxShadow: '0 8px 32px rgba(0,0,0,0.12)', padding: '12px', minWidth: '220px',
                   }}>
                     {/* 清除筛选 */}
                     {filterYear !== null && (
                       <button
-                        onClick={() => { setFilterYear(null); setFilterMonth(null); setShowCalendar(false); }}
+                        onClick={() => selectDate(null)}
                         style={{
                           width: '100%', padding: '6px 0', marginBottom: '8px', fontSize: '12px',
                           color: 'var(--color-primary, #0052D9)', background: 'none', border: 'none', cursor: 'pointer',
@@ -907,7 +959,8 @@ export default function MomentsPage({
                       <div key={year} style={{ marginBottom: '8px' }}>
                         <button
                           className={`moments-year-btn${filterYear === year ? ' is-active' : ''}`}
-                          onClick={() => { setFilterYear(year); setFilterMonth(null); setShowCalendar(false); }}
+                          aria-pressed={filterYear === year && filterMonth === null}
+                          onClick={() => selectDate(year)}
                           style={{
                             fontSize: '13px', fontWeight: 600, color: filterYear === year ? 'var(--color-primary, #0052D9)' : 'var(--community-text, #1a1a1a)',
                             background: 'none', border: 'none', cursor: 'pointer', padding: '4px 0', width: '100%', textAlign: 'left',
@@ -920,7 +973,9 @@ export default function MomentsPage({
                             <button
                               key={month}
                               className={`moments-month-chip${filterYear === year && filterMonth === month ? ' is-active' : ''}`}
-                              onClick={() => { setFilterYear(year); setFilterMonth(month); setShowCalendar(false); }}
+                              aria-pressed={filterYear === year && filterMonth === month}
+                              aria-label={`${year} 年 ${month + 1} 月`}
+                              onClick={() => selectDate(year, month)}
                               style={{
                                 padding: '3px 8px', fontSize: '11px', borderRadius: '4px',
                                 border: filterYear === year && filterMonth === month ? '1px solid var(--color-primary, #0052D9)' : '1px solid var(--community-border, #e5e5e5)',
@@ -943,10 +998,12 @@ export default function MomentsPage({
               })()}
             </div>
             {/* 标签筛选 # */}
-            <div style={{ position: 'relative' }} ref={tagPanelRef}>
+            <div style={{ position: inline ? 'static' : 'relative' }} ref={tagPanelRef}>
               <button
                 className="mac-moments-trigger"
                 onClick={() => { setShowTagPanel(!showTagPanel); setShowCalendar(false); }}
+                aria-expanded={showTagPanel}
+                aria-label="按标签筛选"
                 title="按标签筛选"
                 style={{
                   width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -970,13 +1027,13 @@ export default function MomentsPage({
 
                 return (
                   <div className="moments-popover" style={{
-                    position: 'absolute', ...(inline ? { top: '44px', right: 0 } : { bottom: '48px', left: '50%', transform: 'translateX(-50%)' }), zIndex: 1200,
+                    position: 'absolute', ...(inline ? { top: 'calc(100% + 6px)', right: 0 } : { bottom: '48px', left: '50%', transform: 'translateX(-50%)' }), zIndex: 1200,
                     background: 'var(--community-surface, #fff)', border: '1px solid var(--community-border, #e5e5e5)', borderRadius: '8px',
                     boxShadow: '0 8px 32px rgba(0,0,0,0.12)', padding: '12px', minWidth: '180px',
                   }}>
                     {filterTag && (
                       <button
-                        onClick={() => { setFilterTag(null); setShowTagPanel(false); }}
+                        onClick={() => selectTag(null)}
                         style={{
                           width: '100%', padding: '6px 0', marginBottom: '8px', fontSize: '12px',
                           color: 'var(--color-primary, #0052D9)', background: 'none', border: 'none', cursor: 'pointer',
@@ -989,13 +1046,14 @@ export default function MomentsPage({
                     )}
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                       {allTags.map(([tag, count]) => {
-                        const tc = getTagColor(tag);
+                        const tc = getTagColor(tag, isMacWindow);
                         const isActive = filterTag === tag;
                         return (
                           <button
                             key={tag}
                             className={`moments-tag-chip${isActive ? ' is-active' : ''}`}
-                            onClick={() => { setFilterTag(isActive ? null : tag); setShowTagPanel(false); }}
+                            aria-pressed={isActive}
+                            onClick={() => selectTag(isActive ? null : tag)}
                             style={{
                               padding: '4px 10px', fontSize: '12px', borderRadius: '4px',
                               border: isActive ? `1px solid ${tc.bg}` : '1px solid var(--community-border, #e5e5e5)',
@@ -1041,7 +1099,7 @@ export default function MomentsPage({
       className="moments-page"
       onClick={() => setActiveCard(null)}
       style={{
-        minHeight: 'calc(100vh - 200px)',
+        minHeight: isMacWindow ? undefined : 'calc(100vh - 200px)',
         position: 'relative',
       }}
     >
@@ -1050,7 +1108,7 @@ export default function MomentsPage({
         icon="fa-sharp fa-light fa-comment-dots"
         className={theme.name === 'ShanYing' ? 'sy-moments-title' : ''}
         actions={isMacWindow ? <div className="mac-moments-filters">{renderMomentFilters(true)}</div> : undefined}
-        meta={<><strong>{moments.length}</strong> {theme.name === 'ShanYing' ? '条' : '条说说'}</>}
+        meta={<><strong>{isMacWindow ? filteredMoments.length : moments.length}</strong> {theme.name === 'ShanYing' ? '条' : '条说说'}</>}
       />
 
       {theme.name === 'ShanYing' && (
@@ -1060,19 +1118,34 @@ export default function MomentsPage({
         </section>
       )}
 
-      <div style={{ padding: theme.name === 'ShanYing' ? '24px 0 120px' : isMacWindow ? (isMobile ? '24px 16px 80px' : '32px 32px 80px') : isMobile ? '24px 16px 120px' : '32px 32px 120px' }}>
+      <div style={{ padding: theme.name === 'ShanYing' ? '24px 0 120px' : isMacWindow ? 0 : isMobile ? '24px 16px 120px' : '32px 32px 120px' }}>
       {loading ? (
         <div style={{ textAlign: 'center', padding: '80px 0' }}>
           <p style={{ fontSize: '13px', color: 'var(--community-muted, #999)' }}>加载中…</p>
         </div>
+      ) : loadFailed ? (
+        <LoadError label="说说" onRetry={() => fetchMoments()} />
       ) : moments.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '80px 0' }}>
           <p style={{ fontSize: '15px', color: 'var(--community-muted, #999)' }}>暂无说说</p>
         </div>
       ) : (
         <>
-          {/* Filter bar */}
-          {filterTag && (
+          {isMacWindow && (filterYear !== null || filterTag) && (
+            <div className="mac-moment-selection" role="group" aria-label="当前筛选">
+              {filterYear !== null && (
+                <button type="button" onClick={() => selectDate(null)} title="清除时间筛选">
+                  {filterYear} 年{filterMonth !== null && ` ${filterMonth + 1} 月`} <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {filterTag && (
+                <button type="button" onClick={() => selectTag(null)} title="清除标签筛选">
+                  <span>#{filterTag}</span> <span aria-hidden="true">×</span>
+                </button>
+              )}
+            </div>
+          )}
+          {!isMacWindow && filterTag && (
             <div style={{ textAlign: 'center', marginBottom: '32px' }}>
               <span style={{ fontSize: '13px', color: 'var(--community-muted, var(--color-text-dim, #999))' }}>筛选：</span>
               <button
@@ -1088,8 +1161,19 @@ export default function MomentsPage({
             </div>
           )}
 
-          {isMobile ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '500px', margin: '0 auto' }}>
+          {isMacWindow && filteredMoments.length === 0 && (
+            <p className="mac-empty" role="status">
+              当前筛选下没有说说。
+              <button type="button" className="mac-inline-link" onClick={() => { setFilterTag(null); selectDate(null); }}>
+                清除筛选
+              </button>
+            </p>
+          )}
+          {isMobile || isMacWindow ? (
+            <div
+              className={isMacWindow ? 'mac-moment-list' : undefined}
+              style={isMacWindow ? undefined : { display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '500px', margin: '0 auto' }}
+            >
               {filteredMoments.map((m: any, i: number) => (
                 <div key={m.id}>
                   <MomentCard
@@ -1100,7 +1184,8 @@ export default function MomentsPage({
                     liking={likingIds.includes(Number(m.id))}
                     commentsOpen={openComments.has(Number(m.id))}
                     commentsLoading={commentLoadingIds.includes(Number(m.id))}
-                    comments={commentsCache[Number(m.id)] || NO_COMMENTS}
+                    comments={commentsCache[Number(m.id)]}
+                    onRetryComments={loadMomentComments}
                     onTagClick={handleTagClick}
                     onLike={handleMomentLike}
                     onToggleComments={toggleMomentComments}
@@ -1143,7 +1228,8 @@ export default function MomentsPage({
                       liking={likingIds.includes(Number(m.id))}
                       commentsOpen={openComments.has(Number(m.id))}
                       commentsLoading={commentLoadingIds.includes(Number(m.id))}
-                      comments={commentsCache[Number(m.id)] || NO_COMMENTS}
+                      comments={commentsCache[Number(m.id)]}
+                      onRetryComments={loadMomentComments}
                       onTagClick={handleTagClick}
                       onLike={handleMomentLike}
                       onToggleComments={toggleMomentComments}
@@ -1355,6 +1441,7 @@ export default function MomentsPage({
           style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}
         >
           <div
+            className="moment-comment-dialog"
             ref={commentModalRef}
             onClick={(e) => e.stopPropagation()}
             role="dialog"
@@ -1376,7 +1463,7 @@ export default function MomentsPage({
               <MomentReplyCard target={replyTarget} onCancel={() => setReplyTarget(null)} />
             )}
             <form onSubmit={handleCommentFormSubmit}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
+            <div className="moment-comment-fields" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
               <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', color: 'var(--community-muted, #7a7670)' }}>
                 昵称 *
                 <input value={commentForm.author_name} maxLength={30} onChange={(e) => setCommentForm((f) => ({ ...f, author_name: e.target.value }))} placeholder="怎么称呼你" aria-label="昵称" style={{ padding: '8px 10px', fontSize: '13px', border: '1px solid var(--community-border, #dedad4)', borderRadius: '8px', background: 'var(--community-soft, #faf9f6)', color: 'var(--community-text, #2b2a28)', font: 'inherit', outline: 'none' }} />
@@ -1397,7 +1484,7 @@ export default function MomentsPage({
             {commentFormError && <p style={{ margin: '0 0 8px', fontSize: '12px', color: '#d94f66' }}>{commentFormError}</p>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button type="button" onClick={closeCommentModal} style={{ padding: '7px 16px', fontSize: '12px', border: '1px solid var(--community-border, #dedad4)', borderRadius: '999px', background: 'transparent', color: 'var(--community-muted, #7a7670)', cursor: 'pointer', font: 'inherit' }}>取消</button>
-              <button type="submit" disabled={commentSubmitting} style={{ padding: '7px 18px', fontSize: '12px', fontWeight: 600, border: 'none', borderRadius: '999px', background: '#4a9e8e', color: '#fff', cursor: commentSubmitting ? 'wait' : 'pointer', font: 'inherit', opacity: commentSubmitting ? 0.6 : 1 }}>
+              <button type="submit" disabled={commentSubmitting} style={{ padding: '7px 18px', fontSize: '12px', fontWeight: 600, border: 'none', borderRadius: '999px', background: 'var(--moment-comment-active, #4a9e8e)', color: '#fff', cursor: commentSubmitting ? 'wait' : 'pointer', font: 'inherit', opacity: commentSubmitting ? 0.6 : 1 }}>
                 {commentSubmitting ? '发布中…' : (replyTarget ? '发表回复' : '发表评论')}
               </button>
             </div>

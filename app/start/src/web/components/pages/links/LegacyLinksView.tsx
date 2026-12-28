@@ -7,10 +7,12 @@
 //
 // Nebula 主题走 NebulaLinksView：toolbar + 视图切换 (card/compact/dice)。
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useFocusTrap } from '@/components/ui/Modal';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
 import PageTitle from '@/components/blog/PageTitle';
+import LoadError from '@/components/blog/LoadError';
 import { siteFaviconUrl } from '@/lib/site-favicon';
 import { safeHttpUrl, safeImageUrl } from '@shared/safe-url';
 import { applyImageFallback } from '@/lib/image-fallback';
@@ -130,14 +132,18 @@ function getFavicon(url: string) {
 export default function LegacyLinksView({ initialLinks, initialOptions }: { initialLinks?: Link[]; initialOptions?: Record<string, string> } = {}) {
   // 站点时区由服务端下发，SSR 与客户端同一个值 —— 时间格式化必须用它，
   // 用 new Date() 的本地方法两边会算出不同日期，导致 hydration 失败。
-  const { timeZone } = useThemeContext();
+  const { timeZone, theme } = useThemeContext();
+  const isMacWindow = theme.name === 'MacOSWindow';
   const hasInitialData = initialLinks !== undefined;
   const [links, setLinks] = useState<Link[]>(initialLinks || []);
   const [linkGroups, setLinkGroups] = useState<LinkGroupConfig[]>(parseLinkGroups(initialOptions?.link_groups));
   const [loading, setLoading] = useState(!hasInitialData);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [activeGroup, setActiveGroup] = useState('all');
   const [showApply, setShowApply] = useState(false);
   const [applying, setApplying] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap({ active: showApply, containerRef: dialogRef });
   const [form, setForm] = useState({ name: '', url: '', description: '', logo: '', avatar: '', rss_url: '', email: '' });
 
   useEffect(() => {
@@ -155,6 +161,7 @@ export default function LegacyLinksView({ initialLinks, initialOptions }: { init
 
   const fetchLinks = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const [linksRes, optionsRes]: any[] = await Promise.all([
         api.get('/links', { params: { per_page: 500 } }),
@@ -163,7 +170,9 @@ export default function LegacyLinksView({ initialLinks, initialOptions }: { init
       const data = linksRes.data || [];
       setLinks(data.filter((l: any) => l.status === 'publish' || l.status === 1));
       setLinkGroups(parseLinkGroups((optionsRes.data || optionsRes || {}).link_groups));
-    } catch {} finally {
+    } catch {
+      setLoadFailed(true);
+    } finally {
       setLoading(false);
     }
   };
@@ -220,7 +229,7 @@ export default function LegacyLinksView({ initialLinks, initialOptions }: { init
   };
 
   return (
-    <div style={{ minHeight: 'calc(100vh - 200px)' }}>
+    <div className="links-page" style={{ minHeight: isMacWindow ? undefined : 'calc(100vh - 200px)' }}>
       <PageTitle
         title="友链"
         icon="fa-sharp fa-light fa-link"
@@ -244,12 +253,12 @@ export default function LegacyLinksView({ initialLinks, initialOptions }: { init
         meta={<><strong>{links.length}</strong> 个友链</>}
       />
 
-      <div style={{ padding: '32px' }}>
+      <div style={isMacWindow ? undefined : { padding: '32px' }}>
         {/* Group tabs */}
         {groups.length > 2 && (
           <div style={{ display: 'flex', gap: '8px', marginBottom: '24px', flexWrap: 'wrap' }}>
             {groups.map(g => (
-              <button key={g} onClick={() => setActiveGroup(g)} style={{
+              <button key={g} type="button" aria-pressed={activeGroup === g} onClick={() => setActiveGroup(g)} style={{
                 padding: '6px 16px', fontSize: '13px', fontWeight: activeGroup === g ? 600 : 400,
                 border: '1px solid',
                 borderColor: activeGroup === g ? 'var(--color-primary, #0052D9)' : 'var(--community-border, #d9d9d9)',
@@ -265,6 +274,8 @@ export default function LegacyLinksView({ initialLinks, initialOptions }: { init
 
         {loading ? (
           <div style={{ textAlign: 'center', padding: '80px 0', color: 'var(--community-muted, #999)' }}>加载中…</div>
+        ) : loadFailed ? (
+          <LoadError label="友链" onRetry={fetchLinks} />
         ) : links.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '80px 0', color: 'var(--community-muted, #999)' }}>暂无友链</div>
         ) : (
@@ -290,31 +301,39 @@ export default function LegacyLinksView({ initialLinks, initialOptions }: { init
                   // 浏览器里执行，而访客正站在这个站上。
                   const href = safeHttpUrl(link.url);
                   const avatar = safeImageUrl(link.avatar || link.logo || link.icon_url);
+                  const logo = avatar ? (
+                    <img
+                      src={avatar}
+                      alt=""
+                      className="friend-link-logo"
+                      // 行内友链的站点图标统一按 32×32 渲染（CSS 里
+                      // .friend-link-row .friend-link-logo 就是这个尺寸），
+                      // 把尺寸写进属性，图片进场前位置就定了。
+                      width={32}
+                      height={32}
+                      // 不加 lazy 的话 React 19 会把这些 eager 图片提升成 head 里的
+                      // <link rel="preload">，36 条友链就是 36 条 —— 首屏只看得到
+                      // 七八条，其余全在抢带宽。
+                      loading="lazy"
+                      decoding="async"
+                      // 对方站点挂了（403/删图）就换成本地缓存的图标；没有本地
+                      // 图标就直接隐藏。绝不拿 favicon.la 无限重试。
+                      ref={isMacWindow ? (img) => {
+                        // SSR 的首屏图片可能在绑定 onError 之前就已失败。
+                        if (img?.complete && !img.naturalWidth) applyImageFallback(img, link.icon_url || '');
+                      } : undefined}
+                      onError={(e) => { applyImageFallback(e.currentTarget, link.icon_url || ''); }}
+                    />
+                  ) : null;
                   const content = (
                     <>
-                      {avatar ? (
-                        <img
-                          src={avatar}
-                          alt=""
-                          className="friend-link-logo"
-                          // 行内友链的站点图标统一按 32×32 渲染（CSS 里
-                          // .friend-link-row .friend-link-logo 就是这个尺寸），
-                          // 把尺寸写进属性，图片进场前位置就定了。
-                          width={32}
-                          height={32}
-                          // 不加 lazy 的话 React 19 会把这些 eager 图片提升成 head 里的
-                          // <link rel="preload">，36 条友链就是 36 条 —— 首屏只看得到
-                          // 七八条，其余全在抢带宽。
-                          loading="lazy"
-                          decoding="async"
-                          // 对方站点挂了（403/删图）就换成本地缓存的图标；没有本地
-                          // 图标就直接隐藏。绝不拿 favicon.la 无限重试。
-                          onError={(e) => { applyImageFallback(e.currentTarget, link.icon_url || ''); }}
-                        />
-                      ) : (
-                        <span className="friend-link-logo" aria-hidden="true" />
-                      )}
-                      <span className="friend-link-row-name">{link.name}</span>
+                      {isMacWindow ? (
+                        <span className="friend-link-logo mac-friend-initial" aria-hidden="true">
+                          {Array.from(link.name.trim())[0]?.toUpperCase()}
+                          {logo}
+                        </span>
+                      ) : logo || <span className="friend-link-logo" aria-hidden="true" />}
+                      <span className="friend-link-row-name" title={link.name}>{link.name}</span>
                       {/* 描述超长就省略号，完整内容挂 title */}
                       <span className="friend-link-row-desc" title={link.description || undefined}>
                         {link.description}
@@ -352,6 +371,7 @@ export default function LegacyLinksView({ initialLinks, initialOptions }: { init
       {/* Apply Modal */}
       {showApply && (
         <div
+          className="links-apply-overlay"
           onClick={() => !applying && setShowApply(false)}
           style={{
             position: 'fixed', inset: 0, zIndex: 200,
@@ -360,6 +380,12 @@ export default function LegacyLinksView({ initialLinks, initialOptions }: { init
           }}
         >
           <div
+            className="links-apply-dialog"
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="links-apply-title"
+            tabIndex={-1}
             onClick={e => e.stopPropagation()}
             style={{
               width: '100%', maxWidth: '640px', maxHeight: 'calc(100vh - 48px)',
@@ -372,7 +398,7 @@ export default function LegacyLinksView({ initialLinks, initialOptions }: { init
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid var(--community-border, #e5e5e5)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <i className="fa-regular fa-handshake" style={{ color: 'var(--color-primary, #0052D9)', fontSize: '16px' }} />
-                <h2 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--community-text, #1a1a1a)' }}>申请友链</h2>
+                <h2 id="links-apply-title" style={{ fontSize: '15px', fontWeight: 600, color: 'var(--community-text, #1a1a1a)' }}>申请友链</h2>
               </div>
               <button
                 type="button"
@@ -392,56 +418,56 @@ export default function LegacyLinksView({ initialLinks, initialOptions }: { init
             </div>
 
             {/* Modal body — scrollable */}
-            <div style={{ padding: '20px', overflowY: 'auto', flex: 1 }}>
+            <div className="links-apply-body" style={{ padding: '20px', overflowY: 'auto', flex: 1 }}>
               <p style={{ fontSize: '13px', color: 'var(--community-muted, #888)', marginBottom: '16px', lineHeight: 1.6 }}>
                 欢迎互换友链！请填写以下信息，审核通过后将自动显示在本页。
               </p>
-              <form id="links-apply-form" onSubmit={handleApplyFormSubmit} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <form id="links-apply-form" onSubmit={handleApplyFormSubmit} style={{ display: 'grid', gridTemplateColumns: isMacWindow ? undefined : '1fr 1fr', gap: '12px' }}>
                 <div>
-                  <label style={{ fontSize: '12px', color: 'var(--community-text, #666)', display: 'block', marginBottom: '4px' }}>站点名称 *</label>
-                  <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="我的博客"
+                  <label htmlFor="links-apply-name" style={{ fontSize: '12px', color: 'var(--community-text, #666)', display: 'block', marginBottom: '4px' }}>站点名称 *</label>
+                  <input id="links-apply-name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="我的博客"
                     style={{ width: '100%', padding: '8px 12px', fontSize: '13px', border: '1px solid var(--community-border, #d9d9d9)', outline: 'none', background: 'var(--community-surface, #fff)', color: 'var(--community-text, #1a1a1a)', boxSizing: 'border-box' }}
                     onFocus={e => (e.currentTarget.style.borderColor = 'var(--color-primary, #0052D9)')} onBlur={e => (e.currentTarget.style.borderColor = 'var(--community-border, #d9d9d9)')}
                   />
                 </div>
                 <div>
-                  <label style={{ fontSize: '12px', color: 'var(--community-text, #666)', display: 'block', marginBottom: '4px' }}>站点地址 *</label>
-                  <input value={form.url} onChange={e => setForm({ ...form, url: e.target.value })} placeholder="https://example.com"
+                  <label htmlFor="links-apply-url" style={{ fontSize: '12px', color: 'var(--community-text, #666)', display: 'block', marginBottom: '4px' }}>站点地址 *</label>
+                  <input id="links-apply-url" value={form.url} onChange={e => setForm({ ...form, url: e.target.value })} placeholder="https://example.com"
                     style={{ width: '100%', padding: '8px 12px', fontSize: '13px', border: '1px solid var(--community-border, #d9d9d9)', outline: 'none', background: 'var(--community-surface, #fff)', color: 'var(--community-text, #1a1a1a)', boxSizing: 'border-box' }}
                     onFocus={e => (e.currentTarget.style.borderColor = 'var(--color-primary, #0052D9)')} onBlur={e => (e.currentTarget.style.borderColor = 'var(--community-border, #d9d9d9)')}
                   />
                 </div>
                 <div style={{ gridColumn: '1 / -1' }}>
-                  <label style={{ fontSize: '12px', color: 'var(--community-text, #666)', display: 'block', marginBottom: '4px' }}>站点描述</label>
-                  <input value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="一句话介绍你的站点"
+                  <label htmlFor="links-apply-description" style={{ fontSize: '12px', color: 'var(--community-text, #666)', display: 'block', marginBottom: '4px' }}>站点描述</label>
+                  <input id="links-apply-description" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="一句话介绍你的站点"
                     style={{ width: '100%', padding: '8px 12px', fontSize: '13px', border: '1px solid var(--community-border, #d9d9d9)', outline: 'none', background: 'var(--community-surface, #fff)', color: 'var(--community-text, #1a1a1a)', boxSizing: 'border-box' }}
                     onFocus={e => (e.currentTarget.style.borderColor = 'var(--color-primary, #0052D9)')} onBlur={e => (e.currentTarget.style.borderColor = 'var(--community-border, #d9d9d9)')}
                   />
                 </div>
                 <div>
-                  <label style={{ fontSize: '12px', color: 'var(--community-text, #666)', display: 'block', marginBottom: '4px' }}>站点图标</label>
-                  <input value={form.logo} onChange={e => setForm({ ...form, logo: e.target.value })} placeholder="留空自动获取"
+                  <label htmlFor="links-apply-logo" style={{ fontSize: '12px', color: 'var(--community-text, #666)', display: 'block', marginBottom: '4px' }}>站点图标</label>
+                  <input id="links-apply-logo" value={form.logo} onChange={e => setForm({ ...form, logo: e.target.value })} placeholder="留空自动获取"
                     style={{ width: '100%', padding: '8px 12px', fontSize: '13px', border: '1px solid var(--community-border, #d9d9d9)', outline: 'none', background: 'var(--community-surface, #fff)', color: 'var(--community-text, #1a1a1a)', boxSizing: 'border-box' }}
                     onFocus={e => (e.currentTarget.style.borderColor = 'var(--color-primary, #0052D9)')} onBlur={e => (e.currentTarget.style.borderColor = 'var(--community-border, #d9d9d9)')}
                   />
                 </div>
                 <div>
-                  <label style={{ fontSize: '12px', color: 'var(--community-text, #666)', display: 'block', marginBottom: '4px' }}>头像地址</label>
-                  <input value={form.avatar} onChange={e => setForm({ ...form, avatar: e.target.value })} placeholder="https://example.com/avatar.png"
+                  <label htmlFor="links-apply-avatar" style={{ fontSize: '12px', color: 'var(--community-text, #666)', display: 'block', marginBottom: '4px' }}>头像地址</label>
+                  <input id="links-apply-avatar" value={form.avatar} onChange={e => setForm({ ...form, avatar: e.target.value })} placeholder="https://example.com/avatar.png"
                     style={{ width: '100%', padding: '8px 12px', fontSize: '13px', border: '1px solid var(--community-border, #d9d9d9)', outline: 'none', background: 'var(--community-surface, #fff)', color: 'var(--community-text, #1a1a1a)', boxSizing: 'border-box' }}
                     onFocus={e => (e.currentTarget.style.borderColor = 'var(--color-primary, #0052D9)')} onBlur={e => (e.currentTarget.style.borderColor = 'var(--community-border, #d9d9d9)')}
                   />
                 </div>
                 <div>
-                  <label style={{ fontSize: '12px', color: 'var(--community-text, #666)', display: 'block', marginBottom: '4px' }}>RSS / Feed 地址</label>
-                  <input value={form.rss_url} onChange={e => setForm({ ...form, rss_url: e.target.value })} placeholder="https://example.com/feed.xml"
+                  <label htmlFor="links-apply-rss_url" style={{ fontSize: '12px', color: 'var(--community-text, #666)', display: 'block', marginBottom: '4px' }}>RSS / Feed 地址</label>
+                  <input id="links-apply-rss_url" value={form.rss_url} onChange={e => setForm({ ...form, rss_url: e.target.value })} placeholder="https://example.com/feed.xml"
                     style={{ width: '100%', padding: '8px 12px', fontSize: '13px', border: '1px solid var(--community-border, #d9d9d9)', outline: 'none', background: 'var(--community-surface, #fff)', color: 'var(--community-text, #1a1a1a)', boxSizing: 'border-box' }}
                     onFocus={e => (e.currentTarget.style.borderColor = 'var(--color-primary, #0052D9)')} onBlur={e => (e.currentTarget.style.borderColor = 'var(--community-border, #d9d9d9)')}
                   />
                 </div>
                 <div>
-                  <label style={{ fontSize: '12px', color: 'var(--community-text, #666)', display: 'block', marginBottom: '4px' }}>联系邮箱</label>
-                  <input value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="方便通知审核结果（选填）" type="email"
+                  <label htmlFor="links-apply-email" style={{ fontSize: '12px', color: 'var(--community-text, #666)', display: 'block', marginBottom: '4px' }}>联系邮箱</label>
+                  <input id="links-apply-email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="方便通知审核结果（选填）" type="email"
                     style={{ width: '100%', padding: '8px 12px', fontSize: '13px', border: '1px solid var(--community-border, #d9d9d9)', outline: 'none', background: 'var(--community-surface, #fff)', color: 'var(--community-text, #1a1a1a)', boxSizing: 'border-box' }}
                     onFocus={e => (e.currentTarget.style.borderColor = 'var(--color-primary, #0052D9)')} onBlur={e => (e.currentTarget.style.borderColor = 'var(--community-border, #d9d9d9)')}
                   />

@@ -45,22 +45,35 @@ export function useMacMode() {
     } catch {
       saved = null;
     }
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const followSystem = () => {
+      if (saved === 'light' || saved === 'dark') return;
+      const next = systemMacMode();
+      setModeState(next);
+      applyMacMode(next);
+    };
     const next: MacMode = saved === 'light' || saved === 'dark' ? saved : systemMacMode();
     setModeState(next);
     applyMacMode(next);
     const syncMode = (event: Event) => {
       const changed = (event as CustomEvent<MacMode>).detail;
-      if (changed === 'light' || changed === 'dark') setModeState(changed);
+      if (changed === 'light' || changed === 'dark') {
+        saved = changed;
+        setModeState(changed);
+      }
     };
     const syncStorage = (event: StorageEvent) => {
-      if (event.key !== MAC_MODE_KEY) return;
+      if (event.key !== MAC_MODE_KEY && event.key !== null) return;
+      saved = event.newValue;
       const changed: MacMode = event.newValue === 'light' || event.newValue === 'dark' ? event.newValue : systemMacMode();
       setModeState(changed);
       applyMacMode(changed);
     };
+    media.addEventListener('change', followSystem);
     window.addEventListener(MAC_MODE_EVENT, syncMode);
     window.addEventListener('storage', syncStorage);
     return () => {
+      media.removeEventListener('change', followSystem);
       window.removeEventListener(MAC_MODE_EVENT, syncMode);
       window.removeEventListener('storage', syncStorage);
     };
@@ -86,6 +99,7 @@ const ICON_PATHS: Record<string, ReactNode> = {
   home: <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z" />,
   article: <><path d="M14 3H5v18h14V8Z" /><path d="M14 3v5h5M8 12h8M8 16h6" /></>,
   calendar: <><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M7 2v4M17 2v4M3 10h18M7 14h3M14 14h3M7 17h3" /></>,
+  moments: <><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-1 2V11.5a9 9 0 0 1 18 0Z" /><path d="M8 11.5h.1m3.9 0h.1m3.9 0h.1" strokeWidth="2.4" /></>,
   message: <><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-1 2V11.5a9 9 0 0 1 18 0Z" /><path d="M7 11h10M7 15h6" /></>,
   folder: <><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /><path d="M3 9h18" /></>,
   tag: <><path d="M3 3h8l10 10-8 8L3 11Z" /><circle cx="7.5" cy="7.5" r="1" /></>,
@@ -233,7 +247,7 @@ export function iconForHref(href = '', label = '') {
   const text = `${href} ${label}`.toLowerCase();
   if (href === '/' || /首页|home/.test(text)) return 'home';
   if (/archives|归档/.test(text)) return 'books';
-  if (/moments|说说/.test(text)) return 'message';
+  if (/moments|说说/.test(text)) return 'moments';
   if (/guestbook|留言/.test(text)) return 'message';
   if (/categories|分类/.test(text)) return 'folder';
   if (/tags|标签/.test(text)) return 'tag';

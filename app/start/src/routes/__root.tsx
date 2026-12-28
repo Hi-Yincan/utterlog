@@ -66,6 +66,10 @@ export const Route = createRootRoute({
     // match.scripts，由 <Scripts /> 渲染在 <body> 末尾。我一度以为这里用错了键、
     // 改成 `headScripts:` —— 那不是合法键，整段被静默丢弃，脚本从 HTML 里消失。
     scripts: [
+      // 在首次绘制前应用手动配色。未选择过或无法访问存储时由系统配色接管。
+      ...(loaderData?.theme.name === 'MacOSWindow' ? [{
+        children: "try{const m=localStorage.getItem('macos-mode');if(m==='light'||m==='dark')document.documentElement.dataset.macosMode=m}catch{}",
+      }] : []),
       { src: 'https://litezoom.dev/litezoom.min.js', defer: true },
       { children: ASYNC_FONT_SCRIPT },
     ],
