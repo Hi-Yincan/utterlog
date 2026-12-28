@@ -149,6 +149,33 @@ run_as_app() {
   fi
 }
 
+# 移走和放回顶层 node_modules 都需要安装根目录的写权限。
+# 仅这一步由发布账号执行，不能为此把安装根目录交给服务用户。
+move_artifact() {
+  local from="$1" to="$2"
+  if [ -e "$to" ] || [ -L "$to" ]; then
+    log "ERROR 产物目标已存在，停止移动 [$to]" >&2
+    return 1
+  fi
+  # Linux 上即使检查后才出现目标目录，也不能把源目录嵌套进去。
+  local -a move=(mv)
+  if [[ "$OSTYPE" == linux* ]]; then move+=(-T); fi
+  if [ "$from" = "$ROOT/node_modules" ] || [ "$to" = "$ROOT/node_modules" ]; then
+    "${move[@]}" -- "$from" "$to"
+  else
+    run_as_app "${move[@]}" -- "$from" "$to"
+  fi
+}
+
+# Git 快进或回退可能重写依赖清单。仅恢复构建所需的文件和应用目录，
+# 保留安装根目录、.git、.env、上传文件及备份各自的属主和权限。
+restore_build_ownership() {
+  [ "$EUID" -eq 0 ] || return 0
+  find "$ROOT" -mindepth 1 -maxdepth 1 \
+    \( -name app -o -name package.json -o -name bun.lock -o -name bunfig.toml \) \
+    -exec chown -R "$APP_USER:$APP_GROUP" {} +
+}
+
 ARTIFACTS=(node_modules app/start/node_modules app/admin/node_modules app/start/dist app/admin/dist)
 SWITCHED=()
 STAGE=""
@@ -194,12 +221,13 @@ failed() {
       for path in "${SWITCHED[@]}"; do
         if [ -e "$ROOT/$path" ] || [ -L "$ROOT/$path" ]; then
           run_as_app mkdir -p "$STAGE/$(dirname "$path")"
-          run_as_app mv "$ROOT/$path" "$STAGE/$path" || rollback_ok=0
+          move_artifact "$ROOT/$path" "$STAGE/$path" || rollback_ok=0
         fi
         if [ -e "$PREVIOUS/$path" ] || [ -L "$PREVIOUS/$path" ]; then
-          run_as_app mv "$PREVIOUS/$path" "$ROOT/$path" || rollback_ok=0
+          move_artifact "$PREVIOUS/$path" "$ROOT/$path" || rollback_ok=0
         fi
       done
+      restore_build_ownership || rollback_ok=0
       systemd start || rollback_ok=0
       # 回退的校验分两层：先按提交号验（证明跑的是上一版），验不上再退回
       # 只验「站点是不是恢复了」。
@@ -319,23 +347,13 @@ fi
 for path in "${ARTIFACTS[@]}"; do
   run_as_app mkdir -p "$PREVIOUS/$(dirname "$path")"
   if [ -e "$ROOT/$path" ] || [ -L "$ROOT/$path" ]; then
-    run_as_app mv "$ROOT/$path" "$PREVIOUS/$path"
+    move_artifact "$ROOT/$path" "$PREVIOUS/$path"
   fi
   SWITCHED+=("$path")
-  run_as_app mv "$STAGE/$path" "$ROOT/$path"
+  move_artifact "$STAGE/$path" "$ROOT/$path"
 done
 
-# git 的快进合并是以 root 身份改写工作树文件的（脚本本身由 systemd 以 root
-# 跑），改完的文件就归 root 了 —— 服务用户 utterlog 随即失去对
-# package.json / bun.lock 的写权限，而下一次部署的第 2 步正是以 utterlog
-# 身份跑 bun install，写不进去就直接失败。这里把属主整回来。
-#
-# .git 与 .env 除外：服务用户能写 .git 就等于能往 .git/hooks 里塞东西，
-# 下一次以 root 跑的 git 操作会把它当钩子执行。
-# （APP_GROUP 在脚本开头就定义好了 —— 见那处的说明。）
-find "$ROOT" -mindepth 1 -maxdepth 1 \
-  ! -name '.git' ! -name '.env' \
-  -exec chown -R "$APP_USER:$APP_GROUP" {} + 2>/dev/null || true
+restore_build_ownership
 
 # 告诉应用「你现在跑的是哪个提交」：健康检查要拿这个值跟目标提交比对，
 # 比对不上就一直判失败，最后每次升级都回退。

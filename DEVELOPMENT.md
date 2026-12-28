@@ -85,6 +85,8 @@ bun run test:restore
 
 CI 还会从上一正式版构建并启动真实 Bun 服务，在独立的 `utterlog_upgrade_test` 库上验证健康检查失败后的应用回退，以及正常升级。可使用相同数据库连接参数运行 `bash scripts/test-host-update.sh`。
 
+升级权限回归可在带有 Git、Bash 和 `runuser` 的隔离 Linux 容器中以 root 运行 `bash scripts/test-update-permissions.sh`。测试用临时仓库和普通服务账号模拟受保护的安装根目录，覆盖切换中断、健康检查回退、正常升级和重复升级，无需连接数据库或真实 systemd。
+
 schema 变更后：
 
 ```bash
