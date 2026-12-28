@@ -2,7 +2,7 @@ import type { AuthorDraft, DocumentKind, DocumentSource } from '../../../../shar
 import { authorDraft } from '../../../../shared/api/author';
 import { table } from '../config';
 import { runnerOne, type QueryRunner } from '../db/runner';
-import { postPath } from '../services/posts';
+import { postPath } from '../services/post-path';
 import { digest, missing, reject } from './domain';
 import type { Actor } from './sessions';
 
@@ -41,7 +41,7 @@ function sourceData(id: number, status: DocumentSource['status'], url: string | 
   return { id, status, version, updatedAt, url, draft: draft.data };
 }
 
-export async function readSource(tx: QueryRunner, actor: Actor, kind: DocumentKind, id: number,
+export async function readSource(tx: QueryRunner, actor: Pick<Actor,'site' | 'ownerId'>, kind: DocumentKind, id: number,
   lock = false, settings?: LinkSettings): Promise<DocumentSource> {
   const options = settings || await linkSettings(tx);
   if (kind === 'moment') {

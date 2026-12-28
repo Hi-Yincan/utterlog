@@ -263,3 +263,9 @@ author('GET', 'author/operations/{key}', '核对本人一次写入的回执', 'a
 author('GET', 'author/documents', '筛选文章、说说与工作副本', 'author');
 author('GET', 'author/documents/{documentId}', '读工作副本与源版本', 'author');
 author('PUT', 'author/documents/{documentId}', '创建、保存、重新载入或应用工作副本修订', 'author');
+author('POST', 'author/runs', '校对指定选段或接续待答项，返回 AG-UI 事件', 'author');
+author('GET', 'author/runs', '查一篇稿件最近的校稿任务', 'author');
+author('GET', 'author/runs/{id}', '读取可恢复的任务状态', 'author');
+author('GET', 'author/runs/{id}/events', '按运行游标重读事件', 'author');
+author('GET', 'author/runs/{id}/proposal', '查看受权选区的具体差异', 'author');
+author('POST', 'author/runs/{id}/stop', '停止校稿、废弃待采用的建议', 'author');

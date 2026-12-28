@@ -1,3 +1,4 @@
+import { AuthorError } from '@backend/author/domain';
 import { createFileRoute } from '@tanstack/react-router';
 import { authenticateRequest } from '@backend/auth/session';
 import { getPostById } from '@backend/public-read';
@@ -6,7 +7,7 @@ import { readVisitorFromRequest } from '@backend/services/tracking';
 import { apiFail, apiOk, withAdmin } from '../../../../server/http';
 
 function serviceError(error: unknown) {
-  if (error instanceof PostServiceError) return apiFail(error.status, error.code, error.message);
+  if (error instanceof PostServiceError || error instanceof AuthorError) return apiFail(error.status, error.code, error.message);
   throw error;
 }
 
@@ -18,10 +19,10 @@ export const Route = createFileRoute('/api/v1/posts/$id')({ server: { handlers: 
     const post = await getPostById(Number(params.id), reader, session?.role === 'admin');
     return post ? apiOk(post) : apiFail(404, 'NOT_FOUND', '文章 not found');
   },
-  PUT: ({ request, params }) => withAdmin(request, async () => {
+  PUT: ({ request, params }) => withAdmin(request, async session => {
     try {
       const body = await request.json().catch(() => ({})) as Record<string, unknown>;
-      return apiOk({ id: await updatePost(Number(params.id), body) });
+      return apiOk({ id: await updatePost(Number(params.id), body, session.userId) });
     } catch (error) {
       return serviceError(error);
     }

@@ -17,6 +17,7 @@ import api from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { firstMarkdownH1, resolveMarkdownTitle } from '@/lib/markdown';
 
+import { SharedReview, useSharedDraft } from '@/components/editor/SharedReview';
 import { Proofread } from '@/components/editor/Proofread';
 import { useReviewText } from '@/components/editor/useReviewText';
 import MarkdownEditor from '@/components/editor/MarkdownEditor';
@@ -83,6 +84,7 @@ export default function EditPostPage() {
   const [title, setTitle] = useState('');
   const editor = useReviewText();
   const { content, setContent } = editor;
+  const binding = useSharedDraft(postId);
   const [slug, setSlug] = useState('');
   const [coverUrl, setCoverUrl] = useState('');
   const [categoryId, setCategoryId] = useState<number | ''>('');
@@ -106,7 +108,7 @@ export default function EditPostPage() {
   // 插入内容弹窗一次只拿服务端允许的上限条数，真实条数更多时要说明白。
   const [insertTotal, setInsertTotal] = useState(0);
   const [insertLoading, setInsertLoading] = useState(false);
-  const [aiFlags, setAiFlags] = useState({ summary: false, image: false, slug: false, keywords: false, polish: false });
+  const [aiFlags, setAiFlags] = useState({ summary: false, image: false, slug: false, keywords: false, polish: false, shared: false });
 
   // v2.4.2 影视模式 —— 文章 type=video 时启用元数据 + 剧集编辑
   const [postType, setPostType] = useState<string>('post');
@@ -125,7 +127,7 @@ export default function EditPostPage() {
       .catch(() => toast.error(t('admin.categories.toast.fetchFailed', '获取分类失败')));
     optionsApi.list().then((r: any) => {
       const o = r.data || r || {};
-      setAiFlags({ summary: o.ai_summary_auto === 'true', image: o.ai_image_auto === 'true', slug: o.ai_slug_auto === 'true', keywords: o.ai_keywords_auto === 'true', polish: o.ai_polish_auto === 'true' });
+      setAiFlags({ summary: o.ai_summary_auto === 'true', image: o.ai_image_auto === 'true', slug: o.ai_slug_auto === 'true', keywords: o.ai_keywords_auto === 'true', polish: o.ai_polish_auto === 'true', shared: o.author_review_enabled === 'true' });
     }).catch(() => toast.error(t('admin.settings.toast.fetchFailed', '获取设置失败')));
   }, [postId]);
 
@@ -200,6 +202,7 @@ export default function EditPostPage() {
       const tagNames = tagInput.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
       const nextStatus = saveStatus || status;
       const payload: PostUpdateInput = {
+        ...(binding.current.link && aiFlags.shared ? {work_copy:binding.current.link} : {}),
         title: resolved.title.trim(), content: resolved.content,
         slug: slug || undefined,
         // 始终发送 cover_url 字段（即使空串）—— 后端用指针区分「没传」
@@ -225,6 +228,9 @@ export default function EditPostPage() {
         payload.published_at = publishAt;
       }
       const response = await postsApi.update(postId, payload);
+      if (payload.work_copy && binding.current.link?.documentId === payload.work_copy.documentId) {
+        binding.current.link = { ...payload.work_copy, revision: payload.work_copy.revision + 1 };
+      }
       toast.success(t('admin.postEditor.toast.updated', '文章更新成功'));
       const nextId = response.data.id;
       if (nextId && nextId !== postId) {
@@ -368,6 +374,8 @@ export default function EditPostPage() {
                 {t('admin.common.back', '返回')}
               </Button>
             </div>
+            {aiFlags.shared && postType === 'post' && !password && <SharedReview editor={editor} binding={binding}
+              title={title} categoryId={categoryId} tagInput={tagInput} coverUrl={coverUrl} />}
             {aiFlags.polish && <Proofread editor={editor} />}
           </div>
 

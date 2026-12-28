@@ -164,6 +164,12 @@ export function parseCalls(file: string, text: string) {
         && /^(get|post|put|patch|delete|head|options)$/.test(c.property.name)) {
       method = c.property.name.toUpperCase();
       if (!path.startsWith('/api/')) path = '/api/v1' + path;
+    } else if (file.endsWith('/author/client.ts') && c.type === 'MemberExpression'
+        && c.object.type === 'ThisExpression' && c.property.type === 'Identifier'
+        && ['send','json','submit'].includes(c.property.name)) {
+      path = '/api/v1/author/' + path;
+      const option = second?.type === 'ObjectExpression' ? value(second, 'method') : undefined;
+      method = option ? (option.type === 'StringLiteral' ? option.value.toUpperCase() : '?') : second && second.type !== 'ObjectExpression' ? '?' : 'GET';
     } else if (c.type === 'Identifier' && (
       c.name === 'fetch' && path.startsWith('/api/')
       || c.name === 'apiCall' && file.endsWith('/install/InstallPage.tsx')

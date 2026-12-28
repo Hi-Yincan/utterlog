@@ -1,8 +1,8 @@
 import {
   authorDocument, authorId, authorLogin, authorRevoke, authorSession, device, documentWrite, libraryPage,
-  libraryQuery, operationReceipt, operationState,
+  libraryQuery, operationReceipt, operationState, reviewInput, runSnapshot, reviewProposal,
 } from '../../app/shared/api/author';
-import { add, choice, ok, param, type Detail } from './definition';
+import { add, choice, ok, param, response, type Detail } from './definition';
 import { array, inputSchema, pathParam, query, string } from './openapi';
 
 const key = param('Idempotency-Key', '一次提交的 UUIDv4，重试必须保持参数完全相同', inputSchema(authorId), true, 'header');
@@ -33,3 +33,18 @@ author('PUT /documents/{documentId}', {
   body: inputSchema(documentWrite), data: inputSchema(operationReceipt), errors: [412,428],
   note: '保存不发布。已有关联返回最早的 documentId。响应含 ETag，幂等重放带 Idempotency-Replayed。重新载入需明确放弃修改并提供原文当前 version。',
 });
+
+const runId = pathParam('id','本轮 runId');
+const stream = { 200: response('text/event-stream','AG-UI 1.0 SSE。id 是从 1 开始的游标。状态只含引用，建议原文另行鉴权读取。') };
+author('POST /runs', {
+  body: inputSchema(reviewInput), responses: stream, errors: [410,412,422,429],
+  note: '首次在 forwardedProps.selection 提供文稿、版本和 UTF-16 半开选区。接续使用同线程和新 runId，提交唯一 interruptId。只记录选择，无权应用、发布或执行任意工具。',
+});
+author('GET /runs', { data: array(inputSchema(runSnapshot)), params: [param('documentId','文稿标识',inputSchema(authorId),true)], note: '最近 24 小时的 10 项。' });
+author('GET /runs/{id}', { data: inputSchema(runSnapshot), params: [runId], note: '接续运行也返回初始运行的当前状态。' });
+author('GET /runs/{id}/events', {
+  params: [runId,param('Last-Event-ID','最后接收的序号，省略从头开始',string,false,'header')], responses: stream,
+  note: '每次只读已持久化的后续事件。出现缺口时读取快照。',
+});
+author('GET /runs/{id}/proposal', { data: inputSchema(reviewProposal), params: [runId], errors: [410,412] });
+author('POST /runs/{id}/stop', { data: inputSchema(runSnapshot), params: [runId], note: '重复停止无附加效果。已写入的副本必须使用 undoProposal。' });

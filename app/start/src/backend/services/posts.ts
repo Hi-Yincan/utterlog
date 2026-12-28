@@ -17,7 +17,10 @@ import { sendPostPublishedTelegram } from '../telegram';
 import { sendPostPublishedWechat } from '../wechat';
 import { readResolvedOptionMap } from './options';
 import { stripMarkdownExcerpt } from '../public-post-fields';
-import { publishedWallClockParts } from '../wall-clock';
+import { postPath } from './post-path';
+import { checkAdminLink } from '../author/link';
+
+export { postPath };
 
 export class PostServiceError extends Error {
   constructor(public status: number, public code: string, message: string) {
@@ -269,6 +272,7 @@ async function createPostRecord(body: Record<string, unknown>, userId: number) {
   // Assign the primary key and permanent display number under the same transaction lock.
   const id = await sql.begin(async tx => {
     await tx.unsafe(`select pg_advisory_xact_lock(hashtext($1))`, ['utterlog:post-id']);
+    const bind = await checkAdminLink(tx, userId, null, body.work_copy);
     const nextId = await nextPostId(tx, publicPost);
     await insertPost(tx, columns, {
       ...body, id: nextId, display_id: publicPost ? await nextDisplayId(tx) : 0,
@@ -276,6 +280,7 @@ async function createPostRecord(body: Record<string, unknown>, userId: number) {
       created_at: body.created_at ?? now, updated_at: body.updated_at ?? now,
     });
     await savePostAssociations(tx, nextId, body);
+    await bind?.(nextId);
     return nextId;
   });
   if (publicPost) await syncPostsSequence();
@@ -293,7 +298,7 @@ async function updatePostColumns(tx: QueryRunner, columns: Set<string>, id: numb
   );
 }
 
-async function updatePostRecord(postId: number, body: Record<string, unknown>) {
+async function updatePostRecord(postId: number, body: Record<string, unknown>, userId: number) {
   const [columns, present, publishedAt] = await Promise.all([
     tableColumns('posts'),
     postId < 0 ? existingTables(relations) : null,
@@ -301,6 +306,7 @@ async function updatePostRecord(postId: number, body: Record<string, unknown>) {
   ]);
   const result = await sql.begin(async tx => {
     if (postId < 0) await tx.unsafe(`select pg_advisory_xact_lock(hashtext($1))`, ['utterlog:post-id']);
+    const bind = await checkAdminLink(tx, userId, postId, body.work_copy);
     const existing = await runnerOne<{ type: string; status: string; published_at: unknown; slug: string }>(tx,
       `select type, status, published_at, slug from ${table('posts')} where id = $1 for update`, [postId],
     );
@@ -327,28 +333,11 @@ async function updatePostRecord(postId: number, body: Record<string, unknown>) {
       await updatePostColumns(tx, columns, postId, { ...body, type, status });
     }
     await savePostAssociations(tx, id, body);
+    await bind?.(id);
     return { id, notify: existing.status !== 'publish' && status === 'publish' && type === 'post' };
   });
   if (result.id !== postId) await syncPostsSequence();
   return result;
-}
-
-export function postPath(post: Record<string, unknown>, template: string, timeZone: string) {
-  const rawDate = post.published_at || (Number(post.created_at || 0) > 0 ? new Date(Number(post.created_at) * 1000) : new Date());
-  // published_at 是 `timestamp without time zone`，存的是站点墙上时间。
-  // postgres.js 按进程本地时区把它读成 Date（服务器 UTC），再按站点时区换算
-  // 会凭空多出 8 小时，日期型固定链接（/%year%/%month%/%day%/）就指到错的日子。
-  const parts = publishedWallClockParts(rawDate, timeZone);
-  const pad2 = (value: number) => String(value).padStart(2, '0');
-  const path = (template.trim() || '/posts/%postname%')
-    .replace(/%postname%/g, encodeURIComponent(String(post.slug || post.id || '')))
-    .replace(/%post_id%/g, String(post.id || ''))
-    .replace(/%display_id%/g, String(post.display_id || post.id || ''))
-    .replace(/%year%/g, parts ? String(parts.year) : '')
-    .replace(/%month%/g, parts ? pad2(parts.month) : '')
-    .replace(/%day%/g, parts ? pad2(parts.day) : '')
-    .replace(/%category%/g, encodeURIComponent(String(post.category_slug || 'uncategorized')));
-  return path.startsWith('/') ? path : `/${path}`;
 }
 
 async function notifyPublished(postId: number) {
@@ -377,11 +366,11 @@ export async function createPost(body: Record<string, unknown>, userId: number) 
   return id;
 }
 
-export async function updatePost(id: number, body: Record<string, unknown>) {
+export async function updatePost(id: number, body: Record<string, unknown>, userId = 0) {
   if (!Number.isInteger(id) || id === 0) throw new PostServiceError(400, 'BAD_REQUEST', '文章 ID 无效');
   const normalized = normalizePostInput(body);
   if (normalized.published_at) normalized.published_at = await normalizePublishedAtInput(normalized.published_at);
-  const result = await updatePostRecord(id, normalized);
+  const result = await updatePostRecord(id, normalized, userId);
   if (result.notify) await notifyPublished(result.id);
   return result.id;
 }

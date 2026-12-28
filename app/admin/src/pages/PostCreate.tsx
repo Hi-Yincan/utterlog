@@ -14,9 +14,11 @@ import {
   Sparkles, Loader2, CloudUpload, X, PenLine,
 } from 'lucide-react';
 import api from '@/lib/api';
+import { useAuthStore } from '@/lib/store';
 import { useI18n } from '@/lib/i18n';
 import { firstMarkdownH1, resolveMarkdownTitle } from '@/lib/markdown';
 
+import { SharedReview, useSharedDraft } from '@/components/editor/SharedReview';
 import { Proofread } from '@/components/editor/Proofread';
 import { useReviewText } from '@/components/editor/useReviewText';
 import MarkdownEditor from '@/components/editor/MarkdownEditor';
@@ -64,6 +66,7 @@ export default function CreatePostPage() {
   const [title, setTitle] = useState('');
   const editor = useReviewText();
   const { content, setContent } = editor;
+  const binding = useSharedDraft();
   const [slug, setSlug] = useState('');
   const [coverUrl, setCoverUrl] = useState('');
   const [categoryId, setCategoryId] = useState<number | ''>('');
@@ -91,14 +94,29 @@ export default function CreatePostPage() {
   const [categories, setCategories] = useState<any[]>([]);
 
   // AI feature flags from options
-  const [aiFlags, setAiFlags] = useState({ summary: false, image: false, slug: false, keywords: false, polish: false });
+  const [aiFlags, setAiFlags] = useState({ summary: false, image: false, slug: false, keywords: false, polish: false, shared: false });
 
+  const ownerId = useAuthStore(state => state.user?.id);
+  const draftKey = `draft_post:${ownerId || 'local'}:${postType}`;
+
+  // Keep the legacy local draft available to the single site owner on upgrade.
   // Auto-restore from localStorage
   useEffect(() => {
-    const saved = localStorage.getItem('draft_post');
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(draftKey);
+      if (!saved && ownerId && postType === 'post') {
+        saved = localStorage.getItem('draft_post');
+        if (saved) {
+          localStorage.setItem(draftKey, saved);
+          localStorage.removeItem('draft_post');
+        }
+      }
+    } catch { /* local storage may be disabled */ }
     if (saved) {
       try {
         const d = JSON.parse(saved);
+        if (typeof d.link?.documentId === 'string' && Number.isInteger(d.link?.revision)) binding.current.link = d.link;
         if (d.title) setTitle(d.title);
         if (d.content) setContent(d.content);
         if (d.slug) setSlug(d.slug);
@@ -119,7 +137,7 @@ export default function CreatePostPage() {
       .catch(() => toast.error(t('admin.categories.toast.fetchFailed', '获取分类失败')));
     optionsApi.list().then((r: any) => {
       const o = r.data || r || {};
-      setAiFlags({ summary: o.ai_summary_auto === 'true', image: o.ai_image_auto === 'true', slug: o.ai_slug_auto === 'true', keywords: o.ai_keywords_auto === 'true', polish: o.ai_polish_auto === 'true' });
+      setAiFlags({ summary: o.ai_summary_auto === 'true', image: o.ai_image_auto === 'true', slug: o.ai_slug_auto === 'true', keywords: o.ai_keywords_auto === 'true', polish: o.ai_polish_auto === 'true', shared: o.author_review_enabled === 'true' });
     }).catch(() => toast.error(t('admin.settings.toast.fetchFailed', '获取设置失败')));
     // 默认发布时间填"现在"，按 site_timezone 渲染（远程站长 / 跨时区
      // admin 都能看到跟站点一致的时间）。
@@ -130,11 +148,13 @@ export default function CreatePostPage() {
   useEffect(() => {
     const timer = setTimeout(() => {
       if (title || content) {
-        localStorage.setItem('draft_post', JSON.stringify({ title, content, slug, coverUrl, categoryId, tagInput, excerpt, footprintsEnabled, footprints }));
+        try {
+          localStorage.setItem(draftKey, JSON.stringify({ title, content, slug, coverUrl, categoryId, tagInput, excerpt, footprintsEnabled, footprints, link:binding.current.link }));
+        } catch { toast.error('本机草稿未保存，请复制或保存到站点。', { id:'draft-storage' }); }
       }
     }, 1000); // debounce 1s
     return () => clearTimeout(timer);
-  }, [title, content, slug, coverUrl, categoryId, tagInput, excerpt, footprintsEnabled, footprints]);
+  }, [title, content, slug, coverUrl, categoryId, tagInput, excerpt, footprintsEnabled, footprints, draftKey, binding.current.link]);
 
   const handleSave = async (saveStatus?: string) => {
     const resolved = resolveMarkdownTitle(title, content);
@@ -146,6 +166,7 @@ export default function CreatePostPage() {
       const tagNames = tagInput.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
       const nextStatus = saveStatus || status;
       const payload: PostCreateInput = {
+        ...(binding.current.link && aiFlags.shared ? {work_copy:binding.current.link} : {}),
         title: resolved.title.trim(), content: resolved.content,
         slug: slug || undefined,
         cover_url: coverUrl || undefined,
@@ -169,7 +190,7 @@ export default function CreatePostPage() {
         payload.published_at = publishAt;
       }
       await postsApi.create(payload);
-      localStorage.removeItem('draft_post');
+      try { localStorage.removeItem(draftKey); } catch { /* the server save has already succeeded */ }
       toast.success(t('admin.postEditor.toast.created', postType === 'video' ? '影视创建成功' : '文章创建成功'));
       navigate(backTarget);
     } catch (err: any) {
@@ -314,6 +335,8 @@ export default function CreatePostPage() {
                 {t('admin.common.back', '返回')}
               </Button>
             </div>
+            {aiFlags.shared && postType === 'post' && !password && <SharedReview editor={editor} binding={binding}
+              title={title} categoryId={categoryId} tagInput={tagInput} coverUrl={coverUrl} />}
             {aiFlags.polish && <Proofread editor={editor} />}
           </div>
 

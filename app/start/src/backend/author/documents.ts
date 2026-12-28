@@ -6,13 +6,14 @@ import { nowUnix } from '../db/helpers';
 import { runnerOne, type QueryRunner } from '../db/runner';
 import { invalid, missing, reject, stale } from './domain';
 import type { Actor } from './sessions';
+import { revise, type LastReview } from './review';
 import { commitOnce } from './operations';
 import { editable, readSource } from './sources';
 
 export type DocumentRow = {
   document_id: string; kind: DocumentKind; revision: number; changed: boolean;
   post_id: number | null; moment_id: number | null; baseline: string | null;
-  draft: AuthorDraft; updated_at: number;
+  draft: AuthorDraft; updated_at: number; last_review: LastReview | null;
 };
 export const revisionTag = (id: string, revision: number) => `"${id}.r${revision}"`;
 export function precondition(request: Request, create: boolean) {
@@ -24,7 +25,7 @@ export function precondition(request: Request, create: boolean) {
 }
 export async function copy(tx: QueryRunner, actor: Actor, id: string, lock = false) {
   const row = await runnerOne<DocumentRow>(tx,
-    `select document_id,kind,revision,post_id,moment_id,baseline,changed,draft,updated_at
+    `select document_id,kind,revision,post_id,moment_id,baseline,changed,draft,updated_at,last_review
       from ${table('author_documents')} where site=$1 and owner_id=$2 and document_id=$3 ${lock ? 'for update' : ''}`,
     [actor.site, actor.ownerId, id]);
   if (!row) missing();
@@ -43,7 +44,7 @@ export async function readDocument(actor: Actor, id: string): Promise<AuthorDocu
   const source = await sourceOf(sql, actor, row);
   return {
     documentId: id, kind: row.kind, revision: row.revision, changed: row.changed,
-    updatedAt: Number(row.updated_at), draft: row.draft, source,
+    updatedAt: Number(row.updated_at), draft: row.draft, source, undoProposalId: row.last_review?.id ?? null,
     conflict: !!source && (source.version !== row.baseline || !source.draft),
   };
 }
@@ -89,20 +90,25 @@ export async function writeDocument(actor: Actor, id: string, expected: string, 
     const source = await sourceOf(tx, actor, row, true);
     let draft: AuthorDraft;
     let baseline = row.baseline;
+    let undo: LastReview | null = null;
     if (input.edit === 'reload') {
       if (!source || input.baseline !== source.version) stale();
       draft = editable(source);
       baseline = source.version;
     } else {
       if (source && (source.version !== row.baseline || !source.draft)) stale();
-      if (input.edit !== 'save' || input.kind !== row.kind) invalid();
-      draft = input.draft;
+      if (input.edit === 'save') {
+        if (input.kind !== row.kind) invalid();
+        draft = input.draft;
+      } else {
+        ({ draft, undo } = await revise(tx, actor, row, input.proposalId, input.edit));
+      }
     }
     validateDraft(row.kind, draft);
     const next = await runnerOne<{ revision: number }>(tx, `update ${table('author_documents')}
-        set draft=$4::text::jsonb, revision=revision+1, changed=$5, updated_at=$6, baseline=$7
+        set draft=$4::text::jsonb, revision=revision+1, changed=$5, updated_at=$6, baseline=$7, last_review=$9::text::jsonb
         where site=$1 and owner_id=$2 and document_id=$3 and revision=$8 returning revision`,
-      [actor.site, actor.ownerId, id, JSON.stringify(authorDraft.parse(draft)), action !== 'reload', nowUnix(), baseline, row.revision]);
+      [actor.site, actor.ownerId, id, JSON.stringify(authorDraft.parse(draft)), action !== 'reload', nowUnix(), baseline, row.revision, undo ? JSON.stringify(undo) : null]);
     if (!next) stale();
     return { action, documentId: id, revision: next.revision };
   });

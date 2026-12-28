@@ -1,3 +1,4 @@
+import { AuthorError } from '@backend/author/domain';
 import { createFileRoute } from '@tanstack/react-router';
 import { authenticateRequest } from '@backend/auth/session';
 import { listPosts } from '@backend/public-read';
@@ -18,7 +19,7 @@ export const Route = createFileRoute('/api/v1/posts')({
       const body = await request.json().catch(() => ({})) as Record<string, unknown>;
       return apiOk({ id: await createPost(body, session.userId) });
     } catch (error) {
-      if (error instanceof PostServiceError) return apiFail(error.status, error.code, error.message);
+      if (error instanceof PostServiceError || error instanceof AuthorError) return apiFail(error.status, error.code, error.message);
       throw error;
     }
   }) } },

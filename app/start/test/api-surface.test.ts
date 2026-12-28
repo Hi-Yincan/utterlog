@@ -96,3 +96,19 @@ describe('public reading reference', () => {
     expect(JSON.stringify(publicDoc)).not.toMatch(/x-handler|x-access|securitySchemes|authorization|refresh_token|password|\/admin\/|source_site_uuid|author_email|\/auth\//i);
   });
 });
+
+test('受限作者客户端记录统一封装里的每个实际 HTTP 动作', () => {
+  const calls = parseCalls('app/admin/src/author/client.ts', [
+    "this.submit('documents/' + id,{method:'PUT',data},key)",
+    "this.json('runs?documentId='+id)",
+    "this.send('runs/'+id+'/events',{signal})",
+    "this.send('runs',{method:chosen})",
+    "this.json('devices/'+id+'/revoke',{method:'POST'})",
+    "this.send(path,params)",
+    "fetch(this.base+path,options)",
+  ].join('\n'));
+  expect(calls.map(signature)).toEqual([
+    'PUT /api/v1/author/documents/{}','GET /api/v1/author/runs','GET /api/v1/author/runs/{}/events',
+    '? /api/v1/author/runs','POST /api/v1/author/devices/{}/revoke',
+  ]);
+});

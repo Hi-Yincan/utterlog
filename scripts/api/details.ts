@@ -125,11 +125,11 @@ add('GET /posts', {
   note: '不传类型时仅查 post。管理员省略 status 时不按状态过滤。返回常用字段及角色允许的扩展字段。',
 });
 add('POST /posts', {
-  data: id, body: ref('PostCreate'),
+  data: id, body: ref('PostCreate'), errors: [400,404,412],
   note: '建议显式提交 type、status 与 title。草稿通常使用负 ID。未实现幂等键，超时后先核对是否已创建。',
 });
 add('PUT /posts/{id}', {
-  data: id, params: [postId], body: ref('PostUpdate'), errors: [400, 404],
+  data: id, params: [postId], body: ref('PostUpdate'), errors: [400, 404, 412],
   note: '只发需要修改的字段。发布时主键可能变化，采用 data.id。修改标题时若需保留旧别名，应同时提交 slug。',
 });
 add('DELETE /posts/{id}', { data: none, params: [postId], errors: [400, 404] });
@@ -242,7 +242,7 @@ add('POST /notifications/{id}/read', { data: none, errors: [400, 404] });
 add('POST /notifications/read-all', { data: none });
 const options = { type: 'object', additionalProperties: { type: 'string' } };
 add('GET /options', { data: options, note: '仅前台展示需要的配置白名单。' });
-add('GET /admin/options', { data: options, note: '包含管理端配置，不共用公开页面缓存，禁止原样写入客户端日志。' });
+add('GET /admin/options', { data: options, note: '包含管理端配置，author_review_enabled 是只读功能开关。不共用公开页面缓存，禁止原样写入客户端日志。' });
 add('PUT /options', { body: options, data: none, note: '只提交变更的配置键。避免用公开读取结果覆盖管理端配置。' });
 
 // The flexible record families share transport, not field names or public statuses.

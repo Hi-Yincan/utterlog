@@ -104,6 +104,7 @@ export async function writeOptionMap(input: Record<string, unknown>) {
   const names: string[] = [];
   const values: string[] = [];
   for (const [key, raw] of Object.entries(input)) {
+    if (key === 'author_review_enabled') continue;
     let value = typeof raw === 'string' ? raw : String(raw ?? '');
     if (key === 'site_favicon') value = resolveFaviconUrl(value) || value;
     names.push(key);

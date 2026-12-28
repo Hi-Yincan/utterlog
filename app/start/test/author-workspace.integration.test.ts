@@ -97,6 +97,26 @@ integration('作者工作副本与设备', () => {
     expect((await unwrap<AuthorSession>(await session(request('session','GET',me.a)))).name).not.toBe('不提交');
     expect(await unwrap(await findOperation(request('operations/' + key,'GET',me.a),key))).toEqual({state:'unknown'});
   });
+  test('桌面新建、保存为草稿与发布均绑定同一篇。过期的桌面提交整体回滚', async () => {
+    const documentId = uuid();
+    expect((await put(me.a,documentId,'*',save('电脑已核对的副本'))).ok).toBeTrue();
+    const work_copy = {documentId,revision:1};
+    const draftId = await createPost({title:'桌面新稿',slug:uuid(),content:'保存草稿',status:'draft',work_copy},me.userId);
+    const current = await doc(me.b,documentId);
+    expect(current).toMatchObject({ revision:2,changed:false,conflict:false,source:{id:draftId,status:'draft'} });
+    expect((await put(me.b,documentId,2,save('手机更新'))).ok).toBeTrue();
+    await expect(updatePost(draftId,{status:'publish',work_copy:{documentId,revision:2}},me.userId))
+      .rejects.toMatchObject({status:412});
+    const after = await doc(me.a,documentId);
+    expect(after.draft.content).toBe('手机更新');
+    expect(after.source?.status).toBe('draft');
+    const publishedId = await updatePost(draftId,{content:'核对后发布',status:'publish',work_copy:{documentId,revision:3}},me.userId);
+    expect(await doc(me.a,documentId)).toMatchObject({
+      revision:4,changed:false,conflict:false,source:{id:publishedId,status:'published'},draft:{content:'核对后发布'},
+    });
+    await expect(createPost({title:'重复提交',slug:uuid(),content:'重复',status:'draft',work_copy},me.userId))
+      .rejects.toMatchObject({status:412});
+  });
   test('逐台撤销，先前读取的身份不能再提交，其他设备保持在线', async () => {
     const list = await unwrap<Device[]>(await listDevices(request('devices','GET',me.a)));
     expect(list.find(item=>item.current)?.id).toBe(me.idA);

@@ -53,7 +53,7 @@ export const documentSource = z.strictObject({
 });
 export const authorDocument = z.strictObject({
   documentId: authorId, kind: documentKind, revision: z.int().positive(), updatedAt: clock,
-  draft: authorDraft, changed: z.boolean(), conflict: z.boolean(), source: documentSource.nullable(),
+  draft: authorDraft, changed: z.boolean(), conflict: z.boolean(), source: documentSource.nullable(), undoProposalId: authorId.nullable(),
 });
 export type AuthorDocument = z.infer<typeof authorDocument>;
 export type DocumentSource = z.infer<typeof documentSource>;
@@ -81,3 +81,30 @@ export const operationState = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('unknown') }), z.strictObject({ state: z.literal('committed'), receipt: operationReceipt }),
 ]);
 export type OperationState = z.infer<typeof operationState>;
+
+export const reviewRange = z.strictObject({
+  documentId: authorId, revision: z.int().positive(), start: z.int().nonnegative(), end: z.int().positive(),
+});
+export type ReviewRange = z.infer<typeof reviewRange>;
+export const reviewChoice = z.strictObject({ choice: z.enum(['editor', 'keep']) });
+const resolved = z.strictObject({ interruptId: authorId, status: z.literal('resolved'), payload: reviewChoice });
+const cancelled = z.strictObject({ interruptId: authorId, status: z.literal('cancelled') });
+export const reviewInput = z.strictObject({
+  threadId: authorId, runId: authorId, parentRunId: authorId.optional(), protocolVersion: z.literal('1.0').optional(),
+  state: z.unknown(), messages: z.array(z.unknown()).max(8), tools: z.array(z.never()).max(0), context: z.array(z.never()).max(0),
+  forwardedProps: z.strictObject({ selection: reviewRange.optional() }),
+  resume: z.array(z.discriminatedUnion('status',[resolved,cancelled])).max(1).optional(),
+});
+export type ReviewInput = z.infer<typeof reviewInput>;
+export const reviewPhase = z.enum(['running','pending','ready','unchanged','declined','stopped','applied','expired','interrupted','stale']);
+export type ReviewPhase = z.infer<typeof reviewPhase>;
+export const runSnapshot = z.strictObject({
+  runId: authorId, threadId: authorId, parentRunId: authorId.nullable(), documentId: authorId,
+  revision: z.int().positive(), phase: reviewPhase, cursor: z.int().nonnegative(), expiresAt: clock,
+  proposalId: authorId.nullable(), interruptId: authorId.nullable(), start: z.int().nonnegative(), end: z.int().positive(),
+});
+export const reviewProposal = z.strictObject({
+  id: authorId, original: z.string(), replacement: z.string(), reason: z.string(), applicable: z.boolean(),
+});
+export type RunSnapshot = z.infer<typeof runSnapshot>;
+export type ReviewProposal = z.infer<typeof reviewProposal>;

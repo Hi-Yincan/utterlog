@@ -10,7 +10,9 @@ export const postQuery = articleFilters.extend({
   year: z.string().optional(), genre: z.string().optional(),
 });
 
+export const workspaceVersion = z.strictObject({ documentId: z.uuidv4(), revision: z.int().positive() });
 export const postInput = z.object({
+  work_copy: workspaceVersion.optional().describe('从作者工作副本继续保存时携带，版本不符返回 412'),
   title: z.string(), content: z.string().optional(), excerpt: z.string().optional(),
   slug: z.string().optional(), type: z.string().optional().describe('默认 post'),
   status: z.string().optional().describe('创建时默认 draft。首次转为 publish 后以响应中的 id 为准'),

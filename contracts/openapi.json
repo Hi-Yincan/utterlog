@@ -1775,7 +1775,7 @@
           "站点与扩展"
         ],
         "summary": "读取完整后台配置",
-        "description": "需要管理员访问令牌。包含管理端配置，不共用公开页面缓存，禁止原样写入客户端日志。",
+        "description": "需要管理员访问令牌。包含管理端配置，author_review_enabled 是只读功能开关。不共用公开页面缓存，禁止原样写入客户端日志。",
         "security": [
           {
             "bearerAuth": []
@@ -9116,6 +9116,18 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "undoProposalId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -9126,7 +9138,8 @@
                         "draft",
                         "changed",
                         "conflict",
-                        "source"
+                        "source",
+                        "undoProposalId"
                       ],
                       "additionalProperties": false
                     },
@@ -9757,6 +9770,1119 @@
           },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/author/runs": {
+      "get": {
+        "operationId": "getAuthorRuns",
+        "tags": [
+          "作者工作区"
+        ],
+        "summary": "查一篇稿件最近的校稿任务",
+        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。最近 24 小时的 10 项。",
+        "security": [
+          {
+            "authorCookie": []
+          },
+          {
+            "authorDevice": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-access": "author",
+        "x-handler": "app/start/src/routes/api/v1/author/runs.ts",
+        "x-contract-level": "fields",
+        "parameters": [
+          {
+            "name": "X-Utterlog-Client",
+            "description": "按当前入口选择，不能代替鉴权",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "native",
+                "admin"
+              ]
+            },
+            "in": "header"
+          },
+          {
+            "name": "documentId",
+            "description": "文稿标识",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "runId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                          },
+                          "threadId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                          },
+                          "parentRunId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "documentId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "phase": {
+                            "type": "string",
+                            "enum": [
+                              "running",
+                              "pending",
+                              "ready",
+                              "unchanged",
+                              "declined",
+                              "stopped",
+                              "applied",
+                              "expired",
+                              "interrupted",
+                              "stale"
+                            ]
+                          },
+                          "cursor": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "expiresAt": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "Unix 秒"
+                          },
+                          "proposalId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "interruptId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "start": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "end": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "runId",
+                          "threadId",
+                          "parentRunId",
+                          "documentId",
+                          "revision",
+                          "phase",
+                          "cursor",
+                          "expiresAt",
+                          "proposalId",
+                          "interruptId",
+                          "start",
+                          "end"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postAuthorRuns",
+        "tags": [
+          "作者工作区"
+        ],
+        "summary": "校对指定选段或接续待答项，返回 AG-UI 事件",
+        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。首次在 forwardedProps.selection 提供文稿、版本和 UTF-16 半开选区。接续使用同线程和新 runId，提交唯一 interruptId。只记录选择，无权应用、发布或执行任意工具。",
+        "security": [
+          {
+            "authorCookie": []
+          },
+          {
+            "authorDevice": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-access": "author",
+        "x-handler": "app/start/src/routes/api/v1/author/runs.ts",
+        "x-contract-level": "fields",
+        "parameters": [
+          {
+            "name": "X-Utterlog-Client",
+            "description": "按当前入口选择，不能代替鉴权",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "native",
+                "admin"
+              ]
+            },
+            "in": "header"
+          },
+          {
+            "name": "X-Utterlog-CSRF",
+            "description": "浏览器写入必传，从当前设备会话获取",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "threadId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                  },
+                  "runId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                  },
+                  "parentRunId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                  },
+                  "protocolVersion": {
+                    "type": "string",
+                    "const": "1.0"
+                  },
+                  "state": {},
+                  "messages": {
+                    "maxItems": 8,
+                    "type": "array",
+                    "items": {}
+                  },
+                  "tools": {
+                    "maxItems": 0,
+                    "type": "array",
+                    "items": {
+                      "not": {}
+                    }
+                  },
+                  "context": {
+                    "maxItems": 0,
+                    "type": "array",
+                    "items": {
+                      "not": {}
+                    }
+                  },
+                  "forwardedProps": {
+                    "type": "object",
+                    "properties": {
+                      "selection": {
+                        "type": "object",
+                        "properties": {
+                          "documentId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "start": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "end": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "documentId",
+                          "revision",
+                          "start",
+                          "end"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "resume": {
+                    "maxItems": 1,
+                    "type": "array",
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "interruptId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                            },
+                            "status": {
+                              "type": "string",
+                              "const": "resolved"
+                            },
+                            "payload": {
+                              "type": "object",
+                              "properties": {
+                                "choice": {
+                                  "type": "string",
+                                  "enum": [
+                                    "editor",
+                                    "keep"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "choice"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "interruptId",
+                            "status",
+                            "payload"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "interruptId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                            },
+                            "status": {
+                              "type": "string",
+                              "const": "cancelled"
+                            }
+                          },
+                          "required": [
+                            "interruptId",
+                            "status"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "threadId",
+                  "runId",
+                  "state",
+                  "messages",
+                  "tools",
+                  "context",
+                  "forwardedProps"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "AG-UI 1.0 SSE。id 是从 1 开始的游标。状态只含引用，建议原文另行鉴权读取。",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/author/runs/{id}": {
+      "get": {
+        "operationId": "getAuthorRunsById",
+        "tags": [
+          "作者工作区"
+        ],
+        "summary": "读取可恢复的任务状态",
+        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。接续运行也返回初始运行的当前状态。",
+        "security": [
+          {
+            "authorCookie": []
+          },
+          {
+            "authorDevice": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-access": "author",
+        "x-handler": "app/start/src/routes/api/v1/author/runs/$id.ts",
+        "x-contract-level": "fields",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "本轮 runId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-Utterlog-Client",
+            "description": "按当前入口选择，不能代替鉴权",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "native",
+                "admin"
+              ]
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "runId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                        },
+                        "threadId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                        },
+                        "parentRunId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "documentId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "phase": {
+                          "type": "string",
+                          "enum": [
+                            "running",
+                            "pending",
+                            "ready",
+                            "unchanged",
+                            "declined",
+                            "stopped",
+                            "applied",
+                            "expired",
+                            "interrupted",
+                            "stale"
+                          ]
+                        },
+                        "cursor": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "expiresAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "Unix 秒"
+                        },
+                        "proposalId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "interruptId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "start": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "end": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "runId",
+                        "threadId",
+                        "parentRunId",
+                        "documentId",
+                        "revision",
+                        "phase",
+                        "cursor",
+                        "expiresAt",
+                        "proposalId",
+                        "interruptId",
+                        "start",
+                        "end"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/author/runs/{id}/events": {
+      "get": {
+        "operationId": "getAuthorRunsByIdEvents",
+        "tags": [
+          "作者工作区"
+        ],
+        "summary": "按运行游标重读事件",
+        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。每次只读已持久化的后续事件。出现缺口时读取快照。",
+        "security": [
+          {
+            "authorCookie": []
+          },
+          {
+            "authorDevice": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-access": "author",
+        "x-handler": "app/start/src/routes/api/v1/author/runs/$id/events.ts",
+        "x-contract-level": "fields",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "本轮 runId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-Utterlog-Client",
+            "description": "按当前入口选择，不能代替鉴权",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "native",
+                "admin"
+              ]
+            },
+            "in": "header"
+          },
+          {
+            "name": "Last-Event-ID",
+            "description": "最后接收的序号，省略从头开始",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AG-UI 1.0 SSE。id 是从 1 开始的游标。状态只含引用，建议原文另行鉴权读取。",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/author/runs/{id}/proposal": {
+      "get": {
+        "operationId": "getAuthorRunsByIdProposal",
+        "tags": [
+          "作者工作区"
+        ],
+        "summary": "查看受权选区的具体差异",
+        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。",
+        "security": [
+          {
+            "authorCookie": []
+          },
+          {
+            "authorDevice": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-access": "author",
+        "x-handler": "app/start/src/routes/api/v1/author/runs/$id/proposal.ts",
+        "x-contract-level": "fields",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "本轮 runId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-Utterlog-Client",
+            "description": "按当前入口选择，不能代替鉴权",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "native",
+                "admin"
+              ]
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                        },
+                        "original": {
+                          "type": "string"
+                        },
+                        "replacement": {
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "applicable": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "original",
+                        "replacement",
+                        "reason",
+                        "applicable"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/author/runs/{id}/stop": {
+      "post": {
+        "operationId": "postAuthorRunsByIdStop",
+        "tags": [
+          "作者工作区"
+        ],
+        "summary": "停止校稿、废弃待采用的建议",
+        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。重复停止无附加效果。已写入的副本必须使用 undoProposal。",
+        "security": [
+          {
+            "authorCookie": []
+          },
+          {
+            "authorDevice": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-access": "author",
+        "x-handler": "app/start/src/routes/api/v1/author/runs/$id/stop.ts",
+        "x-contract-level": "fields",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "本轮 runId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-Utterlog-Client",
+            "description": "按当前入口选择，不能代替鉴权",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "native",
+                "admin"
+              ]
+            },
+            "in": "header"
+          },
+          {
+            "name": "X-Utterlog-CSRF",
+            "description": "浏览器写入必传，从当前设备会话获取",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "runId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                        },
+                        "threadId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                        },
+                        "parentRunId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "documentId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "phase": {
+                          "type": "string",
+                          "enum": [
+                            "running",
+                            "pending",
+                            "ready",
+                            "unchanged",
+                            "declined",
+                            "stopped",
+                            "applied",
+                            "expired",
+                            "interrupted",
+                            "stale"
+                          ]
+                        },
+                        "cursor": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "expiresAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "Unix 秒"
+                        },
+                        "proposalId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "interruptId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "start": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "end": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "runId",
+                        "threadId",
+                        "parentRunId",
+                        "documentId",
+                        "revision",
+                        "phase",
+                        "cursor",
+                        "expiresAt",
+                        "proposalId",
+                        "interruptId",
+                        "start",
+                        "end"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -22543,11 +23669,20 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
           "401": {
             "$ref": "#/components/responses/Error401"
           },
           "403": {
             "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           }
         }
       }
@@ -23028,6 +24163,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
           }
         }
       },
@@ -29995,6 +31133,27 @@
       "PostCreate": {
         "type": "object",
         "properties": {
+          "work_copy": {
+            "description": "从作者工作副本继续保存时携带，版本不符返回 412",
+            "type": "object",
+            "properties": {
+              "documentId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+              },
+              "revision": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "documentId",
+              "revision"
+            ],
+            "additionalProperties": false
+          },
           "title": {
             "type": "string"
           },
@@ -30069,6 +31228,27 @@
       "PostUpdate": {
         "type": "object",
         "properties": {
+          "work_copy": {
+            "description": "从作者工作副本继续保存时携带，版本不符返回 412",
+            "type": "object",
+            "properties": {
+              "documentId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+              },
+              "revision": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "documentId",
+              "revision"
+            ],
+            "additionalProperties": false
+          },
           "title": {
             "type": "string"
           },

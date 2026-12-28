@@ -34,6 +34,7 @@ export async function migrateAuthorWorkspace(tx: TransactionSql) {
     unique (site, owner_id, post_id),
     unique (site, owner_id, moment_id)
   )`);
+  await tx.unsafe(`alter table ${table('author_documents')} add column if not exists last_review jsonb`);
   await tx.unsafe(`create index if not exists ${table('author_documents_owner')} on ${table('author_documents')}
     (site, owner_id, updated_at desc, document_id)`);
   await tx.unsafe(`create table if not exists ${table('author_receipts')} (
@@ -45,4 +46,27 @@ export async function migrateAuthorWorkspace(tx: TransactionSql) {
     created_at bigint not null,
     primary key (site, owner_id, operation_key)
   )`);
+  await tx.unsafe(`create table if not exists ${table('author_runs')} (
+    run_id uuid primary key,
+    thread_id uuid not null,
+    parent_id uuid,
+    site text not null,
+    owner_id integer not null references ${table('users')}(id) on delete cascade,
+    document_id uuid not null references ${table('author_documents')}(document_id) on delete cascade,
+    revision integer not null,
+    request_hash text not null,
+    phase text not null,
+    selection jsonb not null,
+    proposal_id uuid unique,
+    proposal jsonb,
+    events jsonb not null,
+    created_at bigint not null,
+    expires_at bigint not null,
+    updated_at bigint not null
+  )`);
+  await tx.unsafe(`create unique index if not exists ${table('author_runs_thread')} on ${table('author_runs')}
+    (site, owner_id, thread_id) where parent_id is null`);
+  await tx.unsafe(`create index if not exists ${table('author_runs_document')} on ${table('author_runs')}
+    (site,owner_id,document_id,created_at desc) where parent_id is null`);
+  await tx.unsafe(`create index if not exists ${table('author_runs_ttl')} on ${table('author_runs')}(created_at)`);
 }

@@ -3204,6 +3204,7 @@ CREATE TABLE public.ul_author_documents (
     changed boolean DEFAULT true NOT NULL,
     draft jsonb NOT NULL,
     updated_at bigint NOT NULL,
+    last_review jsonb,
     CONSTRAINT ul_author_documents_check CHECK ((((kind = 'post'::text) AND (moment_id IS NULL)) OR ((kind = 'moment'::text) AND (post_id IS NULL)))),
     CONSTRAINT ul_author_documents_kind_check CHECK ((kind = ANY (ARRAY['post'::text, 'moment'::text]))),
     CONSTRAINT ul_author_documents_revision_check CHECK ((revision > 0))
@@ -3220,6 +3221,29 @@ CREATE TABLE public.ul_author_receipts (
     request_hash text NOT NULL,
     result jsonb NOT NULL,
     created_at bigint NOT NULL
+);
+
+--
+-- Name: ul_author_runs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ul_author_runs (
+    run_id uuid NOT NULL,
+    thread_id uuid NOT NULL,
+    parent_id uuid,
+    site text NOT NULL,
+    owner_id integer NOT NULL,
+    document_id uuid NOT NULL,
+    revision integer NOT NULL,
+    request_hash text NOT NULL,
+    phase text NOT NULL,
+    selection jsonb NOT NULL,
+    proposal_id uuid,
+    proposal jsonb,
+    events jsonb NOT NULL,
+    created_at bigint NOT NULL,
+    expires_at bigint NOT NULL,
+    updated_at bigint NOT NULL
 );
 
 --
@@ -3270,6 +3294,20 @@ ALTER TABLE ONLY public.ul_author_receipts
     ADD CONSTRAINT ul_author_receipts_pkey PRIMARY KEY (site, owner_id, operation_key);
 
 --
+-- Name: ul_author_runs ul_author_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_runs
+    ADD CONSTRAINT ul_author_runs_pkey PRIMARY KEY (run_id);
+
+--
+-- Name: ul_author_runs ul_author_runs_proposal_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_runs
+    ADD CONSTRAINT ul_author_runs_proposal_id_key UNIQUE (proposal_id);
+
+--
 -- Name: ul_author_sessions ul_author_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3288,6 +3326,24 @@ ALTER TABLE ONLY public.ul_author_sessions
 --
 
 CREATE INDEX ul_author_documents_owner ON public.ul_author_documents USING btree (site, owner_id, updated_at DESC, document_id);
+
+--
+-- Name: ul_author_runs_document; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ul_author_runs_document ON public.ul_author_runs USING btree (site, owner_id, document_id, created_at DESC) WHERE (parent_id IS NULL);
+
+--
+-- Name: ul_author_runs_thread; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ul_author_runs_thread ON public.ul_author_runs USING btree (site, owner_id, thread_id) WHERE (parent_id IS NULL);
+
+--
+-- Name: ul_author_runs_ttl; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ul_author_runs_ttl ON public.ul_author_runs USING btree (created_at);
 
 --
 -- Name: ul_author_sessions_owner; Type: INDEX; Schema: public; Owner: -
@@ -3322,6 +3378,20 @@ ALTER TABLE ONLY public.ul_author_documents
 
 ALTER TABLE ONLY public.ul_author_receipts
     ADD CONSTRAINT ul_author_receipts_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.ul_users(id) ON DELETE CASCADE;
+
+--
+-- Name: ul_author_runs ul_author_runs_document_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_runs
+    ADD CONSTRAINT ul_author_runs_document_id_fkey FOREIGN KEY (document_id) REFERENCES public.ul_author_documents(document_id) ON DELETE CASCADE;
+
+--
+-- Name: ul_author_runs ul_author_runs_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_runs
+    ADD CONSTRAINT ul_author_runs_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.ul_users(id) ON DELETE CASCADE;
 
 --
 -- Name: ul_author_sessions ul_author_sessions_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
