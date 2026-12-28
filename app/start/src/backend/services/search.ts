@@ -1,3 +1,5 @@
+import { visiblePost } from './publication';
+import { siteTimeZone } from './options';
 import { logAi } from '../ai/usage';
 import { table } from '../config';
 import { many, one } from '../db/helpers';
@@ -166,16 +168,17 @@ export async function searchPosts(rawQuery: string, rawLimit = 10) {
   const limit = Math.min(50, Math.max(1, Math.trunc(rawLimit) || 10));
   if (!query) return { results: [], total: 0, mode: 'keyword' };
 
+  const zone = await siteTimeZone();
   // 第一步：关键词。先走全文索引（老写法是 ilike 前导通配符 → 整表扫，
   // 库里 1.28MB 的 GIN 索引一次都没被用上）。
   const indexedRows = await many<Record<string, unknown>>(
     `select ${POST_SEARCH_COLUMNS},
             left(coalesce(content, ''), ${POST_SEARCH_SNIPPET_LENGTH}) as content_snippet
      from ${table('posts')} p
-     where p.status = 'publish' and p.type = 'post' and ${KEYWORD_INDEXED_PREDICATE}
+     where ${visiblePost(3)} and p.type = 'post' and ${KEYWORD_INDEXED_PREDICATE}
      order by p.published_at desc nulls last, p.id desc
      limit $2`,
-    [query, limit],
+    [query, limit, zone],
   ).catch(() => [] as Record<string, unknown>[]);
 
   if (indexedRows.length > 0) {
@@ -187,10 +190,10 @@ export async function searchPosts(rawQuery: string, rawLimit = 10) {
     `select ${POST_SEARCH_COLUMNS},
             left(coalesce(content, ''), ${POST_SEARCH_SNIPPET_LENGTH}) as content_snippet
      from ${table('posts')} p
-     where p.status = 'publish' and p.type = 'post' and ${KEYWORD_SUBSTRING_PREDICATE}
+     where ${visiblePost(3)} and p.type = 'post' and ${KEYWORD_SUBSTRING_PREDICATE}
      order by p.published_at desc nulls last, p.id desc
      limit $2`,
-    [`%${query}%`, limit],
+    [`%${query}%`, limit, zone],
   ).catch(() => [] as Record<string, unknown>[]);
   if (substringRows.length > 0) {
     return { results: substringRows, total: substringRows.length, mode: 'keyword' };
@@ -205,11 +208,11 @@ export async function searchPosts(rawQuery: string, rawLimit = 10) {
       `select ${POST_SEARCH_COLUMNS},
               left(coalesce(content, ''), ${POST_SEARCH_SNIPPET_LENGTH}) as content_snippet,
               1 - (embedding <=> $1::vector) as score
-       from ${table('posts')}
-       where status = 'publish' and type = 'post' and embedding is not null
+       from ${table('posts')} p
+       where ${visiblePost(3)} and type = 'post' and embedding is not null
        order by embedding <=> $1::vector
        limit $2`,
-      [vector, limit],
+      [vector, limit, zone],
     ).catch(() => []);
     if (semanticRows.length > 0) return { results: semanticRows, total: semanticRows.length, mode: 'semantic' };
   }

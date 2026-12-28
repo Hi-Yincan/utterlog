@@ -22,7 +22,7 @@ const tx = {
     if (normalized.includes('select exists(')) return [{ exists: false }];
     if (normalized.includes('insert into ul_stats_visitor_dates')) return [{ inserted: true }];
     if (normalized.includes('insert into ul_access_logs')) return [{ id: 77 }];
-    if (normalized.includes('update ul_posts set view_count')) return [{ id: 42 }];
+    if (normalized.includes('update ul_posts p set view_count')) return [{ id: 42 }];
     return [];
   },
 };
@@ -124,8 +124,10 @@ describe('/track 才是写计数的路径', () => {
     const result = await tracking.trackPageView(trackRequest('/posts/hello-world'), { path: '/posts/hello-world' });
     expect(result.tracked).toBe(true);
 
-    const postUpdate = txStatements.find((s) => s.sql.includes('update ul_posts set view_count'));
+    const postUpdate = txStatements.find((s) => s.sql.includes('update ul_posts p set view_count'));
     expect(postUpdate).toBeTruthy();
+    expect(postUpdate?.sql).toContain("p.status = 'publish'");
+    expect(postUpdate?.sql).toContain("coalesce(p.password,'')=''");
     expect(String(postUpdate?.sql)).toContain('coalesce(view_count,0)+1');
     // 命中的是永久链接里的那个 slug
     expect(postUpdate?.params).toContain('hello-world');
@@ -140,7 +142,7 @@ describe('/track 才是写计数的路径', () => {
   test('非文章页不写文章浏览量', async () => {
     txStatements.length = 0;
     await tracking.trackPageView(trackRequest('/about'), { path: '/about' });
-    expect(txStatements.filter((s) => s.sql.includes('update ul_posts set view_count'))).toHaveLength(0);
+    expect(txStatements.filter((s) => s.sql.includes('update ul_posts p set view_count'))).toHaveLength(0);
   });
 
   test('浏览量写入在同一个事务里 —— 半截失败不会留下半个计数', async () => {

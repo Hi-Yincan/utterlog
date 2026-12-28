@@ -59,8 +59,8 @@ export async function readSource(tx: QueryRunner, actor: Pick<Actor,'site' | 'ow
   // Fetch relations after acquiring the source lock. PostgreSQL can return a newer locked row
   // while correlated reads still see the old statement snapshot under READ COMMITTED.
   const row = await runnerOne<LivePost>(tx, `select id,title,content,status,slug,updated_at,display_id,cover_url,created_at,
-      coalesce(password,'')<>'' as locked, published_at::text as published_at,
-      coalesce(published_at > (clock_timestamp() at time zone $3), false) as scheduled
+      (coalesce(password,'')<>'' or coalesce(meta->>'visibility','public')<>'public') as locked, published_at::text as published_at,
+      coalesce(published_at > (clock_timestamp() at time zone $3), created_at>extract(epoch from now()),false) as scheduled
     from ${table('posts')} where id=$1 and author_id=$2 and type='post' and coalesce(deleted_at,0)=0
     ${lock ? 'for update' : ''}`, [id, actor.ownerId, options.zone]);
   if (!row) missing();

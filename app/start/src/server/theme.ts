@@ -1,3 +1,4 @@
+import { publicToolsEnabled } from '@backend/services/keyword';
 import { archiveStatsPayload, getOptionsMap, getOwnerPublic, listMetas } from '@backend/public-read';
 import {
   pickThemeMetas,
@@ -203,6 +204,6 @@ export async function loadStartThemeContextDirect(): Promise<ThemeContextData> {
       manifest: { version: getThemeManifest(themeName).version },
     },
     // 整表 201 键里只有一小部分会被前台读到，其余是后台与机器人专用键。
-    options: pickThemeOptions(opts),
+    options: { ...pickThemeOptions(opts), public_webmcp: publicToolsEnabled() ? '1' : '0' },
   };
 }

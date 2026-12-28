@@ -1,3 +1,4 @@
+import { keywordLength, queryLimit, publicPath, publicRef, titleLength } from '../../app/shared/api/keyword';
 import { add, id, none } from './definition';
 import { z } from 'zod';
 import { pageQuery } from '../../app/shared/api/reading';
@@ -201,6 +202,15 @@ add('POST /media/download-url', {
   body: object({ url: string, folder: string, name: string }, ['url']), data: ref('Media'), errors: [400],
 });
 add('DELETE /media/{id}', { data: none, errors: [400, 404] });
+add('GET /search/keyword', {
+  params: query(z.strictObject({ q:z.string().min(1).max(keywordLength).describe('非空关键词，按字面匹配标题与正文'),
+    limit:z.int().min(1).max(queryLimit).optional().describe('最多返回条数，默认 5') })),
+  data: object({ results: { ...array(object({
+    ref:{ type:'string',pattern:publicRef.source },title:{ type:'string',maxLength:titleLength },
+    path:{ type:'string',pattern:publicPath.source },
+  })),maxItems:queryLimit } }),
+  errors:[400,404,429,503], note:'需显式开启 PUBLIC_WEBMCP。仅匿名公开文章，按发布时间倒序。没有语义检索或付费降级。不可缓存。每个来源地址 10 分钟最多 60 次。',
+});
 add('GET /search', {
   params: query(z.object({ q: z.string().optional().describe('检索词，留空返回空列表'),
     limit: z.int().min(1).max(50).optional().describe('最多返回条数，默认 10') })),

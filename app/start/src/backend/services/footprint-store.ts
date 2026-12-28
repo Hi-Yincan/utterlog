@@ -1,3 +1,5 @@
+import { visiblePost } from './publication';
+import { siteTimeZone } from './options';
 import { runnerOne, type QueryRunner } from '../db/runner';
 import { table } from '../config';
 import { many, nowUnix } from '../db/helpers';
@@ -5,10 +7,13 @@ import { simpleSlug } from './record-values';
 
 export type FootprintFilters = { city?: string; country?: string; route?: string; keyword?: string; signal?: AbortSignal };
 
-export function readFootprints(filters: FootprintFilters, scope: 'public' | 'admin') {
+export async function readFootprints(filters: FootprintFilters, scope: 'public' | 'admin') {
   const where = [`p.type = 'post'`];
-  if (scope === 'public') where.push(`p.status = 'publish'`, `p.deleted_at = 0`, `pf.place_id is not null`);
   const params: unknown[] = [];
+  if (scope === 'public') {
+    params.push(await siteTimeZone());
+    where.push(visiblePost(1),'pf.place_id is not null');
+  }
   const addIlike = (sql: string, value: string | undefined) => {
     const term = String(value || '').trim();
     if (!term) return;

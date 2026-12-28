@@ -46,6 +46,8 @@ export const THEME_OPTION_KEYS: readonly string[] = [
   'page_about_markdown',
   // 永久链接
   'permalink_structure',
+  // 实际值由服务端能力开关覆盖
+  'public_webmcp',
   // 随机封面
   'random_image_api',
   'random_image_enabled',

@@ -1,3 +1,5 @@
+import { visiblePost } from '../services/publication';
+import { siteTimeZone } from '../services/options';
 import { logAi, publicUsage } from '../ai/usage';
 import { aiCommentActions } from '../ai/actions';
 import { execChanged } from '../db/result';
@@ -1189,19 +1191,28 @@ function embeddingLiteral(values: number[]) {
 }
 
 export async function rebuildEmbeddings(limit = 0, userId = 0) {
-  const posts = await many<{ id: number; title: string; content: string | null }>(
-    `select id, title, content from ${table('posts')}
-     where status = 'publish' and type = 'post'
-     order by id asc${limit > 0 ? ` limit ${Math.min(500, Math.max(1, limit))}` : ''}`,
+  const zone = await siteTimeZone();
+  const posts = await many<{ id: number }>(
+    `select id from ${table('posts')} p
+     where ${visiblePost(1)} and type = 'post'
+     order by id asc${limit > 0 ? ` limit ${Math.min(500, Math.max(1, Math.trunc(limit)))}` : ''}`, [zone],
   );
   let embedded = 0;
   let failed = 0;
-  for (const post of posts) {
-    const text = `${post.title} ${cleanLongText(post.content || '', 8000)}`.trim();
+  for (const {id} of posts) {
     try {
+      // This paid job can run for minutes. Re-check the queued item before sharing text,
+      // then avoid attaching the response to a different revision.
+      const post=await one<{ title:string; content:string | null; version:string }>(
+        `select title,content,xmin::text as version from ${table('posts')} p
+          where p.id=$1 and ${visiblePost(2)} and p.type='post'`,[id,await siteTimeZone()]);
+      if (!post) {failed++;continue;}
+      const text = `${post.title} ${cleanLongText(post.content || '', 8000)}`.trim();
       const vector = embeddingLiteral(await callEmbedding(text, userId));
-      await exec(`update ${table('posts')} set embedding = $1, updated_at = $2 where id = $3`, [vector, nowUnix(), post.id]);
-      embedded++;
+      const written=await exec(`update ${table('posts')} p set embedding=$1 where id=$2
+        and xmin::text=$3 and ${visiblePost(4)}`,[vector,id,post.version,await siteTimeZone()]);
+      if(written.count===1) embedded++;
+      else failed++;
       await Bun.sleep(200);
     } catch {
       failed++;
@@ -1494,8 +1505,8 @@ export async function readerAiChatPayload(value: unknown, userId: number): Promi
   let post: { id: number; title: string; excerpt: string | null; content: string | null; ai_questions: string | null } | null = null;
   if (postId > 0) {
     post = await one<{ id: number; title: string; excerpt: string | null; content: string | null; ai_questions: string | null }>(
-      `select id, title, excerpt, content, ai_questions from ${table('posts')} where id = $1 and status = 'publish' limit 1`,
-      [postId],
+      `select id, title, excerpt, content, ai_questions from ${table('posts')} p where id = $1 and ${visiblePost(2)} and p.type='post' limit 1`,
+      [postId,await siteTimeZone()],
     ).catch(() => null);
     if (!post) throw new AiServiceError(404, 'NOT_FOUND', '文章');
   }

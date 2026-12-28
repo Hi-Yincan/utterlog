@@ -7,6 +7,8 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { mkdir, rm } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { dirname, join, posix } from 'node:path';
+import { visiblePost } from '../services/publication';
+import { siteTimeZone } from '../services/options';
 import { config, table } from '../config';
 import { exec, intParam, many, nowUnix, one, pageParams } from '../db/helpers';
 import { optionValue } from '../db/options';
@@ -1274,9 +1276,10 @@ export async function siteMetadata() {
     sql = `select * from ${table('moments')} where visibility = 'public'`;
     totalSql = `select count(*)::text as count from ${table('moments')} where visibility = 'public'`;
   } else {
+    params.push(await siteTimeZone());
     sql = `select id, title, slug, content, excerpt, cover_url, view_count, comment_count, created_at, updated_at
-           from ${table('posts')} where status = 'publish'`;
-    totalSql = `select count(*)::text as count from ${table('posts')} where status = 'publish'`;
+           from ${table('posts')} p where ${visiblePost(1)}`;
+    totalSql = `select count(*)::text as count from ${table('posts')} p where ${visiblePost(1)}`;
   }
   if (since > 0) {
     params.push(since);

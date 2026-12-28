@@ -1,4 +1,5 @@
 import { siteDateString } from './site-age';
+import { visiblePost } from './publication';
 import { siteTimeZone } from './options';
 import { noteTrackingFailure } from '../analytics/coverage';
 import { createHash } from 'node:crypto';
@@ -318,7 +319,8 @@ export async function trackPageView(request: Request, input: Record<string, unkn
   const now = nowUnix();
   const gateReason = await pageViewGate(visitor, ip, path, now);
   if (gateReason) return { tracked: false, reason: gateReason };
-  const today = await siteDate(new Date(now * 1000));
+  const zone = await siteTimeZone();
+  const today = siteDateString(new Date(now*1000),zone);
   const postTarget = await trackedPostTarget(path);
   const dimensions: Array<[string, string, string]> = [
     ['browser', parsed.browser || 'Unknown', ''], ['os', parsed.os || 'Unknown', ''], ['device', parsed.device || 'Unknown', ''],
@@ -389,11 +391,12 @@ export async function trackPageView(request: Request, input: Record<string, unkn
             dimensions.map(([, , extra]) => extra),
           ],
         );
-      }      if (postTarget) {
+      }
+      if (postTarget) {
         const postRows = await tx.unsafe<{ id: number }[]>(
-          `update ${table('posts')} set view_count=coalesce(view_count,0)+1
-           where ${postTarget.column}=$1 and type='post' and status='publish' and deleted_at=0 returning id`,
-          [postTarget.value],
+          `update ${table('posts')} p set view_count=coalesce(view_count,0)+1
+           where ${postTarget.column}=$1 and type='post' and ${visiblePost(2)} returning id`,
+          [postTarget.value, zone],
         );
         const postId = Number(postRows[0]?.id || 0);
         if (postId > 0) {

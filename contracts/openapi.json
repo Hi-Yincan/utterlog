@@ -25644,6 +25644,118 @@
         }
       }
     },
+    "/api/v1/search/keyword": {
+      "get": {
+        "operationId": "getSearchKeyword",
+        "tags": [
+          "阅读与订阅"
+        ],
+        "summary": "匿名查找公开文章的标题与站内阅读路径",
+        "description": "需显式开启 PUBLIC_WEBMCP。仅匿名公开文章，按发布时间倒序。没有语义检索或付费降级。不可缓存。每个来源地址 10 分钟最多 60 次。",
+        "security": [],
+        "x-access": "public",
+        "x-handler": "app/start/src/routes/api/v1/search/keyword.ts",
+        "x-contract-level": "fields",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "description": "非空关键词，按字面匹配标题与正文",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "description": "非空关键词，按字面匹配标题与正文"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "最多返回条数，默认 5",
+            "schema": {
+              "description": "最多返回条数，默认 5",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "results": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "ref": {
+                                "type": "string",
+                                "pattern": "^public-[1-9]\\d{0,9}$"
+                              },
+                              "title": {
+                                "type": "string",
+                                "maxLength": 90
+                              },
+                              "path": {
+                                "type": "string",
+                                "pattern": "^\\/posts\\/(?:[a-zA-Z0-9._~-]|%[A-F0-9]{2}){1,1800}$"
+                              }
+                            },
+                            "required": [
+                              "ref",
+                              "title",
+                              "path"
+                            ]
+                          },
+                          "maxItems": 5
+                        }
+                      },
+                      "required": [
+                        "results"
+                      ]
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/api/v1/search/rebuild": {
       "post": {
         "operationId": "postSearchRebuild",

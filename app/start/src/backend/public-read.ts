@@ -1,3 +1,4 @@
+import { visiblePost } from './services/publication';
 import { readFootprints, type FootprintFilters } from './services/footprint-store';
 import type { ContentResource } from '../../../shared/api/domains';
 import { createHash } from 'node:crypto';
@@ -458,7 +459,10 @@ async function readPostRows(params: PublicPostListParams, includeTotal: boolean)
   const where: string[] = ['p.type = $1'];
   const joins: string[] = [];
   const queryParams: unknown[] = [typ];
-  if (status) {
+  if (!params.authed) {
+    queryParams.push(await siteTimeZone());
+    where.push(visiblePost(queryParams.length));
+  } else if (status) {
     queryParams.push(status);
     where.push(`p.status = $${queryParams.length}`);
   }
@@ -662,11 +666,11 @@ function footprintCountriesFrom(footprints: Record<string, any>[]) {
  */
 async function getPostBy(column: 'id' | 'display_id' | 'slug', value: string | number, reader: ReadVisitor | null = null, postOnly = false, authed = false, signal?: AbortSignal) {
   const typeSql = postOnly ? ` and p.type = 'post'` : '';
-  const statusSql = authed ? '' : ` and p.status = 'publish'`;
+  const statusSql = authed ? '' : ` and ${visiblePost(2)}`;
   const columns = authed ? 'p.*' : DETAIL_POST_COLUMNS.join(', ');
   const post = await one<Record<string, unknown>>(
     `select ${columns} from ${table('posts')} p where p.${column} = $1${statusSql}${typeSql} limit 1`,
-    [value],
+    authed ? [value] : [value, await siteTimeZone()],
     signal,
   ).catch(() => null);
   if (!post || post.type === 'guestbook' || (!authed && post.status !== 'publish')) return null;
@@ -721,7 +725,10 @@ export async function getPostByDisplayId(displayId: number, reader: ReadVisitor 
 }
 
 export async function listPostEpisodes(postId: number, authed = false) {
-  const post = await one<{ status: string }>(`select status from ${table('posts')} where id = $1`, [postId]).catch(() => null);
+  const post = await one<{ status: string }>(
+    `select status from ${table('posts')} p where id=$1${authed?'':' and '+visiblePost(2)}`,
+    authed ? [postId] : [postId,await siteTimeZone()],
+  ).catch(() => null);
   if (!post || (!authed && post.status !== 'publish')) return null;
   const episodes = await many<Record<string, unknown>>(
     `select * from ${table('post_episodes')} where post_id = $1 order by sort_order asc, episode_no asc, id asc`, [postId],
@@ -744,11 +751,11 @@ export async function getAnnualReport(year: number) {
     `select id, title, slug, display_id, view_count, comment_count, word_count,
             coalesce(published_at, to_timestamp(created_at)::timestamp) as published_at,
             extract(month from coalesce(published_at, to_timestamp(created_at)::timestamp)) as month_num
-     from ${table('posts')}
-     where status = 'publish' and type = 'post'
+     from ${table('posts')} p
+     where ${visiblePost(2)} and type = 'post'
        and extract(year from coalesce(published_at, to_timestamp(created_at)::timestamp)) = $1
      order by coalesce(published_at, to_timestamp(created_at)::timestamp) asc`,
-    [year],
+    [year,timeZone],
   ).catch(() => []);
 
   const monthly = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, count: 0 }));
@@ -823,14 +830,14 @@ export async function getOnThisDayPosts(postId: number, limit = 4) {
   if (!todayMonth || !todayDay) return { date: today, posts: [] };
   const rows = await many<Record<string, unknown>>(
     `select id, title, slug, display_id, cover_url, excerpt, published_at, created_at
-     from ${table('posts')}
-     where status = 'publish' and type = 'post' and id <> $1
+     from ${table('posts')} p
+     where ${visiblePost(6)} and type = 'post' and id <> $1
        and extract(month from coalesce(published_at, to_timestamp(created_at)::timestamp)) = $2
        and extract(day from coalesce(published_at, to_timestamp(created_at)::timestamp)) = $3
        and extract(year from coalesce(published_at, to_timestamp(created_at)::timestamp)) < $4
      order by coalesce(published_at, to_timestamp(created_at)::timestamp) desc, id desc
      limit $5`,
-    [postId, todayMonth, todayDay, todayYear, Math.min(Math.max(limit, 1), 10)],
+    [postId, todayMonth, todayDay, todayYear, Math.min(Math.max(limit, 1), 10),timeZone],
   ).catch(() => []);
   return {
     date: today,
@@ -858,28 +865,29 @@ export async function getPostNavigation(postId: number) {
   // （草稿占负数号、留言板占 0、迁移时重排过），拼出来的链接会指向别的文章。
   // 本站永久链接是 /archives/%display_id%，70 篇文章里只有 34 篇的主键刚好
   // 等于编号，其余的都会跳错。
+  const timeZone = await siteTimeZone();
   const pivotCte = `with cur as (
       select id, coalesce(published_at, to_timestamp(created_at)::timestamp) as pivot
-        from ${table('posts')} where id = $1 and status = 'publish' and type = 'post'
+        from ${table('posts')} p where id = $1 and ${visiblePost(2)} and type = 'post'
     )`;
   const [prev, next] = await Promise.all([
     one<Record<string, unknown>>(
       `${pivotCte}
        select p.id, p.display_id, p.title, p.slug, p.cover_url, p.published_at
          from ${table('posts')} p, cur
-        where p.status = 'publish' and p.type = 'post' and p.id <> cur.id
+        where ${visiblePost(2)} and p.type = 'post' and p.id <> cur.id
           and (coalesce(p.published_at, to_timestamp(p.created_at)::timestamp), p.id) < (cur.pivot, cur.id)
         order by coalesce(p.published_at, to_timestamp(p.created_at)::timestamp) desc, p.id desc
-        limit 1`, [postId],
+        limit 1`, [postId,timeZone],
     ).catch(() => null),
     one<Record<string, unknown>>(
       `${pivotCte}
        select p.id, p.display_id, p.title, p.slug, p.cover_url, p.published_at
          from ${table('posts')} p, cur
-        where p.status = 'publish' and p.type = 'post' and p.id <> cur.id
+        where ${visiblePost(2)} and p.type = 'post' and p.id <> cur.id
           and (coalesce(p.published_at, to_timestamp(p.created_at)::timestamp), p.id) > (cur.pivot, cur.id)
         order by coalesce(p.published_at, to_timestamp(p.created_at)::timestamp) asc, p.id asc
-        limit 1`, [postId],
+        limit 1`, [postId,timeZone],
     ).catch(() => null),
   ]);
   const [related, random, popular, category, feeds] = await Promise.all([
@@ -889,7 +897,7 @@ export async function getPostNavigation(postId: number) {
     navCategoryPosts(postId),
     navFeedItems(),
   ]);
-  const timeZone = await siteTimeZone();
+
   return {
     prev: prev ? sanitizePostForResponse(prev, false, timeZone) : null,
     next: next ? sanitizePostForResponse(next, false, timeZone) : null,
@@ -914,9 +922,9 @@ const NAV_FEEDS_LIMIT = 5;
 async function navPostList(postId: number, orderSql: string) {
   const rows = await many<Record<string, unknown>>(
     `select ${NAV_POST_COLUMNS} from ${table('posts')} p
-      where p.status = 'publish' and p.type = 'post' and p.id <> $1
+      where ${visiblePost(2)} and p.type = 'post' and p.id <> $1
       ${orderSql} limit ${NAV_LIST_LIMIT}`,
-    [postId],
+    [postId,await siteTimeZone()],
   ).catch(() => []);
   return attachPostRelations(rows, false, true);
 }
@@ -933,13 +941,13 @@ async function navRelatedPosts(postId: number) {
        from ${table('posts')} p
        join ${table('relationships')} r on r.post_id = p.id
        join ${table('metas')} m on m.id = r.meta_id
-      where p.status = 'publish' and p.type = 'post' and p.id <> $1
+      where ${visiblePost(2)} and p.type = 'post' and p.id <> $1
         and m.type in ('category', 'tag')
         and m.id in (select r2.meta_id from ${table('relationships')} r2 where r2.post_id = $1)
       group by p.id
       order by shared desc, coalesce(p.published_at, to_timestamp(p.created_at)::timestamp) desc, p.id desc
       limit ${NAV_LIST_LIMIT}`,
-    [postId],
+    [postId,await siteTimeZone()],
   ).catch(() => []);
   return attachPostRelations(rows, false, true);
 }
@@ -951,12 +959,12 @@ async function navCategoryPosts(postId: number) {
        from ${table('posts')} p
        join ${table('relationships')} r on r.post_id = p.id
        join ${table('metas')} m on m.id = r.meta_id
-      where p.status = 'publish' and p.type = 'post' and p.id <> $1 and m.type = 'category'
+      where ${visiblePost(2)} and p.type = 'post' and p.id <> $1 and m.type = 'category'
         and m.id in (select r2.meta_id from ${table('relationships')} r2 where r2.post_id = $1)
       group by p.id
       order by coalesce(p.published_at, to_timestamp(p.created_at)::timestamp) desc, p.id desc
       limit ${NAV_LIST_LIMIT}`,
-    [postId],
+    [postId,await siteTimeZone()],
   ).catch(() => []);
   return attachPostRelations(rows, false, true);
 }
@@ -1146,10 +1154,10 @@ export async function listPostComments(postId: number) {
         ), '') as site_avatar
      from ${table('comments')} c
      left join ${table('users')} u on u.id = c.user_id
-     join ${table('posts')} p on p.id = c.post_id and p.status = 'publish' and p.deleted_at = 0
+     join ${table('posts')} p on p.id = c.post_id and ${visiblePost(2)}
      where c.post_id = $1 and c.status = 'approved'
      order by c.created_at asc, c.id asc`,
-    [postId],
+    [postId,await siteTimeZone()],
   ).catch(() => []);
   const friendIndex = await friendLinkIndex();
   return rows.map(({ author_agent, ...row }) => ({
@@ -1289,7 +1297,10 @@ async function readCommentRows(params: CommentListParams, includeTotal: boolean)
   const offset = (page - 1) * perPage;
   const where: string[] = [];
   const queryParams: unknown[] = [];
-  if (!params.authed) where.push(`p.status = 'publish' and p.deleted_at = 0`);
+  if (!params.authed) {
+    queryParams.push(await siteTimeZone());
+    where.push(visiblePost(queryParams.length));
+  }
   const status = params.authed ? params.status || 'approved' : 'approved';
   if (status) {
     const statuses = status.split(',').map((part) => part.trim()).filter(Boolean);

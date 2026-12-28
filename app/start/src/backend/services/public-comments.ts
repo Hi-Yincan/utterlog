@@ -1,3 +1,5 @@
+import { siteTimeZone } from './options';
+import { visiblePost } from './publication';
 import { config, table } from '../config';
 import { exec, many, nowUnix, one } from '../db/helpers';
 import { optionValue } from '../db/options';
@@ -203,8 +205,8 @@ export async function createPublicComment(input: unknown, request: PublicComment
     `select p.id, p.title, p.slug, p.type, p.allow_comment, p.display_id, p.published_at, p.created_at,
             coalesce((select m.slug from ${table('relationships')} r join ${table('metas')} m on m.id = r.meta_id
      where r.post_id = p.id and m.type = 'category' order by m.id asc limit 1), '') as category_slug
-     from ${table('posts')} p where p.id = $1 and p.status = 'publish' limit 1`,
-    [postId],
+     from ${table('posts')} p where p.id = $1 and ${visiblePost(2)} limit 1`,
+    [postId,await siteTimeZone()],
   );
   if (!post) throw new PublicWriteError(404, 'NOT_FOUND', '文章');
   if (post.type === 'guestbook' && (await optionValue('page_guestbook', 'true')) === 'false') {

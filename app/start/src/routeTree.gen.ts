@@ -158,6 +158,7 @@ import { Route as ApiV1PostsIdRouteImport } from './routes/api/v1/posts/$id'
 import { Route as ApiV1ProfileIndexRouteImport } from './routes/api/v1/profile/index'
 import { Route as ApiV1ProfileSendCodeRouteImport } from './routes/api/v1/profile/send-code'
 import { Route as ApiV1RssParseRouteImport } from './routes/api/v1/rss/parse'
+import { Route as ApiV1SearchKeywordRouteImport } from './routes/api/v1/search/keyword'
 import { Route as ApiV1SearchRebuildRouteImport } from './routes/api/v1/search/rebuild'
 import { Route as ApiV1SetupSaveRouteImport } from './routes/api/v1/setup/save'
 import { Route as ApiV1SetupStatusRouteImport } from './routes/api/v1/setup/status'
@@ -988,6 +989,11 @@ const ApiV1RssParseRoute = ApiV1RssParseRouteImport.update({
   path: '/api/v1/rss/parse',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1SearchKeywordRoute = ApiV1SearchKeywordRouteImport.update({
+  id: '/keyword',
+  path: '/keyword',
+  getParentRoute: () => ApiV1SearchRoute,
+} as any)
 const ApiV1SearchRebuildRoute = ApiV1SearchRebuildRouteImport.update({
   id: '/rebuild',
   path: '/rebuild',
@@ -1543,6 +1549,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/posts/$id': typeof ApiV1PostsIdRouteWithChildren
   '/api/v1/profile/send-code': typeof ApiV1ProfileSendCodeRoute
   '/api/v1/rss/parse': typeof ApiV1RssParseRoute
+  '/api/v1/search/keyword': typeof ApiV1SearchKeywordRoute
   '/api/v1/search/rebuild': typeof ApiV1SearchRebuildRoute
   '/api/v1/setup/save': typeof ApiV1SetupSaveRoute
   '/api/v1/setup/status': typeof ApiV1SetupStatusRoute
@@ -1771,6 +1778,7 @@ export interface FileRoutesByTo {
   '/api/v1/posts/$id': typeof ApiV1PostsIdRouteWithChildren
   '/api/v1/profile/send-code': typeof ApiV1ProfileSendCodeRoute
   '/api/v1/rss/parse': typeof ApiV1RssParseRoute
+  '/api/v1/search/keyword': typeof ApiV1SearchKeywordRoute
   '/api/v1/search/rebuild': typeof ApiV1SearchRebuildRoute
   '/api/v1/setup/save': typeof ApiV1SetupSaveRoute
   '/api/v1/setup/status': typeof ApiV1SetupStatusRoute
@@ -2000,6 +2008,7 @@ export interface FileRoutesById {
   '/api/v1/posts/$id': typeof ApiV1PostsIdRouteWithChildren
   '/api/v1/profile/send-code': typeof ApiV1ProfileSendCodeRoute
   '/api/v1/rss/parse': typeof ApiV1RssParseRoute
+  '/api/v1/search/keyword': typeof ApiV1SearchKeywordRoute
   '/api/v1/search/rebuild': typeof ApiV1SearchRebuildRoute
   '/api/v1/setup/save': typeof ApiV1SetupSaveRoute
   '/api/v1/setup/status': typeof ApiV1SetupStatusRoute
@@ -2230,6 +2239,7 @@ export interface FileRouteTypes {
     | '/api/v1/posts/$id'
     | '/api/v1/profile/send-code'
     | '/api/v1/rss/parse'
+    | '/api/v1/search/keyword'
     | '/api/v1/search/rebuild'
     | '/api/v1/setup/save'
     | '/api/v1/setup/status'
@@ -2458,6 +2468,7 @@ export interface FileRouteTypes {
     | '/api/v1/posts/$id'
     | '/api/v1/profile/send-code'
     | '/api/v1/rss/parse'
+    | '/api/v1/search/keyword'
     | '/api/v1/search/rebuild'
     | '/api/v1/setup/save'
     | '/api/v1/setup/status'
@@ -2686,6 +2697,7 @@ export interface FileRouteTypes {
     | '/api/v1/posts/$id'
     | '/api/v1/profile/send-code'
     | '/api/v1/rss/parse'
+    | '/api/v1/search/keyword'
     | '/api/v1/search/rebuild'
     | '/api/v1/setup/save'
     | '/api/v1/setup/status'
@@ -4006,6 +4018,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1RssParseRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/search/keyword': {
+      id: '/api/v1/search/keyword'
+      path: '/keyword'
+      fullPath: '/api/v1/search/keyword'
+      preLoaderRoute: typeof ApiV1SearchKeywordRouteImport
+      parentRoute: typeof ApiV1SearchRoute
+    }
     '/api/v1/search/rebuild': {
       id: '/api/v1/search/rebuild'
       path: '/rebuild'
@@ -4679,10 +4698,12 @@ const ApiV1PostsRouteWithChildren = ApiV1PostsRoute._addFileChildren(
 )
 
 interface ApiV1SearchRouteChildren {
+  ApiV1SearchKeywordRoute: typeof ApiV1SearchKeywordRoute
   ApiV1SearchRebuildRoute: typeof ApiV1SearchRebuildRoute
 }
 
 const ApiV1SearchRouteChildren: ApiV1SearchRouteChildren = {
+  ApiV1SearchKeywordRoute: ApiV1SearchKeywordRoute,
   ApiV1SearchRebuildRoute: ApiV1SearchRebuildRoute,
 }
 

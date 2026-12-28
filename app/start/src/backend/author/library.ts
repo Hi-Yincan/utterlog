@@ -20,7 +20,9 @@ export async function documents(actor: Actor, search: URLSearchParams): Promise<
       select 'post'::text as kind, p.id, p.title, p.content, p.status='publish' as live, p.updated_at, p.created_at,
         p.slug, p.display_id, p.published_at
       from ${table('posts')} p where p.author_id=$2 and p.type='post' and coalesce(p.deleted_at,0)=0
-        and coalesce(p.password,'')='' and p.status in ('publish','draft') and (p.published_at is null or p.published_at<=now() at time zone $7)
+        and coalesce(p.password,'')='' and coalesce(p.meta->>'visibility','public')='public'
+        and p.status in ('publish','draft')
+        and coalesce(p.published_at<=now() at time zone $7,p.created_at<=extract(epoch from now()),true)
       union all
       select 'moment',m.id,''::text,m.content,true,m.updated_at,m.created_at,'',m.display_id,null::timestamp
       from ${table('moments')} m where m.author_id=$2 and m.visibility='public'

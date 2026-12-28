@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { KeywordHit } from '../../../../../shared/api/keyword';
 import PostLink from '@/components/blog/PostLink';
 import { useFocusTrap } from '@/components/ui/Modal';
 import { usePathname } from '@/lib/navigation';
@@ -26,14 +27,30 @@ export default function Header({
   onOpenSearch?: () => void;
 }) {
   const pathname = usePathname();
-  const { site, timeZone } = useThemeContext();
+  const { site, timeZone, options } = useThemeContext();
+  const [method,setMethod]=useState<'ordinary'|'keyword'>('ordinary');
+  const [keywordHits,setHits]=useState<KeywordHit[]>([]);
+  const [disabled,disable]=useState(false);
+  const offerKeywords=options.public_webmcp==='1' && !disabled;
+  const keywords=offerKeywords && method==='keyword';
+  const minLength=keywords ? 1 : 2;
+
+  useEffect(()=>{
+    if (!offerKeywords) return;
+    let disposed=false;
+    let stop:(()=>void) | undefined;
+    void import('@/lib/public-search').then(({attachPublicSearch})=>{
+      if (!disposed) stop=attachPublicSearch(pathname);
+    }).catch(()=>{ /* Ordinary search remains usable. */ });
+    return ()=>{ disposed=true; stop?.(); };
+  },[pathname,offerKeywords]);
   const { mode, setMode } = useMacMode();
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState('');
 
   const inputRef = useRef<HTMLInputElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
@@ -66,9 +83,10 @@ export default function Header({
 
   useEffect(() => {
     const q = query.trim();
-    setFailed(false);
-    if (!searchOpen || q.length < 2) {
-      setResults([]);
+    setFailed('');
+    setResults([]);
+    setHits([]);
+    if (!searchOpen || q.length < minLength) {
       setSearching(false);
       return;
     }
@@ -76,6 +94,19 @@ export default function Header({
     setSearching(true);
     const timer = window.setTimeout(async () => {
       try {
+        if (keywords) {
+          const {keywordLookup,SearchFailure}=await import('@/lib/public-search');
+          if (controller.signal.aborted) return;
+          try {
+            const hits=await keywordLookup({q},controller.signal);
+            if (!controller.signal.aborted) setHits(hits);
+          } catch (error) {
+            if (controller.signal.aborted || !(error instanceof SearchFailure)) throw error;
+            if (error.disabled) disable(true);
+            setFailed(error.message);
+          }
+          return;
+        }
         const response = await fetch(
           `${API_BASE}/posts?status=publish&per_page=8&search=${encodeURIComponent(q)}`,
           { signal: controller.signal },
@@ -87,7 +118,7 @@ export default function Header({
       } catch {
         if (controller.signal.aborted) return;
         setResults([]);
-        setFailed(true);
+        setFailed('搜索暂时不可用，请稍后重试。');
       } finally {
         if (!controller.signal.aborted) setSearching(false);
       }
@@ -96,15 +127,15 @@ export default function Header({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, searchOpen]);
+  }, [query, searchOpen, keywords, minLength]);
 
   const submitSearch = useCallback((event?: React.FormEvent) => {
     event?.preventDefault();
     const q = query.trim();
-    if (!q) return;
+    if (!q || keywords || (event?.nativeEvent as KeyboardEvent | undefined)?.isComposing) return;
     setSearchOpen(false);
     window.location.href = `/search?q=${encodeURIComponent(q)}`;
-  }, [query]);
+  }, [query,keywords]);
 
   const modal = searchOpen && typeof document !== 'undefined'
     ? createPortal(
@@ -133,7 +164,7 @@ export default function Header({
                   enterKeyHint="search"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="搜索文章、关键词或标题…"
+                  placeholder={keywords ? "查找公开文章…" : "搜索文章、关键词或标题…"}
                   autoComplete="off"
                   aria-label="搜索文章"
                 />
@@ -147,19 +178,32 @@ export default function Header({
                 </button>
               </form>
             </div>
+            {offerKeywords && <div className="mac-search-method" role="group" aria-label="搜索方式">
+              <button type="button" aria-pressed={!keywords} onClick={()=>setMethod('ordinary')}>普通搜索</button>
+              <button type="button" aria-pressed={keywords} onClick={()=>setMethod('keyword')}>公开关键词</button>
+            </div>}
             <div className="mac-search-results" aria-live="polite" aria-busy={searching}>
               {searching && <p className="mac-search-tip">搜索中…</p>}
-              {!searching && query.trim().length < 2 && (
+              {!searching && query.trim().length < minLength && (
                 <div className="mac-search-tips">
-                  <p>输入至少两个字符开始搜索</p>
-                  <p className="mac-search-shortcuts"><kbd>Enter</kbd> 查看全部结果 · <kbd>Esc</kbd> 关闭</p>
+                  {keywords ? <p>查找标题和正文，最多显示 5 篇公开文章。支持的浏览器助手可使用同一检索。</p> :
+                    <>
+                      <p>输入至少两个字符开始搜索</p>
+                      <p className="mac-search-shortcuts"><kbd>Enter</kbd> 查看全部结果 · <kbd>Esc</kbd> 关闭</p>
+                    </>}
                 </div>
               )}
-              {failed && <p className="mac-search-tip">搜索暂时不可用，请稍后重试。</p>}
-              {!failed && !searching && query.trim().length >= 2 && results.length === 0 && (
+              {failed && <p className="mac-search-tip">{failed}</p>}
+              {!failed && !searching && query.trim().length >= minLength && (keywords ? keywordHits : results).length === 0 && (
                 <p className="mac-search-tip">没有找到相关文章</p>
               )}
-              {!searching && results.map((post) => (
+              {!searching && keywords && keywordHits.map(hit=>(
+                <article key={hit.ref} className="mac-search-result">
+                  <a href={hit.path} className="mac-search-result-title mac-keyword-link"
+                     onClick={()=>setSearchOpen(false)}>{hit.title}</a>
+                </article>
+              ))}
+              {!searching && !keywords && results.map((post) => (
                 <article key={post.id} className="mac-search-result">
                   <div className="mac-search-result-head">
                     <PostLink

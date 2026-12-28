@@ -5090,6 +5090,37 @@ html[data-theme='MacOSWindow'] .mac-search-close:hover {
   color: var(--mac-ink);
 }
 
+html[data-theme='MacOSWindow'] .mac-search-method {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--mac-divider);
+}
+
+html[data-theme='MacOSWindow'] .mac-search-method button {
+  min-height: 44px;
+  padding-inline: 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--mac-ink);
+  font-size: 14px;
+  background: transparent;
+  cursor: pointer;
+}
+
+html[data-theme='MacOSWindow'] .mac-search-method button[aria-pressed='true'] {
+  border-bottom-color: currentColor;
+  font-weight: 600;
+}
+
+html[data-theme='MacOSWindow'] .mac-search-result .mac-keyword-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
 html[data-theme='MacOSWindow'] .mac-search-results {
   flex: 1;
   min-height: 0;

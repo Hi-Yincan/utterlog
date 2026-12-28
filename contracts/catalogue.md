@@ -2,7 +2,7 @@
 
 <!-- 由 bun run api:generate 生成，请改登记表和契约源文件。 -->
 
-共 301 项操作，299 项属于 /api/v1，其余为缓存刷新及预检。均列出常用字段或传输协议。239 项在仓库内识别到前端调用。
+共 302 项操作，300 项属于 /api/v1，其余为缓存刷新及预检。均列出常用字段或传输协议。240 项在仓库内识别到前端调用。
 
 按方法和路径计数。封闭的动作、内容资源和同步平台分别展开，开放的 ID 与别名保留为参数。每个操作链接到路由实现。
 
@@ -184,7 +184,7 @@
 | [`POST /api/v1/media/upload-branding`](../app/start/src/routes/api/v1/media/upload-branding.ts) | 上传站点标识 | 管理员 | JSON | [后台·Settings.tsx](../app/admin/src/pages/Settings.tsx) |
 | [`DELETE /api/v1/media/{id}`](../app/start/src/routes/api/v1/media/$id.ts) | 删除媒体 | 管理员 | JSON | [后台·api.ts](../app/admin/src/lib/api.ts)、[前台·api.ts](../app/start/src/web/lib/api.ts) |
 
-## 阅读与订阅（15）
+## 阅读与订阅（16）
 
 | 操作与实现 | 用途 | 访问条件 | 契约 | 调用位置 |
 |---|---|---|---|---|
@@ -197,6 +197,7 @@
 | [`GET /api/v1/owner`](../app/start/src/routes/api/v1/owner.ts) | 站长公开资料 | 匿名可读 | JSON | — |
 | [`GET /api/v1/rss/parse`](../app/start/src/routes/api/v1/rss/parse.ts) | 解析订阅地址 | 匿名可读 | JSON | — |
 | [`GET /api/v1/search`](../app/start/src/routes/api/v1/search.ts) | 站内检索 | 匿名可读 | JSON | — |
+| [`GET /api/v1/search/keyword`](../app/start/src/routes/api/v1/search/keyword.ts) | 匿名查找公开文章的标题与站内阅读路径 | 匿名可读 | JSON | [前台·public-search.ts](../app/start/src/web/lib/public-search.ts) |
 | [`POST /api/v1/search/rebuild`](../app/start/src/routes/api/v1/search/rebuild.ts) | 重建搜索索引 | 管理员 | JSON | — |
 | [`GET /api/v1/social/feed-stats`](../app/start/src/routes/api/v1/social/feed-stats.ts) | 统计订阅动态 | 匿名可读 | JSON | [前台·LegacyFeedsView.tsx](../app/start/src/web/components/pages/feeds/LegacyFeedsView.tsx)、[前台·NebulaFeedsView.tsx](../app/start/src/web/components/pages/feeds/NebulaFeedsView.tsx)、[前台·ShanYingFeedsView.tsx](../app/start/src/web/components/pages/feeds/ShanYingFeedsView.tsx) |
 | [`GET /api/v1/social/feed-timeline`](../app/start/src/routes/api/v1/social/feed-timeline.ts) | 读取订阅时间线 | 匿名可读 | JSON | [前台·LegacyFeedsView.tsx](../app/start/src/web/components/pages/feeds/LegacyFeedsView.tsx)、[前台·NebulaFeedsView.tsx](../app/start/src/web/components/pages/feeds/NebulaFeedsView.tsx) |

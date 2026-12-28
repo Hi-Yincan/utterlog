@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { config, table } from '../config';
 import { many, one } from '../db/helpers';
-import { readResolvedOptionMap } from '../services/options';
+import { visiblePost } from '../services/publication';
+import { siteTimeZone, readResolvedOptionMap } from '../services/options';
 import { naiveWallClockString } from '../wall-clock';
 import { isBuiltinPagePathDisabled } from '@shared/page-visibility';
 
@@ -220,10 +221,10 @@ async function loadPublishedPostsForFeed(limit = 50) {
             ), '') as category_slug
      from ${table('posts')} p
      left join ${table('users')} au on au.id = p.author_id
-     where p.status = 'publish' and p.type = 'post'
+     where ${visiblePost(2)} and p.type = 'post'
      order by coalesce(p.published_at, to_timestamp(p.created_at)) desc nulls last, p.id desc
      limit $1`,
-    [limit],
+    [limit, await siteTimeZone()],
   ).catch(() => []);
 }
 
@@ -608,9 +609,9 @@ export async function sitemapXmlResponse() {
               where r.post_id = p.id order by m.id asc limit 1
             ), '') as category_slug
      from ${table('posts')} p
-     where p.status = 'publish' and p.type <> 'guestbook'
+     where ${visiblePost(1)} and p.type <> 'guestbook'
      order by coalesce(p.published_at, to_timestamp(p.created_at)) desc
-     limit 5000`,
+     limit 5000`, [await siteTimeZone()],
   ).catch(() => []);
   const permalink = opts.permalink_structure || '/posts/%postname%';
   for (const post of posts) {
@@ -660,10 +661,10 @@ export async function llmsTxtResponse() {
   const tagline = String(opts.seo_default_description || opts.site_description || '').trim();
   const posts = await many<{ title: string; slug: string; excerpt: string; created_at: number }>(
     `select title, slug, coalesce(excerpt,'') as excerpt, created_at
-     from ${table('posts')}
-     where status = 'publish' and type = 'post'
+     from ${table('posts')} p
+     where ${visiblePost(1)} and type = 'post'
      order by coalesce(published_at, to_timestamp(created_at)) desc
-     limit 200`,
+     limit 200`, [await siteTimeZone()],
   ).catch(() => []);
   const lines = [`# ${title}`, ''];
   if (tagline) lines.push(`> ${oneLine(tagline)}`, '');
@@ -697,10 +698,10 @@ export async function llmsFullTxtResponse() {
   const tagline = String(opts.seo_default_description || opts.site_description || '').trim();
   const posts = await many<{ title: string; slug: string; excerpt: string; content: string; published_at: unknown; created_at: unknown }>(
     `select title, slug, excerpt, content, published_at, created_at
-     from ${table('posts')}
-     where status = 'publish' and type = 'post'
+     from ${table('posts')} p
+     where ${visiblePost(1)} and type = 'post'
      order by coalesce(published_at, to_timestamp(created_at)) desc
-     limit 500`,
+     limit 500`, [await siteTimeZone()],
   ).catch(() => []);
   const body = posts.map((post) => {
     const url = `${site}/${encodeURIComponent(String(post.slug || ''))}`;

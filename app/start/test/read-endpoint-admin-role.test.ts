@@ -62,7 +62,8 @@ mock.module('../src/backend/db/helpers', () => ({
     }
     if (query.includes('from ul_posts')) {
       if (flat.includes('draft')) return [DRAFT_POST];
-      if (flat.includes('publish')) return [PUBLISHED_POST];
+      // The shared anonymous predicate fixes the status in SQL. Admin filters still bind a status.
+      if (flat.includes('publish') || query.includes("p.status = 'publish' and coalesce(p.deleted_at,0)=0")) return [PUBLISHED_POST];
       return [PUBLISHED_POST, DRAFT_POST];
     }
     if (query.includes('from ul_moments')) {

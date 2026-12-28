@@ -39,6 +39,7 @@ mock.module('../src/backend/db/helpers', () => ({
 }));
 
 mock.module('../src/backend/services/options', () => ({
+  siteTimeZone: async () => 'Asia/Shanghai',
   readResolvedOptionMap: async () => mockedOptions,
   readOptionMap: async () => mockedOptions,
   isSensitiveOptionName: () => false,

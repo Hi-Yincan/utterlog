@@ -135,7 +135,7 @@ media('POST', 'media/test-connection', '检查存储连接');
 const browse = area('阅读与订阅');
 for (const [path, summary] of Object.entries({
   owner: '站长公开资料', coding: '代码活动', 'archive/stats': '公开归档统计', 'stats/annual': '年度报告',
-  search: '站内检索', feed: '读取订阅内容', 'rss/parse': '解析订阅地址',
+  search: '站内检索', 'search/keyword': '匿名查找公开文章的标题与站内阅读路径', feed: '读取订阅内容', 'rss/parse': '解析订阅地址',
   'social/feed-stats': '统计订阅动态', 'social/feed-timeline': '读取订阅时间线',
   'i18n/current': '当前语言', 'i18n/locales': '语言清单', 'i18n/{locale}': '指定语言的翻译',
 })) browse('GET', path, summary, 'public');
