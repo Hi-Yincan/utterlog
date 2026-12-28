@@ -3,6 +3,15 @@ import { table } from '../config';
 
 export async function migrateAuthorWorkspace(tx: TransactionSql) {
   // No data backfill. A legacy row is linked only when its author opens a work copy.
+  await tx.unsafe(`create table if not exists ${table('author_metric_days')} (
+    day date not null,
+    zone text not null,
+    first_minute bigint not null,
+    last_minute bigint not null,
+    samples integer not null,
+    failed boolean not null default false,
+    primary key (day,zone)
+  )`);
   await tx.unsafe(`create table if not exists ${table('author_sessions')} (
     id uuid primary key,
     site text not null,

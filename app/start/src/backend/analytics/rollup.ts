@@ -283,6 +283,7 @@ export async function rollupAccessLogs() {
   const result = await exec(`delete from ${table('access_logs')} where created_at < $1`, [cutoff]).catch(() => null);
   const prunedRaw = rowsChanged(result);
   const prunedStats = await pruneStatsTables();
+  await exec(`delete from ${table('author_metric_days')} where day < current_date - 100`);
   return {
     rolled_days: rolledDays,
     pruned_raw: prunedRaw,

@@ -1,3 +1,5 @@
+import { growthQuery } from '@shared/api/growth';
+import { growthReport } from '@backend/analytics/growth';
 import { createFileRoute } from '@tanstack/react-router';
 import { analyticsBreakdown, analyticsGeoIp, analyticsLogs, analyticsMap, analyticsPeriod, analyticsPostViews, AnalyticsServiceError, analyticsVisitors, onlineVisitors, requestIp } from '@backend/services/analytics';
 import { apiFail, apiOk, apiPaginated, withAdmin } from '../../../../server/http';
@@ -17,6 +19,11 @@ export const Route = createFileRoute('/api/v1/analytics/$action')({ server: { ha
       if (params.action === 'logs') {
         const result = await analyticsLogs({ page: Number(query.get('page') || 1), perPage: Number(query.get('per_page') || 20) });
         return apiPaginated(result.rows, result.meta);
+      }
+      if (params.action === 'growth') {
+        const input = growthQuery.safeParse(Object.fromEntries(query));
+        if (!input.success) return apiFail(400, 'INVALID_METRICS', '只能比较 7 或 30 个完整自然日的文章浏览量');
+        return apiOk(await growthReport(input.data));
       }
       if (params.action === 'posts') {
         return apiOk({ posts: await analyticsPostViews(analyticsPeriod(query.get('period')), Number(query.get('limit') || 20)) });

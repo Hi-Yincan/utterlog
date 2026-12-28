@@ -1,6 +1,7 @@
 import { assertSecureConfig, config } from './config';
 import { randomUUID } from 'node:crypto';
 import { migrateLegacyBlogThemeOptions } from './blog-theme-options';
+import { startCoverage } from './analytics/coverage';
 import { startAnalyticsRollup } from './analytics/rollup';
 import { initDb } from './db/client';
 import { startFeedFetchCron } from './social/feed-cron';
@@ -31,6 +32,7 @@ if (ready) {
     console.error('blog theme migration failed:', err);
   });
   startAnalyticsRollup();
+  startCoverage();
   startTelegramDailyReport();
   startWechatDailyReport();
   startFeedFetchCron();

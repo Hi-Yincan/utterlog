@@ -2,7 +2,7 @@
 
 <!-- 由 bun run api:generate 生成，请改登记表和契约源文件。 -->
 
-共 300 项操作，298 项属于 /api/v1，其余为缓存刷新及预检。均列出常用字段或传输协议。238 项在仓库内识别到前端调用。
+共 301 项操作，299 项属于 /api/v1，其余为缓存刷新及预检。均列出常用字段或传输协议。239 项在仓库内识别到前端调用。
 
 按方法和路径计数。封闭的动作、内容资源和同步平台分别展开，开放的 ID 与别名保留为参数。每个操作链接到路由实现。
 
@@ -204,7 +204,7 @@
 | [`GET /api/v1/social/fetch-feeds/status`](../app/start/src/routes/api/v1/social/fetch-feeds/status.ts) | 查看订阅刷新进度 | 管理员 | JSON | [后台·Links.tsx](../app/admin/src/pages/Links.tsx)、[前台·ShanYingFeedsView.tsx](../app/start/src/web/components/pages/feeds/ShanYingFeedsView.tsx) |
 | [`GET /api/v1/stats/annual`](../app/start/src/routes/api/v1/stats/annual.ts) | 年度报告 | 匿名可读 | JSON | [前台·annual.tsx](../app/start/src/routes/annual.tsx) |
 
-## 访问与统计（19）
+## 访问与统计（20）
 
 | 操作与实现 | 用途 | 访问条件 | 契约 | 调用位置 |
 |---|---|---|---|---|
@@ -216,6 +216,7 @@
 | [`GET /api/v1/analytics`](../app/start/src/routes/api/v1/analytics/index.ts) | 访问概览 | 管理员 | JSON | [后台·Analytics.tsx](../app/admin/src/pages/Analytics.tsx) |
 | [`GET /api/v1/analytics/breakdown`](../app/start/src/routes/api/v1/analytics/$action.ts) | 分维度统计 | 管理员 | JSON | — |
 | [`GET /api/v1/analytics/geoip`](../app/start/src/routes/api/v1/analytics/$action.ts) | IP 地理信息 | 管理员 | JSON | — |
+| [`GET /api/v1/analytics/growth`](../app/start/src/routes/api/v1/analytics/$action.ts) | 按完整自然日比较两期文章浏览量与采集覆盖 | 管理员 | JSON | [后台·ArticleGrowth.tsx](../app/admin/src/components/dashboard/ArticleGrowth.tsx) |
 | [`GET /api/v1/analytics/logs`](../app/start/src/routes/api/v1/analytics/$action.ts) | 访问日志 | 管理员 | JSON | — |
 | [`GET /api/v1/analytics/map`](../app/start/src/routes/api/v1/analytics/$action.ts) | 地域分布 | 管理员 | JSON | [后台·VisitorMap.tsx](../app/admin/src/components/dashboard/VisitorMap.tsx) |
 | [`GET /api/v1/analytics/online`](../app/start/src/routes/api/v1/analytics/$action.ts) | 实时在线情况 | 管理员 | JSON | [后台·VisitorMap.tsx](../app/admin/src/components/dashboard/VisitorMap.tsx)、[后台·Analytics.tsx](../app/admin/src/pages/Analytics.tsx) |

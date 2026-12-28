@@ -1,5 +1,6 @@
 import { add, choice, fields, html, id, loose, none, number, paging, param, textList } from './definition';
-import { array, boolean, integer, jsonBody, nullable, object, string } from './openapi';
+import { articleGrowth, growthQuery } from '../../app/shared/api/growth';
+import { array, boolean, integer, jsonBody, nullable, object, string, query, inputSchema } from './openapi';
 
 const rows = array({ type: 'object' });
 const period = param('period', '默认 24h，year 为自然年', choice('24h', '7d', '30d', 'year', '365d', 'all'));
@@ -28,6 +29,10 @@ add('GET /analytics/map', {
     code: string, count: integer })), rows }),
 });
 add('GET /analytics/online', { data: object({ online: array(online), count: integer }) });
+add('GET /analytics/growth', {
+  params: query(growthQuery), data: inputSchema(articleGrowth), errors: [400],
+  note: '排除今天，按站点时区统计两个等长期间，最多返回 50 行。前期为零不报百分比。缺少采集记录不排名。文章无来源归因时明确返回原因。',
+});
 add('GET /analytics/posts', {
   params: [period, param('limit', '数量上限，默认 20', { ...integer, minimum: 1, maximum: 100 })],
   data: object({ posts: array(object({ id: integer, display_id: integer, slug: string, title: string, views: integer,

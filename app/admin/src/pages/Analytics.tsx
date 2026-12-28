@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { Brush, ChevronDown, ChevronUp, Loader2, User, Users } from 'lucide-react';
 import api from '@/lib/api';
 import { BrowserIcon, OSIcon, DeviceIcon } from '@/lib/tech-icons';
+import GrowthPanel from '@/components/dashboard/ArticleGrowth';
 import VisitorMap from '@/components/dashboard/VisitorMap';
 import {
   Button, Card, Checkbox, Input, LoadingState, Pagination, Spinner,
@@ -202,8 +203,10 @@ export default function AnalyticsPage() {
         <VisitorMap period={period} />
       </div>
 
+      <GrowthPanel />
+
       {/* Charts row */}
-      <div className="mb-5 grid grid-cols-2 gap-3">
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Card className="p-4">
           <h3 className="mb-3 text-xs-plus font-semibold text-foreground">热门页面</h3>
           <BarChart data={data?.top_pages || []} labelKey="path" valueKey="count" />
@@ -215,7 +218,7 @@ export default function AnalyticsPage() {
       </div>
 
       {/* Browser / OS / Device / Country */}
-      <div className="mb-5 grid grid-cols-4 gap-3">
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Card className="p-4">
           <h3 className="mb-3 text-xs-plus font-semibold text-foreground">浏览器</h3>
           <IconStatList data={data?.browsers || []} nameKey="name" valueKey="count" icon={(d) => <BrowserIcon name={d.name} size={16} />} />

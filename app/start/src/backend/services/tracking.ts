@@ -1,3 +1,6 @@
+import { siteDateString } from './site-age';
+import { siteTimeZone } from './options';
+import { noteTrackingFailure } from '../analytics/coverage';
 import { createHash } from 'node:crypto';
 import { isBotUa } from '../bot-detect';
 import { table } from '../config';
@@ -249,14 +252,7 @@ export function geoHeaders(request: Request, trusted: boolean) {
 }
 
 async function siteDate(value = new Date()) {
-  const timeZone = (await optionValue('site_timezone', 'Asia/Shanghai')).trim() || 'Asia/Shanghai';
-  try {
-    const parts = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(value);
-    const get = (type: string) => parts.find((part) => part.type === type)?.value || '';
-    return `${get('year')}-${get('month')}-${get('day')}`;
-  } catch {
-    return value.toISOString().slice(0, 10);
-  }
+  return siteDateString(value, await siteTimeZone());
 }
 
 async function trackedPostTarget(path: string) {
@@ -416,6 +412,7 @@ export async function trackPageView(request: Request, input: Record<string, unkn
       }
     });
   } catch (error) {
+    noteTrackingFailure(now);
     console.error('[analytics] track write failed', error);
     return { tracked: false, reason: 'write_failed' };
   }

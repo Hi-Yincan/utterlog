@@ -3211,6 +3211,19 @@ CREATE TABLE public.ul_author_documents (
 );
 
 --
+-- Name: ul_author_metric_days; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ul_author_metric_days (
+    day date NOT NULL,
+    zone text NOT NULL,
+    first_minute bigint NOT NULL,
+    last_minute bigint NOT NULL,
+    samples integer NOT NULL,
+    failed boolean DEFAULT false NOT NULL
+);
+
+--
 -- Name: ul_author_receipts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3285,6 +3298,13 @@ ALTER TABLE ONLY public.ul_author_documents
 
 ALTER TABLE ONLY public.ul_author_documents
     ADD CONSTRAINT ul_author_documents_site_owner_id_post_id_key UNIQUE (site, owner_id, post_id);
+
+--
+-- Name: ul_author_metric_days ul_author_metric_days_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_metric_days
+    ADD CONSTRAINT ul_author_metric_days_pkey PRIMARY KEY (day, zone);
 
 --
 -- Name: ul_author_receipts ul_author_receipts_pkey; Type: CONSTRAINT; Schema: public; Owner: -

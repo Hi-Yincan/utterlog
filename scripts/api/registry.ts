@@ -152,7 +152,7 @@ stats('POST', 'admin/analytics/purge', '清理历史访问日志');
 stats('GET', 'analytics', '访问概览');
 for (const [action, title] of Object.entries({
   online: '实时在线情况', visitors: '访客列表', logs: '访问日志', posts: '文章阅读排行',
-  geoip: 'IP 地理信息', map: '地域分布', breakdown: '分维度统计',
+  geoip: 'IP 地理信息', map: '地域分布', breakdown: '分维度统计', growth: '按完整自然日比较两期文章浏览量与采集覆盖',
 })) stats('GET', 'analytics/' + action, title);
 stats('POST', 'track', '记录浏览', 'interaction');
 stats('POST', 'track/duration', '更新停留时长', 'interaction');
