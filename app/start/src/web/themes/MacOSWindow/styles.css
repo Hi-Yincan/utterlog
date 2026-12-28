@@ -2237,15 +2237,13 @@ html[data-theme='MacOSWindow'] .mac-moments-filters {
   gap: 2px;
 }
 
-html[data-theme='MacOSWindow'] .mac-moments-filters button,
-html[data-theme='MacOSWindow'] .mac-moments-filters a {
+html[data-theme='MacOSWindow'] .mac-moments-filters .mac-moments-trigger {
   width: 34px;
   height: 34px;
   color: var(--mac-muted);
 }
 
-html[data-theme='MacOSWindow'] .mac-moments-filters button:hover,
-html[data-theme='MacOSWindow'] .mac-moments-filters a:hover {
+html[data-theme='MacOSWindow'] .mac-moments-filters .mac-moments-trigger:hover {
   background: var(--mac-tool-hover);
   color: var(--mac-ink);
 }

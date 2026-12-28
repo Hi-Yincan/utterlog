@@ -856,6 +856,7 @@ export default function MomentsPage({
             {/* 日历筛选 */}
             <div style={{ position: 'relative' }} ref={calendarRef}>
               <button
+                className="mac-moments-trigger"
                 onClick={() => setShowCalendar(!showCalendar)}
                 title="按时间筛选"
                 style={{
@@ -944,6 +945,7 @@ export default function MomentsPage({
             {/* 标签筛选 # */}
             <div style={{ position: 'relative' }} ref={tagPanelRef}>
               <button
+                className="mac-moments-trigger"
                 onClick={() => { setShowTagPanel(!showTagPanel); setShowCalendar(false); }}
                 title="按标签筛选"
                 style={{
@@ -1017,7 +1019,7 @@ export default function MomentsPage({
             </div>
             {/* 发布（仅管理员） */}
             {isAdmin && (
-              <button onClick={openComposer} title="发布说说" style={{ width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: 'none', cursor: 'pointer', background: 'transparent', color: 'var(--community-muted, #7a7670)', transition: 'background 0.2s' }}
+              <button className="mac-moments-trigger" onClick={openComposer} title="发布说说" style={{ width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: 'none', cursor: 'pointer', background: 'transparent', color: 'var(--community-muted, #7a7670)', transition: 'background 0.2s' }}
                 onMouseEnter={e => (e.currentTarget.style.background = 'var(--community-hover, rgba(0,0,0,0.05))')}
                 onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
               >
@@ -1026,7 +1028,7 @@ export default function MomentsPage({
             )}
             {/* 管理后台 */}
             {isAdmin && (
-              <a href="/admin/moments" title="管理说说" style={{ width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: 'none', cursor: 'pointer', background: 'transparent', color: 'var(--community-muted, #7a7670)', textDecoration: 'none', transition: 'background 0.2s' }}
+              <a className="mac-moments-trigger" href="/admin/moments" title="管理说说" style={{ width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: 'none', cursor: 'pointer', background: 'transparent', color: 'var(--community-muted, #7a7670)', textDecoration: 'none', transition: 'background 0.2s' }}
                 onMouseEnter={e => (e.currentTarget.style.background = 'var(--community-hover, rgba(0,0,0,0.05))')}
                 onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
               ><i className="fa-regular fa-gear" style={{ fontSize: '18px' }} /></a>
