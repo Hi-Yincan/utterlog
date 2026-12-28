@@ -3,15 +3,13 @@
 import './code-highlight-styles.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { articlePlugins, articleRemarks } from '../../../../../shared/article-markdown';
 // 语法高亮走 @/lib/prism：那里只注册了本站真正会用到的十几种语言，
 // 而不是 rehype-prism-plus/common 的 38 种 —— 差别是文章页那个 chunk
 // 314KB → 约 30KB（详见 lib/prism.ts 的注释）。
 // 下面是已传 ignoreMissing: true，集合外的语言只是不高亮，不会抛错。
 import { rehypePrism } from '@/lib/prism';
 import { useScrollReveal } from '@/lib/use-scroll-reveal';
-import rehypeRaw from 'rehype-raw';
-import rehypeSlug from 'rehype-slug';
 import 'prismjs/themes/prism-tomorrow.css';
 import { siteFaviconUrl } from '@/lib/site-favicon';
 
@@ -21,24 +19,14 @@ import ImageGrid from './ImageGrid';
 import MomentEmbed from './MomentEmbed';
 import GitHubRepoCard from './GitHubRepoCard';
 import XPostEmbed from './XPostEmbed';
-import { processGithubRepoLinks } from './shortcodes';
+import { prepareArticle } from '../../../../../shared/article-text';
 
 interface PostContentProps {
   content: string;
 }
 
-/**
- * react-markdown 的插件数组。
- *
- * 提到模块作用域：写在 JSX 里的话每次渲染都是新数组，
- * react-markdown 会把它当成「插件配置变了」而整篇重新解析。
- */
-const REMARK_PLUGINS = [remarkGfm];
-const REHYPE_PLUGINS = [
-  rehypeRaw,
-  [rehypePrism, { showLineNumbers: true, ignoreMissing: true }] as any,
-  rehypeSlug,
-];
+// Both public and private surfaces sanitize before any component can render a shortcode.
+const REHYPE_PLUGINS = [...articlePlugins, [rehypePrism, { showLineNumbers:true,ignoreMissing:true }] as any];
 
 // Code block with copy button + collapse for >20 lines
 function CodeBlock({ children, className, ...props }: React.HTMLAttributes<HTMLPreElement>) {
@@ -169,123 +157,6 @@ function ExternalLink({ href, children, ...props }: React.AnchorHTMLAttributes<H
       )}
     </a>
   );
-}
-
-// Detect consecutive markdown images and wrap in grid container
-function processImageGrids(text: string): string {
-  const imgPattern = /^\s*!\[([^\]]*)\]\(([^)]+)\)\s*$/;
-  const lines = text.split('\n');
-  const result: string[] = [];
-  let group: { alt: string; src: string }[] = [];
-  let pendingBlankAfterGroup = 0;
-
-  const flushGroup = () => {
-    if (group.length >= 2) {
-      const imgs = group.map(g =>
-        `<img data-grid-src="${g.src}" data-grid-alt="${g.alt.replace(/"/g, '&quot;')}" />`
-      ).join('');
-      result.push(`<div data-image-grid data-count="${group.length}">${imgs}</div>`);
-      // Generated raw HTML blocks must be isolated from the following
-      // markdown block. Without this blank line, a following `> quote`
-      // is parsed as literal HTML text and renders as &gt;.
-      result.push('');
-    } else if (group.length === 1) {
-      // Single image — keep as markdown
-      result.push(`![${group[0].alt}](${group[0].src})`);
-      if (pendingBlankAfterGroup > 0) result.push('');
-    }
-    group = [];
-    pendingBlankAfterGroup = 0;
-  };
-
-  for (const line of lines) {
-    const match = line.match(imgPattern);
-    if (match) {
-      group.push({ alt: match[1], src: match[2] });
-      pendingBlankAfterGroup = 0;
-    } else if (line.trim() === '' && group.length > 0) {
-      // Allow blank lines between consecutive images
-      pendingBlankAfterGroup++;
-      continue;
-    } else {
-      flushGroup();
-      result.push(line);
-    }
-  }
-  flushGroup();
-  return result.join('\n');
-}
-
-// Process shortcodes in content
-function processShortcodes(text: string): string {
-  // [music platform="netease" id="xxx" title="xxx" artist="xxx" cover="xxx"][/music]
-  text = text.replace(
-    /\[music\s+platform="([^"]*)"\s+id="([^"]*)"\s+title="([^"]*)"\s+artist="([^"]*)"\s+cover="([^"]*)"\]\[\/music\]/g,
-    (_, platform, id, title, artist, cover) => {
-      const safePlatform = encodeURIComponent(platform);
-      const safeId = encodeURIComponent(id);
-      const streamUrl = id ? `/api/v1/music/proxy/${safePlatform}/songs/${safeId}/stream` : '';
-      const coverUrl = cover || (id ? `/api/v1/music/proxy/${safePlatform}/songs/${safeId}/cover` : '');
-      return `<div data-music-player data-platform="${platform}" data-id="${id}" data-title="${title}" data-artist="${artist}" data-cover="${coverUrl}" data-url="${streamUrl}"></div>`;
-    }
-  );
-  // [moment id="123"][/moment]
-  text = text.replace(/\[moment\s+id=(?:"([^"]+)"|'([^']+)'|([^\]\s]+))\]\s*\[\/moment\]/g, (_, doubleQuoted, singleQuoted, bare) => {
-    const id = String(doubleQuoted || singleQuoted || bare || '').replace(/[^0-9]/g, '');
-    return id ? `<div data-moment-embed data-id="${id}"></div>` : '';
-  });
-  // [video]url[/video]
-  //
-  // Embedded iframes don't expose their intrinsic aspect ratio, so we
-  // pin them to 16:9 via aspect-ratio. The native <video> element DOES
-  // expose its aspect ratio, so letting width:100% + height:auto do its
-  // thing gives a letterbox-free, correctly proportioned player.
-  text = text.replace(/\[video\]([\s\S]*?)\[\/video\]/g, (_, url) => {
-    const u = url.trim();
-    const ytMatch = u.match(/(?:v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-    if (ytMatch) return `<iframe src="https://www.youtube.com/embed/${ytMatch[1]}" style="display:block;width:100%;aspect-ratio:16/9;border:none" allowfullscreen></iframe>`;
-    const bvMatch = u.match(/(BV[a-zA-Z0-9]+)/);
-    if (bvMatch) return `<iframe src="https://player.bilibili.com/player.html?bvid=${bvMatch[1]}&autoplay=0" style="display:block;width:100%;aspect-ratio:16/9;border:none" allowfullscreen></iframe>`;
-    return `<video controls style="display:block;width:100%;height:auto"><source src="${u}" /></video>`;
-  });
-  // [collapse title="xxx"]content[/collapse]
-  text = text.replace(/\[collapse\s+title="([^"]*)"\]\n?([\s\S]*?)\[\/collapse\]/g, (_, title, body) => {
-    return `<details style="margin:16px 0;border:1px solid #e5e5e5"><summary style="padding:12px 16px;cursor:pointer;font-weight:500">${title}</summary><div style="padding:12px 16px;border-top:1px dashed #e5e5e5">${body}</div></details>`;
-  });
-  // [download title="xxx" desc="xxx" url="xxx"]
-  // 视觉走全局 .md-download-card 样式（globals.css），主题可通过
-  // CSS 变量 (--md-download-bg / --md-download-accent / --md-download-text)
-  // override 配色。改样式只需改一处 globals.css，不再 inline 散落。
-  text = text.replace(/\[download\s+title="([^"]*)"\s+desc="([^"]*)"\s+url="([^"]*)"\]/g, (_, title, desc, url) => {
-    // 左侧 .md-download-icon 圆形下载 icon + 右侧按钮文字「立即下载」。
-    // 右侧 .md-download-btn 是按钮不是链接，下划线 / favicon / 外链
-    // icon 由下方 components.a 拦截 + globals.css `!important` 覆盖去掉。
-    return `<div class="md-download-card"><div class="md-download-icon"><i class="fa-solid fa-download"></i></div><div class="md-download-info"><div class="md-download-title">${title}</div><div class="md-download-desc">${desc}</div></div><a class="md-download-btn" href="${url}" target="_blank" rel="noopener noreferrer">立即下载</a></div>`;
-  });
-  // [color=#hex]text[/color]
-  text = text.replace(/\[color=([^\]]+)\]([\s\S]*?)\[\/color\]/g, (_, color, t) => {
-    return `<span style="color:${color}">${t}</span>`;
-  });
-  // ==highlight== — editor inserts this shape but remarkGfm doesn't
-  // understand it, so without this preprocess the ==...== would leak
-  // out as literal text in the rendered post.
-  text = text.replace(/==([^=\n]+?)==/g, (_, t) => `<mark>${t}</mark>`);
-  // [grid cols=N]images[/grid]
-  text = text.replace(/\[grid(?:\s+cols=(\d+))?\]([\s\S]*?)\[\/grid\]/g, (_, cols, body) => {
-    const imgRe = /!\[([^\]]*)\]\(([^)]+)\)/g;
-    const images: { alt: string; src: string }[] = [];
-    let m;
-    while ((m = imgRe.exec(body)) !== null) {
-      images.push({ alt: m[1], src: m[2] });
-    }
-    if (images.length === 0) return '';
-    const colsAttr = cols ? ` data-cols="${cols}"` : '';
-    const imgs = images.map(g =>
-      `<img data-grid-src="${g.src}" data-grid-alt="${g.alt.replace(/"/g, '&quot;')}" />`
-    ).join('');
-    return `<div data-image-grid data-count="${images.length}"${colsAttr}>${imgs}</div>`;
-  });
-  return processGithubRepoLinks(text);
 }
 
 export default function PostContent({ content }: PostContentProps) {
@@ -430,7 +301,7 @@ export default function PostContent({ content }: PostContentProps) {
   // 短代码展开 + 图片网格分组：只跟正文内容有关，
   // 正文没变就不重算（这段是纯字符串处理，正文长了很吃 CPU）。
   const processedContent = useMemo(
-    () => processShortcodes(processImageGrids(content)),
+    () => prepareArticle(content),
     [content],
   );
 
@@ -441,7 +312,7 @@ export default function PostContent({ content }: PostContentProps) {
   // 相机参数（components 工厂读的是 exifMapRef，父组件渲染时已更新）。
   const markdown = useMemo(() => (
     <ReactMarkdown
-      remarkPlugins={REMARK_PLUGINS}
+      remarkPlugins={articleRemarks}
       rehypePlugins={REHYPE_PLUGINS}
       components={components}
     >
