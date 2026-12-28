@@ -186,4 +186,25 @@ UTTERLOG_UPDATE_LOG="$scratch/not-a-dir/upgrade.log" bash "$project/scripts/upda
 
 PGPASSWORD="$DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" \
   -tAc "select username from ul_users where role = 'admin'" | grep -Fx upgrade-test
+# Test the compiled server and generated guide together on the disposable
+# upgrade instance. Seed only after the rollback and forward upgrade succeed.
+PGPASSWORD="$DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" \
+  >> "$scratch/seed.log" <<'SQL'
+-- Synthetic identifiers are the public guide examples. The negative draft must stay hidden.
+insert into ul_posts(id,display_id,slug,title,content,type,status,published_at,author_id)
+  select 42,7,'coast-by-train','Test article','Test body','post','publish',now(),id
+    from ul_users where username = 'upgrade-test';
+insert into ul_posts(id,slug,title,content,type,status,author_id)
+  select -7,'hidden-draft','Draft','Private body','post','draft',id
+    from ul_users where username = 'upgrade-test';
+insert into ul_metas(id,name,slug,type,count)
+  values (3,'Travel','travel','category',1),(9,'Rail','rail','tag',1);
+insert into ul_relationships(post_id,meta_id) values (42,3),(42,9);
+insert into ul_moments(author_id,content,visibility)
+  select id,'Example #travel','public' from ul_users where username = 'upgrade-test';
+insert into ul_moments(author_id,content,visibility)
+  select id,'Invisible #test_private_topic','private' from ul_users where username = 'upgrade-test';
+SQL
+UTTERLOG_HTTP_TEST_ORIGIN="$url" "$UPDATE_TEST_BUN" test ./scripts/api/http.test.ts
+
 echo 'Released version rollback and upgrade verified.'
