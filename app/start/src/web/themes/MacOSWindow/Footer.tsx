@@ -32,7 +32,6 @@ export default function Footer() {
             </Link>
           ))}
         </nav>
-        <span className="mac-footer-theme">MacOS窗口 · Utterlog</span>
       </div>
     </footer>
   );
