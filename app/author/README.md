@@ -69,7 +69,7 @@ AUTHOR_REPLY_MAIL=0
 作者服务器另外开启 `AUTHOR_REVIEW=1` 后，在正文选中一段普通文字，点工具栏的「选段校稿」或从「稿件选项」进入。支持至多 3,000 个 UTF-16 代码单元，选区需要包含完整字符。空选区不会自动扩大为全文。
 
 1. 核对选段，点「同步并检查」。已有同步版本时直接点「检查选段」。站内规则只检查选段，不调用外部模型。
-2. 检查中可以停止。另一台已登录设备打开同一版本后，点「查看上次校稿」可以接续。保留原句会结束本次建议。
+2. 检查中可以停止。等待选择或已经带回的建议仍可点「终止任务」，原稿保持不变。另一台已登录设备打开同一版本后，点「查看上次校稿」可以接续。保留原句会结束本次建议。
 3. 点「带回编辑器」，再点「只替换选段」才会修改私有工作副本。设备核对操作回执、完整正文和元数据后更新编辑器。预览发布仍需本人单独确认。
 4. 在采纳的设备上重新进入校稿可「撤销上次校稿」。仅限这次修改后没有再编辑的版本。之后的编辑或新版本会结束这一次撤销机会。
 
@@ -82,10 +82,32 @@ AUTHOR_REPLY_MAIL=0
 dart format --output=none --set-exit-if-changed lib test integration_test tool
 flutter analyze --no-pub
 flutter test --no-pub
-flutter test --no-pub -d macos integration_test/writing_test.dart
+flutter test --no-pub --no-uninstall -d macos integration_test/writing_test.dart
 ```
 
-最后一条需分别换用 Android 测试设备和 iOS 模拟器。系统存储用临时前缀和独立目录，照片使用测试文件。真实输入法候选、相册授权、系统分享、浏览器返回、切后台和跨设备撤权还要走[试用清单](../../contracts/author-verification.md)。
+最后一条还需分别换用 Android 测试设备和 iOS 模拟器。**设备集成测试请使用专用测试环境。** 默认运行可能在测试结束时卸载应用，带有 `--no-uninstall` 的命令才保留测试安装。测试会使用本包标识安装专门的入口，避免在有日常稿件的设备上执行。系统存储用临时前缀和独立目录，照片使用测试文件。真实输入法候选、相册授权、系统分享、浏览器返回、切后台和跨设备撤权还要走[试用清单](../../contracts/author-verification.md)。
+
+### 覆盖升级
+
+需要两份代码目录、同一台专用测试机和同一应用标识。保持签名方式一致，新构建号高于旧版。将本目录中的 `integration_test/update_test.dart` 同时放入两份代码，在各自的 `app/author` 先运行 `flutter pub get`。下述示例使用同一终端，手机请替换设备编号。两次调用之间禁止卸载、清理应用数据或更换标识。
+
+```sh
+device=macos
+sample=$(uuidgen | tr -d '-' | tr '[:upper:]' '[:lower:]')
+run_update_check() {
+  flutter test --no-pub --no-uninstall -d "$device" \
+    --dart-define="UPDATE_SAMPLE=$sample" --dart-define="UPDATE_STAGE=$1" \
+    integration_test/update_test.dart
+}
+# 在旧版目录
+run_update_check write
+# 进入新版目录后，在同一终端运行
+run_update_check read
+```
+
+测试先写入自有的临时分区。新版在打开分区前检查旧目录和系统密钥是否仍在，核对长文、反向选择、阅读位置、图片原始字节和待查操作。全部通过后仅清除此分区。重复演练使用新的样本编号。测试安装包替换了常规应用入口，结束后请在测试设备上恢复普通构建。
+
+### 跨端 HTTP
 
 接口联调从仓库根目录单独运行。先按项目的 PostgreSQL 集成测试说明配置本机**可丢弃**的测试数据库，数据库名须含 `test`。测试使用编译后的 Start 服务，在回环接口的随机端口启动作者入口。它通过标准输入将临时账号传给 Dart，验证真实 HTTP、数据库写入和回执，结束时删除这次创建的测试作者。保留数据库的实际连接信息在本机，避免将真实配置带入测试。
 

@@ -209,11 +209,21 @@ class _ReviewPageState extends State<ReviewPage> {
             child: const Text('保留原句'),
           ),
       ],
-      if(task.waiting || task.ready)
-        Wrap(alignment:WrapAlignment.center,spacing:10,children:[
-          TextButton(onPressed:()=>_act('正在读取进度',(_)=>proof.refresh(run.id)),child:const Text('刷新进度')),
-          TextButton(onPressed:()=>_stop(run.id),child:const Text('终止任务')),
-        ]),
+      if (task.waiting || task.ready)
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 10,
+          children: [
+            TextButton(
+              onPressed: () => _act('正在读取进度', (_) => proof.refresh(run.id)),
+              child: const Text('刷新进度'),
+            ),
+            TextButton(
+              onPressed: () => _stop(run.id),
+              child: const Text('终止任务'),
+            ),
+          ],
+        ),
       if (run.phase != 'running')
         TextButton(
           onPressed: () {
