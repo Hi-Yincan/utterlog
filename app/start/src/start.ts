@@ -8,6 +8,8 @@ import { brandingAssetResponse } from './server/branding-assets';
 import { isPublicCacheablePage, isVisitorPersonalizedPage } from './server/cache-policy';
 import { isAuthorPath } from '@backend/author/policy';
 import { checkAuthThrottle } from './server/auth-throttle';
+import { authorId } from '../../shared/api/author';
+import { imageTypes, maxImageBytes } from '../../shared/api/pictures';
 
 export type StartRequestContext = {
   requestId: string;
@@ -81,14 +83,19 @@ const cors = createMiddleware().server(async ({ next, request }) => {
   });
 });
 
-const bodyLimit = createMiddleware().server(async ({ next, request }) => {
+const authorMediaPrefix = '/api/v1/author/media/';
+const bodyLimit = createMiddleware().server(async ({ next, request, pathname }) => {
   const method = request.method.toUpperCase();
-  const contentType = request.headers.get('content-type') || '';
-  const contentLength = Number.parseInt(request.headers.get('content-length') || '', 10);
-  if (['POST', 'PUT', 'PATCH'].includes(method)
-    && !contentType.includes('multipart/form-data')
-    && Number.isFinite(contentLength)
-    && contentLength > 2 * 1024 * 1024) {
+  const contentLength = Number(request.headers.get('content-length'));
+  if (!['POST', 'PUT', 'PATCH'].includes(method) || contentLength <= 2 * 1024 * 1024) return next();
+
+  const type = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  // 普通表单沿用各上传处理器的限制。作者相册传原始图片，鉴权后还会逐块计数。
+  if (type === 'multipart/form-data' && !isAuthorPath(pathname)) return next();
+  const photo = method === 'PUT' && pathname.startsWith(authorMediaPrefix)
+    && imageTypes.some(allowed => allowed === type)
+    && authorId.safeParse(pathname.slice(authorMediaPrefix.length)).success;
+  if (!photo || contentLength > maxImageBytes) {
     return Response.json({
       success: false,
       error: { code: 'PAYLOAD_TOO_LARGE', message: '请求体过大' },

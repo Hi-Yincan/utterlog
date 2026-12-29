@@ -124,6 +124,7 @@ jobs:
       - name: Test Bun services and Start contracts
         env:
           UTTERLOG_INTEGRATION_DB: '1'
+          UTTERLOG_TRANSACTION_INTEGRATION_DB: '1'
           DB_HOST: 127.0.0.1
           DB_PORT: 5432
           DB_NAME: utterlog_test
