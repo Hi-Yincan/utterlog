@@ -5,13 +5,15 @@ import type { AuthorSession } from '../../../shared/api/author';
 import { AuthorClient, AuthorFailure, messageOf } from './client';
 import { Brand, Loader, Problem } from './common';
 import type { Copy } from './drafts';
+import { refFor } from '../../../shared/api/inbox';
+import type { LocalReply } from './replies';
 import { Desk } from './Desk';
 import { Manuscripts } from './workspace';
 import { memoryArchive, openArchive, ownerNamespace, type Archive } from './vault';
 import type { Theme } from './Site';
 import './style.css';
 
-export type Account={api:AuthorClient;session:AuthorSession;book:Manuscripts;archive:Archive};
+export type Account={api:AuthorClient;session:AuthorSession;book:Manuscripts;archive:Archive;replies:Map<string,LocalReply>};
 const defaultLabel=()=>/iPhone/i.test(navigator.userAgent)?'iPhone 网页':/Android/i.test(navigator.userAgent)?'Android 网页':
   /iPad/i.test(navigator.userAgent)?'iPad 网页':'电脑网页';
 
@@ -109,7 +111,8 @@ function App(){
       catch {archive.close();archive=memoryArchive();}
       if(!archive.available)memory.current.set(name,archive);
       const book=new Manuscripts(api,archive,copies);
-      show({api,session,book,archive});
+      const replies=await archive.list<LocalReply>('reply/').catch(()=>[]);
+      show({api,session,book,archive,replies:new Map(replies.map(r=>[refFor(r),r]))});
     } catch(e){
       if(!(e instanceof AuthorFailure && e.code==='SESSION_EXPIRED' && !event))say(messageOf(e));
     } finally {wait(false);boot(false);}

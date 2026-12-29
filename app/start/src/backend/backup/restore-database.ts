@@ -123,6 +123,15 @@ export async function restoreDatabase(tx: TransactionSql, dump: string) {
     await tx`create temp table ${tx(stage)} on commit drop as select ${columns} from ${source} with no data`;
     const copy = await tx`copy ${tx(`pg_temp.${stage}`)} (${columns}) from stdin`.writable();
     await pipeline(Readable.from(backup.rows(fromBackup.start, fromBackup.end)), copy);
+    if (name === table('author_reply_notices')) {
+      // Approvals do not survive a restore. The live mail system may already have
+      // accepted a job after this backup was made. Preserve history, never redeliver.
+      await tx`update ${tx(`pg_temp.${stage}`)}
+        set device_id = null, status = case
+          when status = 'queued' then 'skipped'
+          when status in ('sending', 'failed') then 'uncertain'
+          else status end`;
+    }
     staged.set(name, { name: stage, columns: fromBackup.columns });
   }
 

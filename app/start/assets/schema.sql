@@ -802,7 +802,8 @@ CREATE TABLE public.ul_moment_comments (
     status character varying(20) DEFAULT 'pending'::character varying NOT NULL,
     visitor_id character varying(64) DEFAULT ''::character varying NOT NULL,
     created_at bigint NOT NULL,
-    is_admin boolean DEFAULT false NOT NULL
+    is_admin boolean DEFAULT false NOT NULL,
+    reply_to integer
 );
 
 --
@@ -3519,6 +3520,139 @@ ALTER TABLE ONLY public.ul_author_runs
 
 ALTER TABLE ONLY public.ul_author_sessions
     ADD CONSTRAINT ul_author_sessions_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.ul_users(id) ON DELETE CASCADE;
+
+--
+-- Name: ul_author_inbox; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ul_author_inbox (
+    site text NOT NULL,
+    owner_id integer NOT NULL,
+    kind text NOT NULL,
+    comment_id integer NOT NULL,
+    post_target integer GENERATED ALWAYS AS (
+CASE
+    WHEN (kind = 'post'::text) THEN comment_id
+    ELSE NULL::integer
+END) STORED,
+    moment_target integer GENERATED ALWAYS AS (
+CASE
+    WHEN (kind = 'moment'::text) THEN comment_id
+    ELSE NULL::integer
+END) STORED,
+    revision integer NOT NULL,
+    content text DEFAULT ''::text NOT NULL,
+    deferred boolean DEFAULT false NOT NULL,
+    reply_id integer,
+    updated_at bigint NOT NULL,
+    CONSTRAINT ul_author_inbox_kind_check CHECK ((kind = ANY (ARRAY['post'::text, 'moment'::text])))
+);
+
+--
+-- Name: ul_author_reply_notices; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ul_author_reply_notices (
+    id uuid NOT NULL,
+    site text NOT NULL,
+    owner_id integer NOT NULL,
+    kind text NOT NULL,
+    comment_id integer NOT NULL,
+    reply_id integer NOT NULL,
+    device_id uuid,
+    fingerprint text NOT NULL,
+    status text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    updated_at bigint NOT NULL,
+    CONSTRAINT ul_author_reply_notices_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'sending'::text, 'sent'::text, 'skipped'::text, 'failed'::text, 'uncertain'::text])))
+);
+
+--
+-- Name: ul_author_inbox ul_author_inbox_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_inbox
+    ADD CONSTRAINT ul_author_inbox_pkey PRIMARY KEY (site, owner_id, kind, comment_id);
+
+--
+-- Name: ul_author_reply_notices ul_author_reply_notices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_reply_notices
+    ADD CONSTRAINT ul_author_reply_notices_pkey PRIMARY KEY (id);
+
+--
+-- Name: ul_author_reply_notices ul_author_reply_notices_site_owner_id_kind_comment_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_reply_notices
+    ADD CONSTRAINT ul_author_reply_notices_site_owner_id_kind_comment_id_key UNIQUE (site, owner_id, kind, comment_id);
+
+--
+-- Name: ul_author_inbox_moment; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ul_author_inbox_moment ON public.ul_author_inbox USING btree (moment_target) WHERE (moment_target IS NOT NULL);
+
+--
+-- Name: ul_author_inbox_post; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ul_author_inbox_post ON public.ul_author_inbox USING btree (post_target) WHERE (post_target IS NOT NULL);
+
+--
+-- Name: ul_author_reply_notices_pending; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ul_author_reply_notices_pending ON public.ul_author_reply_notices USING btree (updated_at, id) WHERE (status = ANY (ARRAY['queued'::text, 'sending'::text]));
+
+--
+-- Name: ul_idx_moment_comments_reply; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ul_idx_moment_comments_reply ON public.ul_moment_comments USING btree (reply_to) WHERE (reply_to IS NOT NULL);
+
+--
+-- Name: ul_author_inbox ul_author_inbox_moment_target_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_inbox
+    ADD CONSTRAINT ul_author_inbox_moment_target_fkey FOREIGN KEY (moment_target) REFERENCES public.ul_moment_comments(id) ON DELETE CASCADE;
+
+--
+-- Name: ul_author_inbox ul_author_inbox_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_inbox
+    ADD CONSTRAINT ul_author_inbox_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.ul_users(id) ON DELETE CASCADE;
+
+--
+-- Name: ul_author_inbox ul_author_inbox_post_target_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_inbox
+    ADD CONSTRAINT ul_author_inbox_post_target_fkey FOREIGN KEY (post_target) REFERENCES public.ul_comments(id) ON DELETE CASCADE;
+
+--
+-- Name: ul_author_reply_notices ul_author_reply_notices_device_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_reply_notices
+    ADD CONSTRAINT ul_author_reply_notices_device_id_fkey FOREIGN KEY (device_id) REFERENCES public.ul_author_sessions(id) ON DELETE SET NULL;
+
+--
+-- Name: ul_author_reply_notices ul_author_reply_notices_site_owner_id_kind_comment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_reply_notices
+    ADD CONSTRAINT ul_author_reply_notices_site_owner_id_kind_comment_id_fkey FOREIGN KEY (site, owner_id, kind, comment_id) REFERENCES public.ul_author_inbox(site, owner_id, kind, comment_id) ON DELETE CASCADE;
+
+--
+-- Name: ul_moment_comments ul_moment_comments_reply_to_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_moment_comments
+    ADD CONSTRAINT ul_moment_comments_reply_to_fkey FOREIGN KEY (reply_to) REFERENCES public.ul_moment_comments(id) ON DELETE SET NULL;
 
 --
 -- PostgreSQL database dump complete

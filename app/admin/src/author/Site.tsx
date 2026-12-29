@@ -67,8 +67,8 @@ function Devices(){
   </>;
 }
 
-export function Site({theme,change,logout,unsaved,children}:{
-  theme:Theme;change:(mode:Theme)=>void;logout:()=>Promise<void>;unsaved:number;children:React.ReactNode;
+export function Site({theme,change,logout,unsaved,replies,children}:{
+  theme:Theme;change:(mode:Theme)=>void;logout:()=>Promise<void>;unsaved:number;replies:number;children:React.ReactNode;
 }){
   const {session,online,archive}=useWorkspace();
   const [panel,show]=useState<'media'|'signout'|null>(null);
@@ -96,6 +96,7 @@ export function Site({theme,change,logout,unsaved,children}:{
       }}>确认退出</button>
     </>}>
       <p>将清理本机已同步的稿件。其他设备继续保持登录。</p>
+      {!!replies && <Problem text={'还有 '+replies+' 项回复待核对。'+(archive.available?'请用同一账号重新登录后继续。':'退出前请先复制文字或同步。')}/>}
       {!!unsaved && <Problem text={'还有 '+unsaved+' 份稿件待处理。'+(archive.available?'请用同一账号重新登录后继续。':'本机保存不可用，请先导出或同步。')}/>}
       {error && <Problem text={error}/>}
     </Sheet>}

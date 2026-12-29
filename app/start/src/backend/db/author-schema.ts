@@ -74,6 +74,49 @@ export async function migrateAuthorWorkspace(tx: TransactionSql) {
     primary key(picture_id,document_id)
   )`);
   await tx.unsafe(`create index if not exists ${table('author_picture_refs_document')} on ${table('author_picture_refs')}(document_id)`);
+  // Mention text remains compatible with older readers. The explicit target makes a
+  // new desktop reply visible to the author's other devices without guessing by name.
+  await tx.unsafe(`alter table ${table('moment_comments')} add column if not exists reply_to integer
+    references ${table('moment_comments')}(id) on delete set null`);
+  await tx.unsafe(`create index if not exists ${table('idx_moment_comments_reply')} on ${table('moment_comments')}(reply_to)
+    where reply_to is not null`);
+  await tx.unsafe(`create table if not exists ${table('author_inbox')} (
+    site text not null,
+    owner_id integer not null references ${table('users')}(id) on delete cascade,
+    kind text not null check (kind in ('post','moment')),
+    comment_id integer not null,
+    post_target integer generated always as (case when kind='post' then comment_id end) stored
+      references ${table('comments')}(id) on delete cascade,
+    moment_target integer generated always as (case when kind='moment' then comment_id end) stored
+      references ${table('moment_comments')}(id) on delete cascade,
+    revision integer not null,
+    content text not null default '',
+    deferred boolean not null default false,
+    reply_id integer,
+    updated_at bigint not null,
+    primary key(site,owner_id,kind,comment_id)
+  )`);
+  await tx.unsafe(`create index if not exists ${table('author_inbox_post')} on ${table('author_inbox')}(post_target)
+    where post_target is not null`);
+  await tx.unsafe(`create index if not exists ${table('author_inbox_moment')} on ${table('author_inbox')}(moment_target)
+    where moment_target is not null`);
+  await tx.unsafe(`create table if not exists ${table('author_reply_notices')} (
+    id uuid primary key,
+    site text not null,
+    owner_id integer not null,
+    kind text not null,
+    comment_id integer not null,
+    reply_id integer not null,
+    device_id uuid references ${table('author_sessions')}(id) on delete set null,
+    fingerprint text not null,
+    status text not null check(status in ('queued','sending','sent','skipped','failed','uncertain')),
+    attempts integer not null default 0,
+    updated_at bigint not null,
+    foreign key(site,owner_id,kind,comment_id) references ${table('author_inbox')}(site,owner_id,kind,comment_id) on delete cascade,
+    unique(site,owner_id,kind,comment_id)
+  )`);
+  await tx.unsafe(`create index if not exists ${table('author_reply_notices_pending')}
+    on ${table('author_reply_notices')}(updated_at,id) where status in ('queued','sending')`);
   await tx.unsafe(`create table if not exists ${table('author_receipts')} (
     site text not null,
     owner_id integer not null references ${table('users')}(id) on delete cascade,

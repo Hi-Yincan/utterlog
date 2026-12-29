@@ -71,9 +71,9 @@ export type LibraryItem = z.infer<typeof libraryItem>;
 export type LibraryPage = z.infer<typeof libraryPage>;
 
 export const operationReceipt = z.strictObject({
-  operationKey: authorId, action: z.enum(['open', 'save', 'reload', 'applyProposal', 'undoProposal', 'publish', 'moderate', 'reply', 'notify']),
+  operationKey: authorId, action: z.enum(['open', 'save', 'reload', 'applyProposal', 'undoProposal', 'publish', 'draftReply', 'moderate', 'reply', 'notify']),
   documentId: authorId.optional(), revision: z.int().positive().optional(), sourceId: z.int().optional(),
-  url: z.string().optional(), commentId: z.int().optional(), replyId: z.int().optional(),
+  url: z.string().optional(), kind: documentKind.optional(), version: z.string().optional(), commentId: z.int().optional(), replyId: z.int().optional(),
   noticeId: authorId.optional(), state: z.enum(['approved', 'spam', 'trash', 'pending']).optional(),
 });
 export type Receipt = z.infer<typeof operationReceipt>;

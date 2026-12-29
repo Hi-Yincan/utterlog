@@ -40,8 +40,10 @@ if (ready) {
   startBackupScheduler();
   startAiQueueRecovery();
   const { recoverRuns } = await import('./author/runs');
+  const { drainNotices } = await import('./author/notifications');
+  void drainNotices();
   await recoverRuns(true);
-  const cleanup = setInterval(() => { void recoverRuns().catch(() => console.warn('[author] 清理过期任务失败')); }, 60_000);
+  const cleanup = setInterval(() => { void drainNotices(); void recoverRuns().catch(() => console.warn('[author] 清理过期任务失败')); }, 60_000);
   cleanup.unref();
 }
 await preloadStartServer().catch((err) => {

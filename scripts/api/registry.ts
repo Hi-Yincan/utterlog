@@ -4,7 +4,7 @@ import { aiReadActions, aiWriteActions, aiCommentActions } from '../../app/start
 /** Every operation needs a purpose and an explicit access decision, even when it has no in-tree caller. */
 export const accessLabels = {
   public: '匿名可读', mixed: '公开读，管理员有扩展权限', interaction: '访客交互',
-  author: '受限作者会话或后台本人', account: '登录本人', admin: '管理员', login: '登录或找回流程', challenge: '临时凭据',
+  device: '仅作者设备会话', author: '受限作者会话或后台本人', account: '登录本人', admin: '管理员', login: '登录或找回流程', challenge: '临时凭据',
   owner: '留言编辑凭证', link: '邮件链接', stream: '会话流凭据', passport: '外部身份凭证',
   setup: '安装阶段', sync: '同步站凭证', hook: '外部回调', preflight: '预检',
 } as const;
@@ -256,20 +256,26 @@ for (const action of aiCommentActions) {
 const author = area('作者工作区');
 author('POST', 'author/session', '验证账号和两步验证，建立受限设备会话', 'login');
 author('GET', 'author/session', '检查本人会话与功能开关', 'author');
-author('DELETE', 'author/session', '结束当前设备会话', 'author');
+author('DELETE', 'author/session', '结束当前设备会话', 'device');
 author('GET', 'author/devices', '读取本人设备和最近活动', 'author');
 author('POST', 'author/devices/{id}/revoke', '再次验证并撤销指定设备', 'author');
 author('GET', 'author/operations/{key}', '核对本人一次写入的回执', 'author');
 author('GET', 'author/documents', '筛选文章、说说与工作副本', 'author');
 author('GET', 'author/documents/{documentId}', '读工作副本与源版本', 'author');
 author('PUT', 'author/documents/{documentId}', '创建、保存、重新载入或应用工作副本修订', 'author');
+author('GET', 'author/overview', '获取站点最近七个完整自然日、内容库和评论待办摘要', 'author');
+author('GET', 'author/comments', '浏览文章和说说评论，按待办或审核状态筛选', 'author');
+author('GET', 'author/comments/{kind}/{id}', '读取评论、拟回复、版本与通知结果', 'author');
+author('PUT', 'author/comments/{kind}/{id}/draft', '保存拟回复或调整个人搁置标记', 'author');
+author('POST', 'author/comments/{kind}/{id}/preview', '预览审核、回复或补发通知的具体效果', 'device');
+author('POST', 'author/comments/{kind}/{id}/commit', '按作者的设备确认执行一次评论操作', 'device');
 author('GET', 'author/categories', '选择作者稿件可用的分类', 'author');
 author('GET', 'author/media', '列出本人图片与本地媒体库', 'author');
 author('GET', 'author/media/{id}', '读取本人的私有图片', 'author');
 author('PUT', 'author/media/{id}', '校正图片方向并保存无定位元数据的私有版本', 'author');
 browse('GET', 'pictures/{id}', '读取公开文章或说说仍在引用的图片', 'public');
-author('POST', 'author/documents/{documentId}/preview', '核对版本并生成五分钟发布确认', 'author');
-author('POST', 'author/documents/{documentId}/publish', '确认公开当前版本并返回原文链接', 'author');
+author('POST', 'author/documents/{documentId}/preview', '核对版本并生成五分钟发布确认', 'device');
+author('POST', 'author/documents/{documentId}/publish', '确认公开当前版本并返回原文链接', 'device');
 author('POST', 'author/runs', '校对指定选段或接续待答项，返回 AG-UI 事件', 'author');
 author('GET', 'author/runs', '查一篇稿件最近的校稿任务', 'author');
 author('GET', 'author/runs/{id}', '读取可恢复的任务状态', 'author');

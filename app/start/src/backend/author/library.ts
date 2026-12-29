@@ -11,18 +11,17 @@ type Entry = {
   live: boolean; working: boolean; title: string; excerpt: string; updated: number;
 };
 
-export async function documents(actor: Actor, search: URLSearchParams): Promise<LibraryPage> {
-  const { page, kind, status, search: term } = parse(libraryQuery, Object.fromEntries(search));
-  const settings = await linkSettings(sql);
-  // Filter in the database. Keep full Markdown, password, authors and relationships out of list rows.
-  // A pending edit is discoverable under both drafts and published, with the corresponding version first.
-  const rows = await sql.unsafe<Entry[]>(`with originals as (
+// Both the overview counts and the editable list have exactly the same scope.
+export function libraryRows(view:'list'|'counts') {
+  const zone=view==='list'?'$7':'$3';
+  const work=view==='list'?"$4<>'published'":"true";
+  return `originals as (
       select 'post'::text as kind, p.id, p.title, p.content, p.status='publish' as live, p.updated_at, p.created_at,
         p.slug, p.display_id, p.published_at
       from ${table('posts')} p where p.author_id=$2 and p.type='post' and coalesce(p.deleted_at,0)=0
         and coalesce(p.password,'')='' and coalesce(p.meta->>'visibility','public')='public'
         and p.status in ('publish','draft')
-        and coalesce(p.published_at<=now() at time zone $7,p.created_at<=extract(epoch from now()),true)
+        and coalesce(p.published_at<=now() at time zone ${zone},p.created_at<=extract(epoch from now()),true)
       union all
       select 'moment',m.id,''::text,m.content,true,m.updated_at,m.created_at,'',m.display_id,null::timestamp
       from ${table('moments')} m where m.author_id=$2 and m.visibility='public'
@@ -32,12 +31,20 @@ export async function documents(actor: Actor, search: URLSearchParams): Promise<
     ), combined as (
       select coalesce(o.kind,d.kind) as kind, o.id, d.document_id, o.live is true as live,
         d.changed is true as working, o.slug, o.display_id, o.created_at, o.published_at,
-        case when d.changed and $4<>'published' then d.draft->>'title' else o.title end as title,
-        case when d.changed and $4<>'published' then d.draft->>'content' else o.content end as content,
-        case when d.changed and $4<>'published' then d.updated_at else greatest(o.updated_at,o.created_at) end as updated
+        case when d.changed and ${work} then d.draft->>'title' else o.title end as title,
+        case when d.changed and ${work} then d.draft->>'content' else o.content end as content,
+        case when d.changed and ${work} then d.updated_at else greatest(o.updated_at,o.created_at) end as updated
       from originals o full join copies d on o.kind=d.kind and o.id=d.id
       where o.id is not null or d.changed
-    ), limited as (
+    )`;
+}
+
+export async function documents(actor: Actor, search: URLSearchParams): Promise<LibraryPage> {
+  const { page, kind, status, search: term } = parse(libraryQuery, Object.fromEntries(search));
+  const settings = await linkSettings(sql);
+  // Filter in the database. Keep full Markdown, password, authors and relationships out of list rows.
+  // A pending edit is discoverable under both drafts and published, with the corresponding version first.
+  const rows = await sql.unsafe<Entry[]>(`with ${libraryRows("list")}, limited as (
       select kind,id,document_id,live,working,slug,display_id,created_at,published_at::text,
         coalesce(title,'') as title,left(coalesce(content,''),120) as excerpt,updated
       from combined where ($3='' or kind=$3) and ($4='' or ($4='draft' and (working or not live)) or ($4='published' and live))

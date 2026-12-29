@@ -2,6 +2,7 @@ import {
   authorDocument, authorId, authorLogin, authorRevoke, authorSession, device, documentWrite, libraryPage,
   libraryQuery, authorMedia, mediaQuery, mediaPage, categories, publishIntent, confirmIntent, operationReceipt, operationState, reviewInput, runSnapshot, reviewProposal,
 } from '../../app/shared/api/author';
+import { authorOverview, inboxPage, commentQuery, commentDetail, replyDraft, decisionInput, reviewDecision, confirmDecision } from '../../app/shared/api/inbox';
 import { imageTypes } from '../../app/shared/api/pictures';
 import { add, choice, file, ok, param, response, type Detail } from './definition';
 import { array, inputSchema, pathParam, query, string } from './openapi';
@@ -51,6 +52,23 @@ author('POST /documents/{documentId}/preview',{ params:[doc,etag], data:inputSch
 author('POST /documents/{documentId}/publish',{ params:[doc,etag,key], body:inputSchema(confirmIntent),data:inputSchema(operationReceipt),security:restricted,errors:[412,428],
   note:'仅能在发起预览的作者设备上确认，操作回执与正式版本在同一事务写入。超时先查回执。' });
 
+const commentKey = [pathParam('kind','来源 post 或 moment'),pathParam('id','对应来源内的正整数评论编号')];
+const commentVersion = [...commentKey,{...etag,description:'当前评论详情的强 ETag'}];
+author('GET /overview',{data:inputSchema(authorOverview),
+  note:'使用站点时区。最近七个完整自然日的访问次数缺少完整采集时为 null。待审数包含已搁置。mediaBytes 和 mediaLimit 只计算工作区图片字节，不含已有媒体库。'});
+author('GET /comments',{params:query(commentQuery),data:inputSchema(inboxPage),
+  note:'每页 24 条。只展示本站本人可见的已公开文章和说说下的评论。不会返回邮箱、IP、浏览器或完整拟回复。'});
+author('GET /comments/{kind}/{id}',{params:commentKey,data:inputSchema(commentDetail),
+  note:'从 ETag 或 version 获得当前版本。正文是未经信任的读者输入，仅作为文本展示。'});
+author('PUT /comments/{kind}/{id}/draft',{params:[...commentVersion,key],body:inputSchema(replyDraft),
+  data:inputSchema(operationReceipt),errors:[412,428],
+  note:'保存共享草稿与本人的搁置标记。搁置仅适用于待审项。响应提供保存后的版本。'});
+author('POST /comments/{kind}/{id}/preview',{params:commentVersion,security:restricted,
+  body:inputSchema(decisionInput),data:inputSchema(reviewDecision),errors:[412,428],
+  note:'待审项的 reply 同时通过审核。notify=true 只用于明确要求的回复通知或单独重试。新预览替换本设备对相同目标的旧确认。'});
+author('POST /comments/{kind}/{id}/commit',{params:[...commentVersion,key],security:restricted,
+  body:inputSchema(confirmDecision),data:inputSchema(operationReceipt),errors:[412,428],
+  note:'只接受预览中已经核对的决策。确认有效期最多五分钟。超时先查操作回执，通知状态在评论详情单独查询。'});
 const runId = pathParam('id','本轮 runId');
 const stream = { 200: response('text/event-stream','AG-UI 1.0 SSE。id 是从 1 开始的游标。状态只含引用，建议原文另行鉴权读取。') };
 author('POST /runs', {

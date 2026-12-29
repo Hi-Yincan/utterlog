@@ -3,6 +3,9 @@ import type {
   Receipt, ReviewInput, ReviewProposal, RunSnapshot, MediaPage, AuthorMedia, PublishIntent, Categories,
 } from '../../../shared/api/author';
 
+import {commentTag, type AuthorOverview, type CommentDetail, type CommentTarget, type ConfirmDecision,
+  type DecisionInput, type InboxPage, type ReplyDraft, type ReviewDecision} from '../../../shared/api/inbox';
+
 export class AuthorFailure extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
@@ -71,7 +74,7 @@ export class AuthorClient {
     try {
       return await this.json<Receipt>(path,params);
     } catch (error) {
-      if (error instanceof AuthorFailure && error.status < 500) throw error;
+      if (error instanceof AuthorFailure && error.status < 500 && error.status !== 408) throw error;
       const status = await this.receipt(key).catch(() => null);
       if (status?.state === 'committed') return status.receipt;
       throw new AuthorFailure(0,'UNKNOWN','结果待核实，请先检查本次操作的回执');
@@ -92,6 +95,24 @@ export class AuthorClient {
   publish(id:string,revision:number,confirmation:string,key:string) {
     return this.submit('documents/'+id+'/publish',{
       method:'POST',data:{confirmation},headers:condition(id,revision,key),
+    },key);
+  }
+  overview = () => this.json<AuthorOverview>('overview');
+  inbox = (query:URLSearchParams) => this.json<InboxPage>('comments?'+query);
+  comment = (ref:CommentTarget) => this.json<CommentDetail>('comments/'+ref.kind+'/'+ref.id);
+  saveReply(target:CommentDetail,data:ReplyDraft,key:string) {
+    return this.submit('comments/'+target.kind+'/'+target.id+'/draft',{
+      method:'PUT', data, headers:{'If-Match':commentTag(target.version),'Idempotency-Key':key},
+    },key);
+  }
+  previewComment(target:CommentDetail,data:DecisionInput) {
+    return this.json<ReviewDecision>('comments/'+target.kind+'/'+target.id+'/preview',{
+      method:'POST',data,headers:{'If-Match':commentTag(target.version)},
+    });
+  }
+  decide(target:CommentDetail,data:ConfirmDecision,key:string) {
+    return this.submit('comments/'+target.kind+'/'+target.id+'/commit',{
+      method:'POST',data,headers:{'If-Match':commentTag(target.version),'Idempotency-Key':key},
     },key);
   }
   runs = (id: string) => this.json<RunSnapshot[]>('runs?documentId='+encodeURIComponent(id));

@@ -23,6 +23,7 @@ const errorResponses = Object.fromEntries(Object.entries(statuses).map(([code, t
   ['Error' + code, jsonResponse(text, ref('ApiError'))]));
 
 const accessNotes: Partial<Record<Access, string>> = {
+  device: '仅作者源的设备会话可执行，浏览器写入需要同源和 CSRF 头。完整后台令牌无效。',
   author: '作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。',
   admin: '需要管理员访问令牌。',
   account: '需要本人的访问令牌。',
@@ -37,6 +38,7 @@ const accessNotes: Partial<Record<Access, string>> = {
   challenge: '需要该流程签发的临时凭据。',
 };
 function security(access: Access) {
+  if (access === 'device') return [{ authorCookie: [] }, { authorDevice: [] }];
   if (access === 'author') return [{ authorCookie: [] }, { authorDevice: [] }, { bearerAuth: [] }];
   if (access === 'admin' || access === 'account') return [{ bearerAuth: [] }];
   if (access === 'mixed') return [{}, { bearerAuth: [] }];
@@ -138,6 +140,10 @@ export function buildEntries(routes: Handler[], calls: Map<string, Endpoint[]>) 
       throw new Error('别名的目标或权限不匹配 ' + key);
     }
     const spec = operation(handler, definition);
+    if ((definition.access === 'author' || definition.access === 'device') &&
+        JSON.stringify(spec.security) !== JSON.stringify(security(definition.access))) {
+      throw new Error('作者入口的设备授权与登记权限不符 ' + key);
+    }
     if (names.has(spec.operationId)) throw new Error('重复 operationId ' + spec.operationId);
     seen.add(key);
     names.add(spec.operationId);

@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import sharp from 'sharp';
 import { doc, draft, integration, openSource, origin, put, request, save, unwrap, uuid, workspace, writeHeaders } from './support/author';
+import { siteOverview } from '../src/server/author-inbox';
+import type { AuthorOverview } from '../../shared/api/inbox';
 import { findOperation, library } from '../src/server/author';
 import { preview, publish } from '../src/server/author-publication';
 import { getPicture, mediaList, publicPhoto, receivePicture } from '../src/server/author-pictures';
@@ -73,6 +75,27 @@ integration('作者端确认、发布与私有图片',()=>{
     expect((await put(other.a,copy,'*',save('![他人图片]('+pictureUrl(id)+')'))).ok).toBeTrue();
     expect((await plan(other.a,copy,1)).status).toBe(409);
     expect((await photo(id)).status).toBe(404);
+  });
+  test('工作区显示实际存储量，额度调整不影响读图和重复上传',async()=>{
+    const limit=process.env.AUTHOR_MEDIA_MIB;
+    const summary=async(token:string)=>unwrap<AuthorOverview>(await siteOverview(request('overview','GET',token)));
+    try{
+      delete process.env.AUTHOR_MEDIA_MIB;
+      const id=uuid(),bytes=await sample();
+      const before=await summary(me.a);
+      const saved=await unwrap<AuthorMedia>(await upload(me.a,id,bytes));
+      expect(before.mediaLimit).toBe(32*1024*1024);
+      expect((await summary(me.b)).mediaBytes).toBe(before.mediaBytes+saved.size);
+      expect((await summary(other.b)).mediaBytes).toBe(0);
+      process.env.AUTHOR_MEDIA_MIB='0';
+      expect((await upload(me.a,uuid(),bytes)).status).toBe(409);
+      expect((await summary(me.b)).mediaLimit).toBe(0);
+      expect(await unwrap(await upload(me.a,id,bytes))).toEqual(saved);
+      expect((await getPicture(request('media/'+id,'GET',me.b),id)).status).toBe(200);
+    }finally{
+      if(limit===undefined)delete process.env.AUTHOR_MEDIA_MIB;
+      else process.env.AUTHOR_MEDIA_MIB=limit;
+    }
   });
   test('有图说说断线后按原键核对，确认只生效一次。切回私密立刻收回读取',async()=>{
     const pic=uuid(),id=uuid(),key=uuid();

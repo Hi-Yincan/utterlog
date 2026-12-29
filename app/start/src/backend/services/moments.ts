@@ -1,3 +1,4 @@
+import { insertAuthorReply } from './author-replies';
 import { sql } from '../db/client';
 import { runnerOne, type QueryRunner } from '../db/runner';
 import { pageMeta } from '../pagination';
@@ -399,15 +400,11 @@ export async function replyToMomentComment(parentId: number, userId: number, inp
   if (!admin) throw new MomentServiceError(400, '用户不存在');
 
   const adminName = admin.nickname || admin.username || '博主';
-  const text = parent.author_name ? `@${parent.author_name} ${content}` : content;
   const now = nowUnix();
-  // 博主自己的回复一律 approved：它就是前台要显示的那条。
-  const rows = await many<{ id: number }>(
-    `insert into ${table('moment_comments')} (moment_id, author_name, author_email, author_url, content, visitor_id, created_at, is_admin, status)
-     values ($1, $2, $3, '', $4, '', $5, true, 'approved') returning id`,
-    [parent.moment_id, adminName, admin.email || '', text, now],
-  );
-  const id = Number(rows[0]?.id || 0);
+  const id = await insertAuthorReply(null, {
+    kind:'moment', parentId, sourceId:parent.moment_id, parentName:parent.author_name,
+    userId, name:adminName, email:admin.email || '', text:content, at:now,
+  });
   return {
     id,
     ...(await notifyMomentCommentReply({

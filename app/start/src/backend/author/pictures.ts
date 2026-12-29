@@ -13,6 +13,12 @@ import { invalid, missing, parse, reject } from './domain';
 import { authorized, type Actor } from './sessions';
 
 const maxStoredBytes=4*1024*1024;
+// Plain PostgreSQL backups hex-encode bytea. Keep headroom for uploads and
+// the rest of the site under the existing 256 MiB restore limit.
+export function mediaAllowance(){
+  const mib=Number(process.env.AUTHOR_MEDIA_MIB || 32);
+  return mib>0 && Number.isSafeInteger(mib) && Number.isSafeInteger(mib*1024*1024)?mib*1024*1024:0;
+}
 const pageSize=24;
 type Picture={id:string;width:number;height:number;size:number;created_at:string};
 function metadata(row:Picture):AuthorMedia {
@@ -61,9 +67,8 @@ export async function putPicture(actor:Actor,id:string,bytes:Uint8Array,type:str
     }
     const usage=await runnerOne<{used:string}>(tx,`select coalesce(sum(size),0) as used from ${table('author_pictures')}
       where site=$1 and owner_id=$2`,[actor.site,actor.ownerId]);
-    const limit=Number(process.env.AUTHOR_MEDIA_MIB||512);
-    if (!Number.isSafeInteger(limit) || Number(usage?.used||0)+data.length>limit*1024*1024) {
-      reject(409,'MEDIA_LIMIT','作者图片空间不足，请在完整后台核对存储配置');
+    if (Number(usage?.used||0)+data.length>mediaAllowance()) {
+      reject(409,'MEDIA_LIMIT','作者图片空间不足，请先使用媒体库已有图片，或核对服务器存储配置');
     }
     const row=await runnerOne<Picture>(tx,`insert into ${table('author_pictures')}
       (id,site,owner_id,source_hash,width,height,data,size,created_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)

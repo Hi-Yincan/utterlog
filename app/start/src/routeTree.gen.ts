@@ -103,9 +103,11 @@ import { Route as ApiV1AuthPasswordRouteImport } from './routes/api/v1/auth/pass
 import { Route as ApiV1AuthRefreshRouteImport } from './routes/api/v1/auth/refresh'
 import { Route as ApiV1AuthResetPasswordRouteImport } from './routes/api/v1/auth/reset-password'
 import { Route as ApiV1AuthorCategoriesRouteImport } from './routes/api/v1/author/categories'
+import { Route as ApiV1AuthorCommentsRouteImport } from './routes/api/v1/author/comments'
 import { Route as ApiV1AuthorDevicesRouteImport } from './routes/api/v1/author/devices'
 import { Route as ApiV1AuthorDocumentsRouteImport } from './routes/api/v1/author/documents'
 import { Route as ApiV1AuthorMediaRouteImport } from './routes/api/v1/author/media'
+import { Route as ApiV1AuthorOverviewRouteImport } from './routes/api/v1/author/overview'
 import { Route as ApiV1AuthorRunsRouteImport } from './routes/api/v1/author/runs'
 import { Route as ApiV1AuthorSessionRouteImport } from './routes/api/v1/author/session'
 import { Route as ApiV1BackupActionRouteImport } from './routes/api/v1/backup/$action'
@@ -233,6 +235,7 @@ import { Route as ApiV1AdminSyncPlatformSitesRouteImport } from './routes/api/v1
 import { Route as ApiV1AdminSystemUpgradeStatusRouteImport } from './routes/api/v1/admin/system/upgrade/status'
 import { Route as ApiV1AlbumsIdPhotosMediaIdRouteImport } from './routes/api/v1/albums/$id/photos/$mediaId'
 import { Route as ApiV1AuthPasskeyFlowActionRouteImport } from './routes/api/v1/auth/passkey/$flow/$action'
+import { Route as ApiV1AuthorCommentsKindIdRouteImport } from './routes/api/v1/author/comments/$kind/$id'
 import { Route as ApiV1AuthorDevicesIdRevokeRouteImport } from './routes/api/v1/author/devices/$id/revoke'
 import { Route as ApiV1AuthorDocumentsDocumentIdPreviewRouteImport } from './routes/api/v1/author/documents/$documentId/preview'
 import { Route as ApiV1AuthorDocumentsDocumentIdPublishRouteImport } from './routes/api/v1/author/documents/$documentId/publish'
@@ -240,6 +243,9 @@ import { Route as ApiV1AuthorRunsIdEventsRouteImport } from './routes/api/v1/aut
 import { Route as ApiV1AuthorRunsIdProposalRouteImport } from './routes/api/v1/author/runs/$id/proposal'
 import { Route as ApiV1AuthorRunsIdStopRouteImport } from './routes/api/v1/author/runs/$id/stop'
 import { Route as ApiV1AdminSyncPlatformSitesUuidRouteImport } from './routes/api/v1/admin/sync/$platform/sites/$uuid'
+import { Route as ApiV1AuthorCommentsKindIdCommitRouteImport } from './routes/api/v1/author/comments/$kind/$id/commit'
+import { Route as ApiV1AuthorCommentsKindIdDraftRouteImport } from './routes/api/v1/author/comments/$kind/$id/draft'
+import { Route as ApiV1AuthorCommentsKindIdPreviewRouteImport } from './routes/api/v1/author/comments/$kind/$id/preview'
 import { Route as ApiV1SyncPlatformJobIdStatusRouteImport } from './routes/api/v1/sync/$platform/job/$id/status'
 import { Route as ApiV1MusicProxyPlatformSongsIdAssetRouteImport } from './routes/api/v1/music/proxy/$platform/songs/$id/$asset'
 
@@ -713,6 +719,11 @@ const ApiV1AuthorCategoriesRoute = ApiV1AuthorCategoriesRouteImport.update({
   path: '/api/v1/author/categories',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1AuthorCommentsRoute = ApiV1AuthorCommentsRouteImport.update({
+  id: '/api/v1/author/comments',
+  path: '/api/v1/author/comments',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1AuthorDevicesRoute = ApiV1AuthorDevicesRouteImport.update({
   id: '/api/v1/author/devices',
   path: '/api/v1/author/devices',
@@ -726,6 +737,11 @@ const ApiV1AuthorDocumentsRoute = ApiV1AuthorDocumentsRouteImport.update({
 const ApiV1AuthorMediaRoute = ApiV1AuthorMediaRouteImport.update({
   id: '/api/v1/author/media',
   path: '/api/v1/author/media',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1AuthorOverviewRoute = ApiV1AuthorOverviewRouteImport.update({
+  id: '/api/v1/author/overview',
+  path: '/api/v1/author/overview',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiV1AuthorRunsRoute = ApiV1AuthorRunsRouteImport.update({
@@ -1392,6 +1408,12 @@ const ApiV1AuthPasskeyFlowActionRoute =
     path: '/api/v1/auth/passkey/$flow/$action',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiV1AuthorCommentsKindIdRoute =
+  ApiV1AuthorCommentsKindIdRouteImport.update({
+    id: '/$kind/$id',
+    path: '/$kind/$id',
+    getParentRoute: () => ApiV1AuthorCommentsRoute,
+  } as any)
 const ApiV1AuthorDevicesIdRevokeRoute =
   ApiV1AuthorDevicesIdRevokeRouteImport.update({
     id: '/$id/revoke',
@@ -1431,6 +1453,24 @@ const ApiV1AdminSyncPlatformSitesUuidRoute =
     id: '/$uuid',
     path: '/$uuid',
     getParentRoute: () => ApiV1AdminSyncPlatformSitesRoute,
+  } as any)
+const ApiV1AuthorCommentsKindIdCommitRoute =
+  ApiV1AuthorCommentsKindIdCommitRouteImport.update({
+    id: '/commit',
+    path: '/commit',
+    getParentRoute: () => ApiV1AuthorCommentsKindIdRoute,
+  } as any)
+const ApiV1AuthorCommentsKindIdDraftRoute =
+  ApiV1AuthorCommentsKindIdDraftRouteImport.update({
+    id: '/draft',
+    path: '/draft',
+    getParentRoute: () => ApiV1AuthorCommentsKindIdRoute,
+  } as any)
+const ApiV1AuthorCommentsKindIdPreviewRoute =
+  ApiV1AuthorCommentsKindIdPreviewRouteImport.update({
+    id: '/preview',
+    path: '/preview',
+    getParentRoute: () => ApiV1AuthorCommentsKindIdRoute,
   } as any)
 const ApiV1SyncPlatformJobIdStatusRoute =
   ApiV1SyncPlatformJobIdStatusRouteImport.update({
@@ -1539,9 +1579,11 @@ export interface FileRoutesByFullPath {
   '/api/v1/auth/refresh': typeof ApiV1AuthRefreshRoute
   '/api/v1/auth/reset-password': typeof ApiV1AuthResetPasswordRoute
   '/api/v1/author/categories': typeof ApiV1AuthorCategoriesRoute
+  '/api/v1/author/comments': typeof ApiV1AuthorCommentsRouteWithChildren
   '/api/v1/author/devices': typeof ApiV1AuthorDevicesRouteWithChildren
   '/api/v1/author/documents': typeof ApiV1AuthorDocumentsRouteWithChildren
   '/api/v1/author/media': typeof ApiV1AuthorMediaRouteWithChildren
+  '/api/v1/author/overview': typeof ApiV1AuthorOverviewRoute
   '/api/v1/author/runs': typeof ApiV1AuthorRunsRouteWithChildren
   '/api/v1/author/session': typeof ApiV1AuthorSessionRoute
   '/api/v1/backup/$action': typeof ApiV1BackupActionRoute
@@ -1670,6 +1712,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/admin/system/upgrade/status': typeof ApiV1AdminSystemUpgradeStatusRoute
   '/api/v1/albums/$id/photos/$mediaId': typeof ApiV1AlbumsIdPhotosMediaIdRoute
   '/api/v1/auth/passkey/$flow/$action': typeof ApiV1AuthPasskeyFlowActionRoute
+  '/api/v1/author/comments/$kind/$id': typeof ApiV1AuthorCommentsKindIdRouteWithChildren
   '/api/v1/author/devices/$id/revoke': typeof ApiV1AuthorDevicesIdRevokeRoute
   '/api/v1/author/documents/$documentId/preview': typeof ApiV1AuthorDocumentsDocumentIdPreviewRoute
   '/api/v1/author/documents/$documentId/publish': typeof ApiV1AuthorDocumentsDocumentIdPublishRoute
@@ -1677,6 +1720,9 @@ export interface FileRoutesByFullPath {
   '/api/v1/author/runs/$id/proposal': typeof ApiV1AuthorRunsIdProposalRoute
   '/api/v1/author/runs/$id/stop': typeof ApiV1AuthorRunsIdStopRoute
   '/api/v1/admin/sync/$platform/sites/$uuid': typeof ApiV1AdminSyncPlatformSitesUuidRoute
+  '/api/v1/author/comments/$kind/$id/commit': typeof ApiV1AuthorCommentsKindIdCommitRoute
+  '/api/v1/author/comments/$kind/$id/draft': typeof ApiV1AuthorCommentsKindIdDraftRoute
+  '/api/v1/author/comments/$kind/$id/preview': typeof ApiV1AuthorCommentsKindIdPreviewRoute
   '/api/v1/sync/$platform/job/$id/status': typeof ApiV1SyncPlatformJobIdStatusRoute
   '/api/v1/music/proxy/$platform/songs/$id/$asset': typeof ApiV1MusicProxyPlatformSongsIdAssetRoute
 }
@@ -1774,9 +1820,11 @@ export interface FileRoutesByTo {
   '/api/v1/auth/refresh': typeof ApiV1AuthRefreshRoute
   '/api/v1/auth/reset-password': typeof ApiV1AuthResetPasswordRoute
   '/api/v1/author/categories': typeof ApiV1AuthorCategoriesRoute
+  '/api/v1/author/comments': typeof ApiV1AuthorCommentsRouteWithChildren
   '/api/v1/author/devices': typeof ApiV1AuthorDevicesRouteWithChildren
   '/api/v1/author/documents': typeof ApiV1AuthorDocumentsRouteWithChildren
   '/api/v1/author/media': typeof ApiV1AuthorMediaRouteWithChildren
+  '/api/v1/author/overview': typeof ApiV1AuthorOverviewRoute
   '/api/v1/author/runs': typeof ApiV1AuthorRunsRouteWithChildren
   '/api/v1/author/session': typeof ApiV1AuthorSessionRoute
   '/api/v1/backup/$action': typeof ApiV1BackupActionRoute
@@ -1905,6 +1953,7 @@ export interface FileRoutesByTo {
   '/api/v1/admin/system/upgrade/status': typeof ApiV1AdminSystemUpgradeStatusRoute
   '/api/v1/albums/$id/photos/$mediaId': typeof ApiV1AlbumsIdPhotosMediaIdRoute
   '/api/v1/auth/passkey/$flow/$action': typeof ApiV1AuthPasskeyFlowActionRoute
+  '/api/v1/author/comments/$kind/$id': typeof ApiV1AuthorCommentsKindIdRouteWithChildren
   '/api/v1/author/devices/$id/revoke': typeof ApiV1AuthorDevicesIdRevokeRoute
   '/api/v1/author/documents/$documentId/preview': typeof ApiV1AuthorDocumentsDocumentIdPreviewRoute
   '/api/v1/author/documents/$documentId/publish': typeof ApiV1AuthorDocumentsDocumentIdPublishRoute
@@ -1912,6 +1961,9 @@ export interface FileRoutesByTo {
   '/api/v1/author/runs/$id/proposal': typeof ApiV1AuthorRunsIdProposalRoute
   '/api/v1/author/runs/$id/stop': typeof ApiV1AuthorRunsIdStopRoute
   '/api/v1/admin/sync/$platform/sites/$uuid': typeof ApiV1AdminSyncPlatformSitesUuidRoute
+  '/api/v1/author/comments/$kind/$id/commit': typeof ApiV1AuthorCommentsKindIdCommitRoute
+  '/api/v1/author/comments/$kind/$id/draft': typeof ApiV1AuthorCommentsKindIdDraftRoute
+  '/api/v1/author/comments/$kind/$id/preview': typeof ApiV1AuthorCommentsKindIdPreviewRoute
   '/api/v1/sync/$platform/job/$id/status': typeof ApiV1SyncPlatformJobIdStatusRoute
   '/api/v1/music/proxy/$platform/songs/$id/$asset': typeof ApiV1MusicProxyPlatformSongsIdAssetRoute
 }
@@ -2010,9 +2062,11 @@ export interface FileRoutesById {
   '/api/v1/auth/refresh': typeof ApiV1AuthRefreshRoute
   '/api/v1/auth/reset-password': typeof ApiV1AuthResetPasswordRoute
   '/api/v1/author/categories': typeof ApiV1AuthorCategoriesRoute
+  '/api/v1/author/comments': typeof ApiV1AuthorCommentsRouteWithChildren
   '/api/v1/author/devices': typeof ApiV1AuthorDevicesRouteWithChildren
   '/api/v1/author/documents': typeof ApiV1AuthorDocumentsRouteWithChildren
   '/api/v1/author/media': typeof ApiV1AuthorMediaRouteWithChildren
+  '/api/v1/author/overview': typeof ApiV1AuthorOverviewRoute
   '/api/v1/author/runs': typeof ApiV1AuthorRunsRouteWithChildren
   '/api/v1/author/session': typeof ApiV1AuthorSessionRoute
   '/api/v1/backup/$action': typeof ApiV1BackupActionRoute
@@ -2141,6 +2195,7 @@ export interface FileRoutesById {
   '/api/v1/admin/system/upgrade/status': typeof ApiV1AdminSystemUpgradeStatusRoute
   '/api/v1/albums/$id/photos/$mediaId': typeof ApiV1AlbumsIdPhotosMediaIdRoute
   '/api/v1/auth/passkey/$flow/$action': typeof ApiV1AuthPasskeyFlowActionRoute
+  '/api/v1/author/comments/$kind/$id': typeof ApiV1AuthorCommentsKindIdRouteWithChildren
   '/api/v1/author/devices/$id/revoke': typeof ApiV1AuthorDevicesIdRevokeRoute
   '/api/v1/author/documents/$documentId/preview': typeof ApiV1AuthorDocumentsDocumentIdPreviewRoute
   '/api/v1/author/documents/$documentId/publish': typeof ApiV1AuthorDocumentsDocumentIdPublishRoute
@@ -2148,6 +2203,9 @@ export interface FileRoutesById {
   '/api/v1/author/runs/$id/proposal': typeof ApiV1AuthorRunsIdProposalRoute
   '/api/v1/author/runs/$id/stop': typeof ApiV1AuthorRunsIdStopRoute
   '/api/v1/admin/sync/$platform/sites/$uuid': typeof ApiV1AdminSyncPlatformSitesUuidRoute
+  '/api/v1/author/comments/$kind/$id/commit': typeof ApiV1AuthorCommentsKindIdCommitRoute
+  '/api/v1/author/comments/$kind/$id/draft': typeof ApiV1AuthorCommentsKindIdDraftRoute
+  '/api/v1/author/comments/$kind/$id/preview': typeof ApiV1AuthorCommentsKindIdPreviewRoute
   '/api/v1/sync/$platform/job/$id/status': typeof ApiV1SyncPlatformJobIdStatusRoute
   '/api/v1/music/proxy/$platform/songs/$id/$asset': typeof ApiV1MusicProxyPlatformSongsIdAssetRoute
 }
@@ -2247,9 +2305,11 @@ export interface FileRouteTypes {
     | '/api/v1/auth/refresh'
     | '/api/v1/auth/reset-password'
     | '/api/v1/author/categories'
+    | '/api/v1/author/comments'
     | '/api/v1/author/devices'
     | '/api/v1/author/documents'
     | '/api/v1/author/media'
+    | '/api/v1/author/overview'
     | '/api/v1/author/runs'
     | '/api/v1/author/session'
     | '/api/v1/backup/$action'
@@ -2378,6 +2438,7 @@ export interface FileRouteTypes {
     | '/api/v1/admin/system/upgrade/status'
     | '/api/v1/albums/$id/photos/$mediaId'
     | '/api/v1/auth/passkey/$flow/$action'
+    | '/api/v1/author/comments/$kind/$id'
     | '/api/v1/author/devices/$id/revoke'
     | '/api/v1/author/documents/$documentId/preview'
     | '/api/v1/author/documents/$documentId/publish'
@@ -2385,6 +2446,9 @@ export interface FileRouteTypes {
     | '/api/v1/author/runs/$id/proposal'
     | '/api/v1/author/runs/$id/stop'
     | '/api/v1/admin/sync/$platform/sites/$uuid'
+    | '/api/v1/author/comments/$kind/$id/commit'
+    | '/api/v1/author/comments/$kind/$id/draft'
+    | '/api/v1/author/comments/$kind/$id/preview'
     | '/api/v1/sync/$platform/job/$id/status'
     | '/api/v1/music/proxy/$platform/songs/$id/$asset'
   fileRoutesByTo: FileRoutesByTo
@@ -2482,9 +2546,11 @@ export interface FileRouteTypes {
     | '/api/v1/auth/refresh'
     | '/api/v1/auth/reset-password'
     | '/api/v1/author/categories'
+    | '/api/v1/author/comments'
     | '/api/v1/author/devices'
     | '/api/v1/author/documents'
     | '/api/v1/author/media'
+    | '/api/v1/author/overview'
     | '/api/v1/author/runs'
     | '/api/v1/author/session'
     | '/api/v1/backup/$action'
@@ -2613,6 +2679,7 @@ export interface FileRouteTypes {
     | '/api/v1/admin/system/upgrade/status'
     | '/api/v1/albums/$id/photos/$mediaId'
     | '/api/v1/auth/passkey/$flow/$action'
+    | '/api/v1/author/comments/$kind/$id'
     | '/api/v1/author/devices/$id/revoke'
     | '/api/v1/author/documents/$documentId/preview'
     | '/api/v1/author/documents/$documentId/publish'
@@ -2620,6 +2687,9 @@ export interface FileRouteTypes {
     | '/api/v1/author/runs/$id/proposal'
     | '/api/v1/author/runs/$id/stop'
     | '/api/v1/admin/sync/$platform/sites/$uuid'
+    | '/api/v1/author/comments/$kind/$id/commit'
+    | '/api/v1/author/comments/$kind/$id/draft'
+    | '/api/v1/author/comments/$kind/$id/preview'
     | '/api/v1/sync/$platform/job/$id/status'
     | '/api/v1/music/proxy/$platform/songs/$id/$asset'
   id:
@@ -2717,9 +2787,11 @@ export interface FileRouteTypes {
     | '/api/v1/auth/refresh'
     | '/api/v1/auth/reset-password'
     | '/api/v1/author/categories'
+    | '/api/v1/author/comments'
     | '/api/v1/author/devices'
     | '/api/v1/author/documents'
     | '/api/v1/author/media'
+    | '/api/v1/author/overview'
     | '/api/v1/author/runs'
     | '/api/v1/author/session'
     | '/api/v1/backup/$action'
@@ -2848,6 +2920,7 @@ export interface FileRouteTypes {
     | '/api/v1/admin/system/upgrade/status'
     | '/api/v1/albums/$id/photos/$mediaId'
     | '/api/v1/auth/passkey/$flow/$action'
+    | '/api/v1/author/comments/$kind/$id'
     | '/api/v1/author/devices/$id/revoke'
     | '/api/v1/author/documents/$documentId/preview'
     | '/api/v1/author/documents/$documentId/publish'
@@ -2855,6 +2928,9 @@ export interface FileRouteTypes {
     | '/api/v1/author/runs/$id/proposal'
     | '/api/v1/author/runs/$id/stop'
     | '/api/v1/admin/sync/$platform/sites/$uuid'
+    | '/api/v1/author/comments/$kind/$id/commit'
+    | '/api/v1/author/comments/$kind/$id/draft'
+    | '/api/v1/author/comments/$kind/$id/preview'
     | '/api/v1/sync/$platform/job/$id/status'
     | '/api/v1/music/proxy/$platform/songs/$id/$asset'
   fileRoutesById: FileRoutesById
@@ -2950,9 +3026,11 @@ export interface RootRouteChildren {
   ApiV1AuthRefreshRoute: typeof ApiV1AuthRefreshRoute
   ApiV1AuthResetPasswordRoute: typeof ApiV1AuthResetPasswordRoute
   ApiV1AuthorCategoriesRoute: typeof ApiV1AuthorCategoriesRoute
+  ApiV1AuthorCommentsRoute: typeof ApiV1AuthorCommentsRouteWithChildren
   ApiV1AuthorDevicesRoute: typeof ApiV1AuthorDevicesRouteWithChildren
   ApiV1AuthorDocumentsRoute: typeof ApiV1AuthorDocumentsRouteWithChildren
   ApiV1AuthorMediaRoute: typeof ApiV1AuthorMediaRouteWithChildren
+  ApiV1AuthorOverviewRoute: typeof ApiV1AuthorOverviewRoute
   ApiV1AuthorRunsRoute: typeof ApiV1AuthorRunsRouteWithChildren
   ApiV1AuthorSessionRoute: typeof ApiV1AuthorSessionRoute
   ApiV1BackupActionRoute: typeof ApiV1BackupActionRoute
@@ -3710,6 +3788,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1AuthorCategoriesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/author/comments': {
+      id: '/api/v1/author/comments'
+      path: '/api/v1/author/comments'
+      fullPath: '/api/v1/author/comments'
+      preLoaderRoute: typeof ApiV1AuthorCommentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/author/devices': {
       id: '/api/v1/author/devices'
       path: '/api/v1/author/devices'
@@ -3729,6 +3814,13 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/author/media'
       fullPath: '/api/v1/author/media'
       preLoaderRoute: typeof ApiV1AuthorMediaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/author/overview': {
+      id: '/api/v1/author/overview'
+      path: '/api/v1/author/overview'
+      fullPath: '/api/v1/author/overview'
+      preLoaderRoute: typeof ApiV1AuthorOverviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/author/runs': {
@@ -4620,6 +4712,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1AuthPasskeyFlowActionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/author/comments/$kind/$id': {
+      id: '/api/v1/author/comments/$kind/$id'
+      path: '/$kind/$id'
+      fullPath: '/api/v1/author/comments/$kind/$id'
+      preLoaderRoute: typeof ApiV1AuthorCommentsKindIdRouteImport
+      parentRoute: typeof ApiV1AuthorCommentsRoute
+    }
     '/api/v1/author/devices/$id/revoke': {
       id: '/api/v1/author/devices/$id/revoke'
       path: '/$id/revoke'
@@ -4668,6 +4767,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/v1/admin/sync/$platform/sites/$uuid'
       preLoaderRoute: typeof ApiV1AdminSyncPlatformSitesUuidRouteImport
       parentRoute: typeof ApiV1AdminSyncPlatformSitesRoute
+    }
+    '/api/v1/author/comments/$kind/$id/commit': {
+      id: '/api/v1/author/comments/$kind/$id/commit'
+      path: '/commit'
+      fullPath: '/api/v1/author/comments/$kind/$id/commit'
+      preLoaderRoute: typeof ApiV1AuthorCommentsKindIdCommitRouteImport
+      parentRoute: typeof ApiV1AuthorCommentsKindIdRoute
+    }
+    '/api/v1/author/comments/$kind/$id/draft': {
+      id: '/api/v1/author/comments/$kind/$id/draft'
+      path: '/draft'
+      fullPath: '/api/v1/author/comments/$kind/$id/draft'
+      preLoaderRoute: typeof ApiV1AuthorCommentsKindIdDraftRouteImport
+      parentRoute: typeof ApiV1AuthorCommentsKindIdRoute
+    }
+    '/api/v1/author/comments/$kind/$id/preview': {
+      id: '/api/v1/author/comments/$kind/$id/preview'
+      path: '/preview'
+      fullPath: '/api/v1/author/comments/$kind/$id/preview'
+      preLoaderRoute: typeof ApiV1AuthorCommentsKindIdPreviewRouteImport
+      parentRoute: typeof ApiV1AuthorCommentsKindIdRoute
     }
     '/api/v1/sync/$platform/job/$id/status': {
       id: '/api/v1/sync/$platform/job/$id/status'
@@ -4878,6 +4998,36 @@ const ApiV1AiProvidersRouteChildren: ApiV1AiProvidersRouteChildren = {
 
 const ApiV1AiProvidersRouteWithChildren =
   ApiV1AiProvidersRoute._addFileChildren(ApiV1AiProvidersRouteChildren)
+
+interface ApiV1AuthorCommentsKindIdRouteChildren {
+  ApiV1AuthorCommentsKindIdCommitRoute: typeof ApiV1AuthorCommentsKindIdCommitRoute
+  ApiV1AuthorCommentsKindIdDraftRoute: typeof ApiV1AuthorCommentsKindIdDraftRoute
+  ApiV1AuthorCommentsKindIdPreviewRoute: typeof ApiV1AuthorCommentsKindIdPreviewRoute
+}
+
+const ApiV1AuthorCommentsKindIdRouteChildren: ApiV1AuthorCommentsKindIdRouteChildren =
+  {
+    ApiV1AuthorCommentsKindIdCommitRoute: ApiV1AuthorCommentsKindIdCommitRoute,
+    ApiV1AuthorCommentsKindIdDraftRoute: ApiV1AuthorCommentsKindIdDraftRoute,
+    ApiV1AuthorCommentsKindIdPreviewRoute:
+      ApiV1AuthorCommentsKindIdPreviewRoute,
+  }
+
+const ApiV1AuthorCommentsKindIdRouteWithChildren =
+  ApiV1AuthorCommentsKindIdRoute._addFileChildren(
+    ApiV1AuthorCommentsKindIdRouteChildren,
+  )
+
+interface ApiV1AuthorCommentsRouteChildren {
+  ApiV1AuthorCommentsKindIdRoute: typeof ApiV1AuthorCommentsKindIdRouteWithChildren
+}
+
+const ApiV1AuthorCommentsRouteChildren: ApiV1AuthorCommentsRouteChildren = {
+  ApiV1AuthorCommentsKindIdRoute: ApiV1AuthorCommentsKindIdRouteWithChildren,
+}
+
+const ApiV1AuthorCommentsRouteWithChildren =
+  ApiV1AuthorCommentsRoute._addFileChildren(ApiV1AuthorCommentsRouteChildren)
 
 interface ApiV1AuthorDevicesRouteChildren {
   ApiV1AuthorDevicesIdRevokeRoute: typeof ApiV1AuthorDevicesIdRevokeRoute
@@ -5168,9 +5318,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1AuthRefreshRoute: ApiV1AuthRefreshRoute,
   ApiV1AuthResetPasswordRoute: ApiV1AuthResetPasswordRoute,
   ApiV1AuthorCategoriesRoute: ApiV1AuthorCategoriesRoute,
+  ApiV1AuthorCommentsRoute: ApiV1AuthorCommentsRouteWithChildren,
   ApiV1AuthorDevicesRoute: ApiV1AuthorDevicesRouteWithChildren,
   ApiV1AuthorDocumentsRoute: ApiV1AuthorDocumentsRouteWithChildren,
   ApiV1AuthorMediaRoute: ApiV1AuthorMediaRouteWithChildren,
+  ApiV1AuthorOverviewRoute: ApiV1AuthorOverviewRoute,
   ApiV1AuthorRunsRoute: ApiV1AuthorRunsRouteWithChildren,
   ApiV1AuthorSessionRoute: ApiV1AuthorSessionRoute,
   ApiV1BackupActionRoute: ApiV1BackupActionRoute,

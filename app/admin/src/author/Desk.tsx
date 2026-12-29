@@ -1,25 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, ChevronRight, Feather, FileText, Plus, PanelsTopLeft, Sun, WifiOff } from 'lucide-react';
+import { BookOpen, ChevronRight, Feather, FileText, Plus, MessagesSquare, PanelsTopLeft, Sun, WifiOff } from 'lucide-react';
 import type { DocumentKind, LibraryItem } from '../../../shared/api/author';
-import { Brand, Loader, Problem, Sheet, WorkspaceContext, useOnline } from './common';
+import { Brand, Loader, Problem, Sheet, WorkspaceContext, useOnline, useRead } from './common';
 import { type Writer, dirty } from './drafts';
 import { messageOf } from './client';
 import { type Filter, Library, Today } from './Library';
+import { refFor, type CommentTarget } from '../../../shared/api/inbox';
+import { Inbox, type InboxView } from './Inbox';
+import { Overview } from './Overview';
+import type { LocalReply } from './replies';
 import { Editor } from './Editor';
 import { Site, type Theme } from './Site';
 import type { Account } from './main';
 
 const sections=[
-  ['today','今天',Sun],['library','内容',BookOpen],['new','新建',Plus],['site','站点',PanelsTopLeft],
+  ['today','今天',Sun],['library','内容',BookOpen],['new','新建',Plus],['inbox','评论',MessagesSquare],['site','站点',PanelsTopLeft],
 ] as const;
 type Section=Exclude<(typeof sections)[number][0],'new'>;
 
-export function Desk({book,session,archive,api,theme,change,logout}:Account&{
+export function Desk({book,session,archive,api,replies,theme,change,logout}:Account&{
   theme:Theme;change:(theme:Theme)=>void;logout:()=>Promise<void>;
 }){
   const [section,select]=useState<Section>('today');
   const [sheet,choose]=useState(false);
   const [filter,selectFilter]=useState<Filter>('');
+  const [bucket,selectBucket]=useState<InboxView>('pending');
+  const [entries,setEntries]=useState(replies);
+  const update=useCallback((target:CommentTarget,value:LocalReply|null)=>setEntries(previous=>{
+    const next=new Map(previous);
+    if(value)next.set(refFor(target),value);
+    else next.delete(refFor(target));
+    return next;
+  }),[]);
   const [writer,edit]=useState<Writer|null>(null);
   const [opening,wait]=useState(false);
   const [error,note]=useState('');
@@ -29,7 +41,12 @@ export function Desk({book,session,archive,api,theme,change,logout}:Account&{
   const last=useRef<HTMLElement|null>(null);
   const online=useOnline();
   const local=book.all();
-  useEffect(()=>{if(online)invalidate();},[online,invalidate]);
+  const wasOnline=useRef(online);
+  useEffect(()=>{
+    if(online && !wasOnline.current)invalidate();
+    wasOnline.current=online;
+  },[online,invalidate]);
+  const read=useRead(()=>api.overview(),String(refresh),true);
   const activate=(current:Writer)=>{
     if(document.activeElement instanceof HTMLElement)last.current=document.activeElement;
     edit(current);
@@ -60,6 +77,9 @@ export function Desk({book,session,archive,api,theme,change,logout}:Account&{
     select(next);
     if(scroll.current)scroll.current.scrollTop=0;
   };
+  const go=(next:InboxView)=>{selectBucket(next);navigate('inbox');};
+  const library=(next:Filter)=>{selectFilter(next);navigate('library');};
+  const tasks={read,go,local:entries.size,openLocal:()=>go('local')};
   return <WorkspaceContext.Provider value={{api,session,online,archive,refresh,invalidate}}>
     <div className="desk" inert={!!writer} aria-hidden={!!writer}>
       <nav aria-label="主要功能">
@@ -77,12 +97,16 @@ export function Desk({book,session,archive,api,theme,change,logout}:Account&{
         <div ref={scroll} className="scroll">
           <div className="page">
             <div hidden={section!=='today'}>
-              <Today local={local} open={open} create={()=>choose(true)} library={filter=>{selectFilter(filter);navigate('library');}}>
-                {null}
+              <Today local={local} open={open} create={()=>choose(true)} library={library}>
+                <Overview {...tasks}/>
               </Today>
             </div>
             {section==='library' && <Library local={local} filter={filter} select={selectFilter} open={open}/>}
-            {section==='site' && <Site theme={theme} change={change} logout={logout} unsaved={local.filter(dirty).length}>{null}</Site>}
+            {section==='inbox' && <Inbox bucket={bucket} select={selectBucket} entries={entries} update={update}/>}
+            {section==='site' && <Site theme={theme} change={change} logout={logout}
+              unsaved={local.filter(dirty).length} replies={entries.size}>
+              <Overview {...tasks} library={library}/>
+            </Site>}
           </div>
         </div>
       </main>

@@ -91,6 +91,22 @@ integration('database bootstrap and backup restore', () => {
       values (gen_random_uuid(),'https://example.test',${user.id},'not-a-token',0,'web','test',1,1,2000000000)`;
     await sql`insert into public.ul_author_documents (document_id,site,owner_id,kind,draft,updated_at)
       values (gen_random_uuid(),'https://example.test',${user.id},'post','{"content":"backup-draft"}'::jsonb,1)`;
+    await sql`insert into public.ul_author_pictures
+      (id,owner_id,site,source_hash,created_at,width,height,size,data)
+      values (gen_random_uuid(),${user.id},'https://example.test','test-image',1,1,1,4,decode('00ff120a','hex'))`;
+    await sql`insert into public.ul_author_picture_refs (picture_id,document_id)
+      select p.id,d.document_id from public.ul_author_pictures p cross join public.ul_author_documents d`;
+    for(const [i,mode] of ['queued','sending','failed','sent','skipped'].entries()) {
+      const [parent]=await sql`insert into public.ul_comments (post_id,author_name,content)
+        select id,'访客',${mode} from public.ul_posts returning id`;
+      const [reply]=await sql`insert into public.ul_comments (post_id,parent_id,user_id,author_name,content)
+        select id,${parent.id},${user.id},'本人','已回复' from public.ul_posts returning id`;
+      await sql`insert into public.ul_author_inbox (site,owner_id,kind,comment_id,revision,reply_id,updated_at)
+        values ('https://example.test',${user.id},'post',${parent.id},1,${reply.id},1)`;
+      await sql`insert into public.ul_author_reply_notices
+        (id,site,owner_id,kind,comment_id,reply_id,device_id,fingerprint,status,attempts,updated_at)
+        select gen_random_uuid(),site,owner_id,'post',${parent.id},${reply.id},id,'test',${mode},1,${i} from public.ul_author_sessions`;
+    }
     await archiveState('backed-up post');
     const created = await backup.createBackupPayload();
     archive = new File([await readFile(created.path)], created.filename);
@@ -151,6 +167,13 @@ integration('database bootstrap and backup restore', () => {
   test('a backup from the normal export flow restores into an initialized site', async () => {
     expect(await backup.importBackupFile(archive)).toMatchObject({ restored: true, db_restored: true, files: 4 });
     expect(await sql`select id from public.ul_author_sessions`).toHaveLength(0);
+    const restored=await sql`select n.device_id,n.status from public.ul_author_reply_notices n
+      join public.ul_author_inbox i on i.post_target=n.comment_id and i.kind=n.kind and i.reply_id=n.reply_id
+      order by n.updated_at`;
+    expect(restored.map(row=>row.device_id)).toEqual([null,null,null,null,null]);
+    expect(restored.map(row=>row.status)).toEqual(['skipped','uncertain','uncertain','sent','skipped']);
+    expect(await sql`select encode(p.data,'hex') as data from public.ul_author_pictures p
+      join public.ul_author_picture_refs r on r.picture_id=p.id`).toEqual([{data:'00ff120a'}]);
     expect(await sql`select draft->>'content' as content from public.ul_author_documents`).toEqual([{ content: 'backup-draft' }]);
     expect(await sql`select title, content from public.ul_posts`).toEqual([{ title: 'backed-up post', content: 'a line\nwith a tab\tand 中文' }]);
     expect(await sql`select nextval('public.ul_posts_id_seq')::text as id`).toEqual([{ id: '102' }]);

@@ -1,7 +1,8 @@
+import { insertAuthorReply } from './author-replies';
 import { config, table } from '../config';
 import { commentPagePath } from './guestbook';
 import { sql } from '../db/client';
-import { exec, many, nowUnix, one } from '../db/helpers';
+import { exec, nowUnix, one } from '../db/helpers';
 import { optionValue } from '../db/options';
 import { sendConfiguredEmail } from '../email';
 import { commentReplyUnsubscribeUrl, isCommentReplyOptedOut } from '../email/comment-reply-unsubscribe';
@@ -42,7 +43,7 @@ function normalizePatch(input: Record<string, unknown>) {
   return result;
 }
 
-async function recountPosts(tx: any, postIds: number[]) {
+export async function recountPosts(tx: import('../db/runner').QueryRunner, postIds: number[]) {
   if (postIds.length === 0) return;
   await tx.unsafe(
     `update ${table('posts')} p
@@ -203,13 +204,10 @@ export async function replyToAdminComment(parentId: number, userId: number, inpu
   if (!admin) throw new Error('用户不存在');
 
   const now = nowUnix();
-  const rows = await many<{ id: number }>(
-    `insert into ${table('comments')}
-      (post_id, parent_id, user_id, author_name, author_email, content, status, source, created_at, updated_at)
-     values ($1,$2,$3,$4,$5,$6,'approved','local',$7,$7) returning id`,
-    [parent.post_id, parentId, userId, admin.nickname || admin.username || 'Admin', admin.email || '', content, now],
-  );
-  const id = Number(rows[0]?.id || 0);
+  const id = await insertAuthorReply(null, {
+    kind:'post', parentId, sourceId:parent.post_id, parentName:parent.author_name,
+    userId, name:admin.nickname || admin.username || 'Admin', email:admin.email || '', text:content, at:now,
+  });
   await exec(`update ${table('posts')} set comment_count = comment_count + 1 where id = $1`, [parent.post_id]).catch(() => {});
 
   return {

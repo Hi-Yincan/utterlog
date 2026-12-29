@@ -8750,6 +8750,1381 @@
         }
       }
     },
+    "/api/v1/author/comments": {
+      "get": {
+        "operationId": "getAuthorComments",
+        "tags": [
+          "作者工作区"
+        ],
+        "summary": "浏览文章和说说评论，按待办或审核状态筛选",
+        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。每页 24 条。只展示本站本人可见的已公开文章和说说下的评论。不会返回邮箱、IP、浏览器或完整拟回复。",
+        "security": [
+          {
+            "authorCookie": []
+          },
+          {
+            "authorDevice": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-access": "author",
+        "x-handler": "app/start/src/routes/api/v1/author/comments.ts",
+        "x-contract-level": "fields",
+        "parameters": [
+          {
+            "name": "X-Utterlog-Client",
+            "description": "按当前入口选择，不能代替鉴权",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "native",
+                "admin"
+              ]
+            },
+            "in": "header"
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "required": false,
+            "description": "",
+            "schema": {
+              "default": "pending",
+              "type": "string",
+              "enum": [
+                "pending",
+                "deferred",
+                "draft",
+                "approved",
+                "spam",
+                "trash",
+                "notifications"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "description": "",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "post",
+                "moment"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "",
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "post",
+                                  "moment"
+                                ]
+                              },
+                              "id": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "sourceId": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "excerpt": {
+                                "type": "string"
+                              },
+                              "createdAt": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "approved",
+                                  "spam",
+                                  "trash"
+                                ]
+                              },
+                              "deferred": {
+                                "type": "boolean"
+                              },
+                              "hasDraft": {
+                                "type": "boolean"
+                              },
+                              "private": {
+                                "type": "boolean"
+                              },
+                              "notice": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "queued",
+                                      "sending",
+                                      "sent",
+                                      "skipped",
+                                      "failed",
+                                      "uncertain"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id",
+                              "sourceId",
+                              "title",
+                              "url",
+                              "name",
+                              "excerpt",
+                              "createdAt",
+                              "status",
+                              "deferred",
+                              "hasDraft",
+                              "private",
+                              "notice"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "more": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "more"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/author/comments/{kind}/{id}": {
+      "get": {
+        "operationId": "getAuthorCommentsByKindById",
+        "tags": [
+          "作者工作区"
+        ],
+        "summary": "读取评论、拟回复、版本与通知结果",
+        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。从 ETag 或 version 获得当前版本。正文是未经信任的读者输入，仅作为文本展示。",
+        "security": [
+          {
+            "authorCookie": []
+          },
+          {
+            "authorDevice": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-access": "author",
+        "x-handler": "app/start/src/routes/api/v1/author/comments/$kind/$id.ts",
+        "x-contract-level": "fields",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "description": "来源 post 或 moment",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "对应来源内的正整数评论编号",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-Utterlog-Client",
+            "description": "按当前入口选择，不能代替鉴权",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "native",
+                "admin"
+              ]
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "post",
+                            "moment"
+                          ]
+                        },
+                        "id": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "sourceId": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "excerpt": {
+                          "type": "string"
+                        },
+                        "createdAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "approved",
+                            "spam",
+                            "trash"
+                          ]
+                        },
+                        "deferred": {
+                          "type": "boolean"
+                        },
+                        "hasDraft": {
+                          "type": "boolean"
+                        },
+                        "private": {
+                          "type": "boolean"
+                        },
+                        "notice": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "queued",
+                                "sending",
+                                "sent",
+                                "skipped",
+                                "failed",
+                                "uncertain"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "content": {
+                          "type": "string"
+                        },
+                        "draft": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string",
+                          "minLength": 64,
+                          "maxLength": 64
+                        },
+                        "answered": {
+                          "type": "boolean"
+                        },
+                        "mayReply": {
+                          "type": "boolean"
+                        },
+                        "mayNotify": {
+                          "type": "boolean"
+                        },
+                        "delivery": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "queued",
+                                    "sending",
+                                    "sent",
+                                    "skipped",
+                                    "failed",
+                                    "uncertain"
+                                  ]
+                                },
+                                "updatedAt": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "canRetry": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "status",
+                                "updatedAt",
+                                "canRetry"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id",
+                        "sourceId",
+                        "title",
+                        "url",
+                        "name",
+                        "excerpt",
+                        "createdAt",
+                        "status",
+                        "deferred",
+                        "hasDraft",
+                        "private",
+                        "notice",
+                        "content",
+                        "draft",
+                        "version",
+                        "answered",
+                        "mayReply",
+                        "mayNotify",
+                        "delivery"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/author/comments/{kind}/{id}/commit": {
+      "post": {
+        "operationId": "postAuthorCommentsByKindByIdCommit",
+        "tags": [
+          "作者工作区"
+        ],
+        "summary": "按作者的设备确认执行一次评论操作",
+        "description": "仅作者源的设备会话可执行，浏览器写入需要同源和 CSRF 头。完整后台令牌无效。只接受预览中已经核对的决策。确认有效期最多五分钟。超时先查操作回执，通知状态在评论详情单独查询。",
+        "security": [
+          {
+            "authorCookie": []
+          },
+          {
+            "authorDevice": []
+          }
+        ],
+        "x-access": "device",
+        "x-handler": "app/start/src/routes/api/v1/author/comments/$kind/$id/commit.ts",
+        "x-contract-level": "fields",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "description": "来源 post 或 moment",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "对应来源内的正整数评论编号",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-Utterlog-Client",
+            "description": "按当前入口选择，不能代替鉴权",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "native"
+              ]
+            },
+            "in": "header"
+          },
+          {
+            "name": "X-Utterlog-CSRF",
+            "description": "浏览器写入必传，从当前设备会话获取",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          },
+          {
+            "name": "If-Match",
+            "description": "当前评论详情的强 ETag",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          },
+          {
+            "name": "Idempotency-Key",
+            "description": "一次提交的 UUIDv4，重试必须保持参数完全相同",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+            },
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "approve",
+                      "reply",
+                      "trash",
+                      "spam",
+                      "restore",
+                      "notify"
+                    ]
+                  },
+                  "notify": {
+                    "type": "boolean"
+                  },
+                  "confirmation": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                  }
+                },
+                "required": [
+                  "action",
+                  "notify",
+                  "confirmation"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "operationKey": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                        },
+                        "action": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "save",
+                            "reload",
+                            "applyProposal",
+                            "undoProposal",
+                            "publish",
+                            "draftReply",
+                            "moderate",
+                            "reply",
+                            "notify"
+                          ]
+                        },
+                        "documentId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "sourceId": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "post",
+                            "moment"
+                          ]
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "commentId": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "replyId": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "noticeId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "approved",
+                            "spam",
+                            "trash",
+                            "pending"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "operationKey",
+                        "action"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/author/comments/{kind}/{id}/draft": {
+      "put": {
+        "operationId": "putAuthorCommentsByKindByIdDraft",
+        "tags": [
+          "作者工作区"
+        ],
+        "summary": "保存拟回复或调整个人搁置标记",
+        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。保存共享草稿与本人的搁置标记。搁置仅适用于待审项。响应提供保存后的版本。",
+        "security": [
+          {
+            "authorCookie": []
+          },
+          {
+            "authorDevice": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-access": "author",
+        "x-handler": "app/start/src/routes/api/v1/author/comments/$kind/$id/draft.ts",
+        "x-contract-level": "fields",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "description": "来源 post 或 moment",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "对应来源内的正整数评论编号",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-Utterlog-Client",
+            "description": "按当前入口选择，不能代替鉴权",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "native",
+                "admin"
+              ]
+            },
+            "in": "header"
+          },
+          {
+            "name": "X-Utterlog-CSRF",
+            "description": "浏览器写入必传，从当前设备会话获取",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          },
+          {
+            "name": "If-Match",
+            "description": "当前评论详情的强 ETag",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          },
+          {
+            "name": "Idempotency-Key",
+            "description": "一次提交的 UUIDv4，重试必须保持参数完全相同",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+            },
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "maxLength": 20000,
+                    "pattern": "^[^\\u0000]*$"
+                  },
+                  "deferred": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "content",
+                  "deferred"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "operationKey": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                        },
+                        "action": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "save",
+                            "reload",
+                            "applyProposal",
+                            "undoProposal",
+                            "publish",
+                            "draftReply",
+                            "moderate",
+                            "reply",
+                            "notify"
+                          ]
+                        },
+                        "documentId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "sourceId": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "post",
+                            "moment"
+                          ]
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "commentId": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "replyId": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "noticeId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "approved",
+                            "spam",
+                            "trash",
+                            "pending"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "operationKey",
+                        "action"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/author/comments/{kind}/{id}/preview": {
+      "post": {
+        "operationId": "postAuthorCommentsByKindByIdPreview",
+        "tags": [
+          "作者工作区"
+        ],
+        "summary": "预览审核、回复或补发通知的具体效果",
+        "description": "仅作者源的设备会话可执行，浏览器写入需要同源和 CSRF 头。完整后台令牌无效。待审项的 reply 同时通过审核。notify=true 只用于明确要求的回复通知或单独重试。新预览替换本设备对相同目标的旧确认。",
+        "security": [
+          {
+            "authorCookie": []
+          },
+          {
+            "authorDevice": []
+          }
+        ],
+        "x-access": "device",
+        "x-handler": "app/start/src/routes/api/v1/author/comments/$kind/$id/preview.ts",
+        "x-contract-level": "fields",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "description": "来源 post 或 moment",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "对应来源内的正整数评论编号",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-Utterlog-Client",
+            "description": "按当前入口选择，不能代替鉴权",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "native"
+              ]
+            },
+            "in": "header"
+          },
+          {
+            "name": "X-Utterlog-CSRF",
+            "description": "浏览器写入必传，从当前设备会话获取",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          },
+          {
+            "name": "If-Match",
+            "description": "当前评论详情的强 ETag",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "approve",
+                      "reply",
+                      "trash",
+                      "spam",
+                      "restore",
+                      "notify"
+                    ]
+                  },
+                  "notify": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "action",
+                  "notify"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "action": {
+                          "type": "string",
+                          "enum": [
+                            "approve",
+                            "reply",
+                            "trash",
+                            "spam",
+                            "restore",
+                            "notify"
+                          ]
+                        },
+                        "notify": {
+                          "type": "boolean"
+                        },
+                        "target": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "post",
+                                "moment"
+                              ]
+                            },
+                            "id": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "sourceId": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "excerpt": {
+                              "type": "string"
+                            },
+                            "createdAt": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "pending",
+                                "approved",
+                                "spam",
+                                "trash"
+                              ]
+                            },
+                            "deferred": {
+                              "type": "boolean"
+                            },
+                            "hasDraft": {
+                              "type": "boolean"
+                            },
+                            "private": {
+                              "type": "boolean"
+                            },
+                            "notice": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "queued",
+                                    "sending",
+                                    "sent",
+                                    "skipped",
+                                    "failed",
+                                    "uncertain"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "content": {
+                              "type": "string"
+                            },
+                            "draft": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "string",
+                              "minLength": 64,
+                              "maxLength": 64
+                            },
+                            "answered": {
+                              "type": "boolean"
+                            },
+                            "mayReply": {
+                              "type": "boolean"
+                            },
+                            "mayNotify": {
+                              "type": "boolean"
+                            },
+                            "delivery": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "queued",
+                                        "sending",
+                                        "sent",
+                                        "skipped",
+                                        "failed",
+                                        "uncertain"
+                                      ]
+                                    },
+                                    "updatedAt": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "canRetry": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "status",
+                                    "updatedAt",
+                                    "canRetry"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id",
+                            "sourceId",
+                            "title",
+                            "url",
+                            "name",
+                            "excerpt",
+                            "createdAt",
+                            "status",
+                            "deferred",
+                            "hasDraft",
+                            "private",
+                            "notice",
+                            "content",
+                            "draft",
+                            "version",
+                            "answered",
+                            "mayReply",
+                            "mayNotify",
+                            "delivery"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "confirmation": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                        },
+                        "site": {
+                          "type": "string"
+                        },
+                        "expiresAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "action",
+                        "notify",
+                        "target",
+                        "confirmation",
+                        "site",
+                        "expiresAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
     "/api/v1/author/devices": {
       "get": {
         "operationId": "getAuthorDevices",
@@ -9927,6 +11302,7 @@
                             "applyProposal",
                             "undoProposal",
                             "publish",
+                            "draftReply",
                             "moderate",
                             "reply",
                             "notify"
@@ -9948,6 +11324,16 @@
                           "maximum": 9007199254740991
                         },
                         "url": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "post",
+                            "moment"
+                          ]
+                        },
+                        "version": {
                           "type": "string"
                         },
                         "commentId": {
@@ -10034,7 +11420,7 @@
           "作者工作区"
         ],
         "summary": "核对版本并生成五分钟发布确认",
-        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。预览只发起确认。当前设备和稿件的新确认覆盖旧确认。客户端以已同步副本渲染，展示站点、标题、范围和新发或替换。",
+        "description": "仅作者源的设备会话可执行，浏览器写入需要同源和 CSRF 头。完整后台令牌无效。预览只发起确认。当前设备和稿件的新确认覆盖旧确认。客户端以已同步副本渲染，展示站点、标题、范围和新发或替换。",
         "security": [
           {
             "authorCookie": []
@@ -10043,7 +11429,7 @@
             "authorDevice": []
           }
         ],
-        "x-access": "author",
+        "x-access": "device",
         "x-handler": "app/start/src/routes/api/v1/author/documents/$documentId/preview.ts",
         "x-contract-level": "fields",
         "parameters": [
@@ -10250,7 +11636,7 @@
           "作者工作区"
         ],
         "summary": "确认公开当前版本并返回原文链接",
-        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。仅能在发起预览的作者设备上确认，操作回执与正式版本在同一事务写入。超时先查回执。",
+        "description": "仅作者源的设备会话可执行，浏览器写入需要同源和 CSRF 头。完整后台令牌无效。仅能在发起预览的作者设备上确认，操作回执与正式版本在同一事务写入。超时先查回执。",
         "security": [
           {
             "authorCookie": []
@@ -10259,7 +11645,7 @@
             "authorDevice": []
           }
         ],
-        "x-access": "author",
+        "x-access": "device",
         "x-handler": "app/start/src/routes/api/v1/author/documents/$documentId/publish.ts",
         "x-contract-level": "fields",
         "parameters": [
@@ -10366,6 +11752,7 @@
                             "applyProposal",
                             "undoProposal",
                             "publish",
+                            "draftReply",
                             "moderate",
                             "reply",
                             "notify"
@@ -10387,6 +11774,16 @@
                           "maximum": 9007199254740991
                         },
                         "url": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "post",
+                            "moment"
+                          ]
+                        },
+                        "version": {
                           "type": "string"
                         },
                         "commentId": {
@@ -11017,6 +12414,7 @@
                                     "applyProposal",
                                     "undoProposal",
                                     "publish",
+                                    "draftReply",
                                     "moderate",
                                     "reply",
                                     "notify"
@@ -11038,6 +12436,16 @@
                                   "maximum": 9007199254740991
                                 },
                                 "url": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "post",
+                                    "moment"
+                                  ]
+                                },
+                                "version": {
                                   "type": "string"
                                 },
                                 "commentId": {
@@ -11079,6 +12487,193 @@
                           "additionalProperties": false
                         }
                       ]
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/author/overview": {
+      "get": {
+        "operationId": "getAuthorOverview",
+        "tags": [
+          "作者工作区"
+        ],
+        "summary": "获取站点最近七个完整自然日、内容库和评论待办摘要",
+        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。使用站点时区。最近七个完整自然日的访问次数缺少完整采集时为 null。待审数包含已搁置。mediaBytes 和 mediaLimit 只计算工作区图片字节，不含已有媒体库。",
+        "security": [
+          {
+            "authorCookie": []
+          },
+          {
+            "authorDevice": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-access": "author",
+        "x-handler": "app/start/src/routes/api/v1/author/overview.ts",
+        "x-contract-level": "fields",
+        "parameters": [
+          {
+            "name": "X-Utterlog-Client",
+            "description": "按当前入口选择，不能代替鉴权",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "native",
+                "admin"
+              ]
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "zone": {
+                          "type": "string"
+                        },
+                        "asOf": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "mediaBytes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "mediaLimit": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "posts": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "moments": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "drafts": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "pending": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "deferred": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "replies": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "notifications": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "days": {
+                          "minItems": 7,
+                          "maxItems": 7,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "date": {
+                                "type": "string"
+                              },
+                              "visits": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "date",
+                              "visits"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "zone",
+                        "asOf",
+                        "mediaBytes",
+                        "mediaLimit",
+                        "posts",
+                        "moments",
+                        "drafts",
+                        "pending",
+                        "deferred",
+                        "replies",
+                        "notifications",
+                        "days"
+                      ],
+                      "additionalProperties": false
                     },
                     "meta": {
                       "$ref": "#/components/schemas/Meta"
@@ -12553,7 +14148,7 @@
           "作者工作区"
         ],
         "summary": "结束当前设备会话",
-        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。只结束本设备，不影响其他设备和完整后台。",
+        "description": "仅作者源的设备会话可执行，浏览器写入需要同源和 CSRF 头。完整后台令牌无效。只结束本设备，不影响其他设备和完整后台。",
         "security": [
           {
             "authorCookie": []
@@ -12562,7 +14157,7 @@
             "authorDevice": []
           }
         ],
-        "x-access": "author",
+        "x-access": "device",
         "x-handler": "app/start/src/routes/api/v1/author/session.ts",
         "x-contract-level": "fields",
         "parameters": [
