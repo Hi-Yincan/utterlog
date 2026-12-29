@@ -19,6 +19,7 @@ export function authorSettings() {
   return {
     site, device: isolated, enabled: !!site && process.env.AUTHOR_WORKSPACE === '1',
     review: process.env.AUTHOR_REVIEW === '1',
+    native: !!isolated && process.env.AUTHOR_NATIVE === '1',
   };
 }
 export const requestHost = (request: Request) => (request.headers.get('host') || new URL(request.url).host).toLowerCase();
@@ -29,7 +30,7 @@ export function expired(): never { return reject(401, 'SESSION_EXPIRED', '登录
 
 export type Access = { site: string; channel: 'web' | 'native' | 'admin'; secure: boolean };
 export function access(request: Request): Access {
-  const { site, device, enabled } = authorSettings();
+  const { site, device, enabled, native } = authorSettings();
   if (!site || !enabled) missing();
   const host = requestHost(request);
   const supplied = request.headers.get('origin');
@@ -37,6 +38,7 @@ export function access(request: Request): Access {
   const client = request.headers.get('x-utterlog-client');
   if (device && host === device.host) {
     if (client === 'native') {
+      if (!native) missing();
       if (supplied !== null || context !== null || request.headers.has('cookie')) denied();
       return { site: site.origin, channel: 'native', secure: true };
     }

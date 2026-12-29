@@ -7,6 +7,7 @@ import { Brand, Loader, Problem } from './common';
 import type { Copy } from './drafts';
 import { refFor } from '../../../shared/api/inbox';
 import type { LocalReply } from './replies';
+import { Connect, Credentials } from './Connect';
 import { Desk } from './Desk';
 import { Manuscripts } from './workspace';
 import { memoryArchive, openArchive, ownerNamespace, type Archive } from './vault';
@@ -70,10 +71,7 @@ function Login({login,busy,note}:{login:SignIn;busy:boolean;note:string}){
       <h1>作者登录</h1>
       <p className="muted"><LockKeyhole size={15}/>{location.host}</p>
       <form className="fields" onSubmit={login}>
-        <label>邮箱<input type="email" required name="email" autoComplete="username" autoCapitalize="none" maxLength={320}/></label>
-        <label>密码<input required type="password" name="password" maxLength={1024} autoComplete="current-password"/></label>
-        <label>动态验证码<input name="code" inputMode="numeric" maxLength={6} pattern="[0-9]{6}" autoComplete="one-time-code" placeholder="启用两步验证时填写"/></label>
-        <label>设备名称<input name="device" required autoComplete="off" defaultValue={defaultLabel()} maxLength={60}/></label>
+        <Credentials label={defaultLabel()}/>
         {note && <Problem text={note}/>}
         <button type="submit" className="primary" disabled={busy}>{busy?'登录中…':'进入工作区'}<ArrowRight size={19}/></button>
       </form>
@@ -83,6 +81,9 @@ function Login({login,busy,note}:{login:SignIn;busy:boolean;note:string}){
 
 function App(){
   const appearance=useLayout();
+  return location.pathname==='/connect'?<Connect/>:<Workspace appearance={appearance}/>;
+}
+function Workspace({appearance}:{appearance:ReturnType<typeof useLayout>}){
   const [account,show]=useState<Account|null>(null);
   const [busy,wait]=useState(true);
   const [note,say]=useState('');

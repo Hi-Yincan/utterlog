@@ -52,7 +52,7 @@ integration('作者工作副本与设备', () => {
     expect(failed.status).toBe(403);
     const response = await login(request('session','POST','',cred,web));
     const info = await unwrap<AuthorSession>(response);
-    expect(info.token).toBeUndefined();
+    expect(info).not.toHaveProperty('token');
     expect(info.csrf).toBeTruthy();
     const setCookie = response.headers.get('set-cookie')!;
     expect(setCookie).toContain('__Host-utterlog-author=');

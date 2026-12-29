@@ -88,7 +88,13 @@ integration('database bootstrap and backup restore', () => {
       values ('draft', 'test', ${user.id}, ${'a line\nwith a tab\tand 中文'})`;
     await sql`select setval('public.ul_posts_id_seq', 101)`;
     await sql`insert into public.ul_author_sessions (id,site,owner_id,secret_hash,token_version,platform,label,issued_at,last_seen,expires_at)
-      values (gen_random_uuid(),'https://example.test',${user.id},'not-a-token',0,'web','test',1,1,2000000000)`;
+      values (gen_random_uuid(),'https://example.test',${user.id},'not-a-token',0,'ios','test',1,1,2000000000)`;
+    await sql`insert into public.ul_author_refresh_tokens (token_hash,device_id,issuer,access_until)
+      select 'test-refresh',id,'https://device.example.test',2000000000 from public.ul_author_sessions`;
+    await sql`insert into public.ul_author_native_grants
+      (code_hash,site,issuer,owner_id,token_version,platform,label,challenge,expires_at)
+      select 'test-grant',site,'https://device.example.test',owner_id,token_version,'ios',label,'fixture',2000000000
+      from public.ul_author_sessions`;
     await sql`insert into public.ul_author_documents (document_id,site,owner_id,kind,draft,updated_at)
       values (gen_random_uuid(),'https://example.test',${user.id},'post','{"content":"backup-draft"}'::jsonb,1)`;
     await sql`insert into public.ul_author_pictures
@@ -167,6 +173,8 @@ integration('database bootstrap and backup restore', () => {
   test('a backup from the normal export flow restores into an initialized site', async () => {
     expect(await backup.importBackupFile(archive)).toMatchObject({ restored: true, db_restored: true, files: 4 });
     expect(await sql`select id from public.ul_author_sessions`).toHaveLength(0);
+    expect(await sql`select device_id from public.ul_author_refresh_tokens`).toHaveLength(0);
+    expect(await sql`select code_hash from public.ul_author_native_grants`).toHaveLength(0);
     const restored=await sql`select n.device_id,n.status from public.ul_author_reply_notices n
       join public.ul_author_inbox i on i.post_target=n.comment_id and i.kind=n.kind and i.reply_id=n.reply_id
       order by n.updated_at`;

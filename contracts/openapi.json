@@ -12315,6 +12315,429 @@
         }
       }
     },
+    "/api/v1/author/native/authorize": {
+      "post": {
+        "operationId": "postAuthorNativeAuthorize",
+        "tags": [
+          "作者工作区"
+        ],
+        "summary": "在系统浏览器验证本人并授权客户端",
+        "description": "仅 AUTHOR_NATIVE 开启后可用。本人在 /connect 核对标识并重新登录，授权码有效期 90 秒。仅允许已登记的回调与 PKCE S256。",
+        "security": [],
+        "x-access": "login",
+        "x-handler": "app/start/src/routes/api/v1/author/native/authorize.ts",
+        "x-contract-level": "fields",
+        "parameters": [
+          {
+            "name": "X-Utterlog-Client",
+            "description": "仅系统浏览器，同源且不带会话",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web"
+              ]
+            },
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 320,
+                    "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
+                  },
+                  "request": {
+                    "type": "object",
+                    "properties": {
+                      "client_id": {
+                        "type": "string",
+                        "const": "org.utterlog.author"
+                      },
+                      "redirect_uri": {
+                        "type": "string",
+                        "const": "org.utterlog.author:/complete"
+                      },
+                      "response_type": {
+                        "type": "string",
+                        "const": "code"
+                      },
+                      "code_challenge": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9_-]{43}$"
+                      },
+                      "code_challenge_method": {
+                        "type": "string",
+                        "const": "S256"
+                      },
+                      "state": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9_-]{43}$"
+                      },
+                      "platform": {
+                        "type": "string",
+                        "enum": [
+                          "android",
+                          "ios",
+                          "macos"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "client_id",
+                      "redirect_uri",
+                      "response_type",
+                      "code_challenge",
+                      "code_challenge_method",
+                      "state",
+                      "platform"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "email",
+                  "password",
+                  "label",
+                  "request"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "pattern": "^uc_[a-zA-Z0-9_-]{43}$"
+                        },
+                        "state": {
+                          "type": "string",
+                          "pattern": "^[a-zA-Z0-9_-]{43}$"
+                        },
+                        "iss": {
+                          "type": "string"
+                        },
+                        "expiresAt": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "state",
+                        "iss",
+                        "expiresAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/author/native/token": {
+      "post": {
+        "operationId": "postAuthorNativeToken",
+        "tags": [
+          "作者工作区"
+        ],
+        "summary": "交换一次性授权码或轮换设备令牌",
+        "description": "需要该流程签发的临时凭据。凭一次性授权码和 verifier 建立设备会话，或用刷新令牌轮换。刷新后旧访问令牌失效，重复使用旧刷新令牌将撤销该设备。仅交给系统安全存储。",
+        "security": [],
+        "x-access": "challenge",
+        "x-handler": "app/start/src/routes/api/v1/author/native/token.ts",
+        "x-contract-level": "fields",
+        "parameters": [
+          {
+            "name": "X-Utterlog-Client",
+            "description": "原生端直连作者域，禁止携带浏览器来源和 Cookie",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "native"
+              ]
+            },
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "grant_type": {
+                        "type": "string",
+                        "const": "authorization_code"
+                      },
+                      "client_id": {
+                        "type": "string",
+                        "const": "org.utterlog.author"
+                      },
+                      "redirect_uri": {
+                        "type": "string",
+                        "const": "org.utterlog.author:/complete"
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^uc_[a-zA-Z0-9_-]{43}$"
+                      },
+                      "code_verifier": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9._~-]{43,128}$"
+                      }
+                    },
+                    "required": [
+                      "grant_type",
+                      "client_id",
+                      "redirect_uri",
+                      "code",
+                      "code_verifier"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "grant_type": {
+                        "type": "string",
+                        "const": "refresh_token"
+                      },
+                      "client_id": {
+                        "type": "string",
+                        "const": "org.utterlog.author"
+                      },
+                      "refresh_token": {
+                        "type": "string",
+                        "pattern": "^ur_[a-zA-Z0-9_-]{43}$"
+                      }
+                    },
+                    "required": [
+                      "grant_type",
+                      "client_id",
+                      "refresh_token"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "session": {
+                          "type": "object",
+                          "properties": {
+                            "site": {
+                              "type": "string"
+                            },
+                            "ownerId": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "deviceId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                            },
+                            "expiresAt": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "description": "Unix 秒"
+                            },
+                            "review": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "site",
+                            "ownerId",
+                            "name",
+                            "deviceId",
+                            "expiresAt",
+                            "review"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "iss": {
+                          "type": "string"
+                        },
+                        "access_token": {
+                          "type": "string",
+                          "pattern": "^ua_[a-zA-Z0-9_-]{43}$"
+                        },
+                        "token_type": {
+                          "type": "string",
+                          "const": "Bearer"
+                        },
+                        "refresh_token": {
+                          "type": "string",
+                          "pattern": "^ur_[a-zA-Z0-9_-]{43}$"
+                        },
+                        "expires_in": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "refresh_expires_at": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "session",
+                        "iss",
+                        "access_token",
+                        "token_type",
+                        "refresh_token",
+                        "expires_in",
+                        "refresh_expires_at"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
     "/api/v1/author/operations/{key}": {
       "get": {
         "operationId": "getAuthorOperationsByKey",
@@ -13910,10 +14333,6 @@
                         "csrf": {
                           "description": "仅浏览器会话",
                           "type": "string"
-                        },
-                        "token": {
-                          "description": "仅原生设备首次登录",
-                          "type": "string"
                         }
                       },
                       "required": [
@@ -13964,8 +14383,8 @@
         "tags": [
           "作者工作区"
         ],
-        "summary": "验证账号和两步验证，建立受限设备会话",
-        "description": "须使用独立作者域名。浏览器仅返回 csrf 并设置 HttpOnly Cookie。原生端仅本次返回设备令牌，请交给系统安全存储。启用双因素时必须验证动态码。",
+        "summary": "验证账号和两步验证，建立浏览器会话",
+        "description": "须从独立作者域名登录。浏览器返回 csrf 并设置 HttpOnly Cookie。启用双因素时必须验证动态码。原生端使用系统浏览器发起授权。",
         "security": [],
         "x-access": "login",
         "x-handler": "app/start/src/routes/api/v1/author/session.ts",
@@ -13978,8 +14397,7 @@
             "schema": {
               "type": "string",
               "enum": [
-                "web",
-                "native"
+                "web"
               ]
             },
             "in": "header"
@@ -14015,12 +14433,7 @@
                   },
                   "platform": {
                     "type": "string",
-                    "enum": [
-                      "web",
-                      "android",
-                      "ios",
-                      "macos"
-                    ]
+                    "const": "web"
                   }
                 },
                 "required": [
@@ -14083,10 +14496,6 @@
                         },
                         "csrf": {
                           "description": "仅浏览器会话",
-                          "type": "string"
-                        },
-                        "token": {
-                          "description": "仅原生设备首次登录",
                           "type": "string"
                         }
                       },

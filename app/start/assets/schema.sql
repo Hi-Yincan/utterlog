@@ -3655,5 +3655,80 @@ ALTER TABLE ONLY public.ul_moment_comments
     ADD CONSTRAINT ul_moment_comments_reply_to_fkey FOREIGN KEY (reply_to) REFERENCES public.ul_moment_comments(id) ON DELETE SET NULL;
 
 --
+-- Name: ul_author_native_grants; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ul_author_native_grants (
+    code_hash text NOT NULL,
+    site text NOT NULL,
+    issuer text NOT NULL,
+    owner_id integer NOT NULL,
+    token_version integer NOT NULL,
+    platform text NOT NULL,
+    label text NOT NULL,
+    challenge text NOT NULL,
+    expires_at bigint NOT NULL,
+    CONSTRAINT ul_author_native_grants_platform_check CHECK ((platform = ANY (ARRAY['android'::text, 'ios'::text, 'macos'::text])))
+);
+
+--
+-- Name: ul_author_refresh_tokens; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ul_author_refresh_tokens (
+    token_hash text NOT NULL,
+    device_id uuid NOT NULL,
+    issuer text NOT NULL,
+    access_until bigint NOT NULL,
+    used_at bigint
+);
+
+--
+-- Name: ul_author_native_grants ul_author_native_grants_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_native_grants
+    ADD CONSTRAINT ul_author_native_grants_pkey PRIMARY KEY (code_hash);
+
+--
+-- Name: ul_author_refresh_tokens ul_author_refresh_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_refresh_tokens
+    ADD CONSTRAINT ul_author_refresh_tokens_pkey PRIMARY KEY (token_hash);
+
+--
+-- Name: ul_author_current_refresh; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ul_author_current_refresh ON public.ul_author_refresh_tokens USING btree (device_id) WHERE (used_at IS NULL);
+
+--
+-- Name: ul_author_grants_expiry; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ul_author_grants_expiry ON public.ul_author_native_grants USING btree (expires_at);
+
+--
+-- Name: ul_author_refresh_device; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ul_author_refresh_device ON public.ul_author_refresh_tokens USING btree (device_id);
+
+--
+-- Name: ul_author_native_grants ul_author_native_grants_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_native_grants
+    ADD CONSTRAINT ul_author_native_grants_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.ul_users(id) ON DELETE CASCADE;
+
+--
+-- Name: ul_author_refresh_tokens ul_author_refresh_tokens_device_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ul_author_refresh_tokens
+    ADD CONSTRAINT ul_author_refresh_tokens_device_id_fkey FOREIGN KEY (device_id) REFERENCES public.ul_author_sessions(id) ON DELETE CASCADE;
+
+--
 -- PostgreSQL database dump complete
 --

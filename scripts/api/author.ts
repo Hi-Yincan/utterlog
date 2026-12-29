@@ -3,6 +3,7 @@ import {
   libraryQuery, authorMedia, mediaQuery, mediaPage, categories, publishIntent, confirmIntent, operationReceipt, operationState, reviewInput, runSnapshot, reviewProposal,
 } from '../../app/shared/api/author';
 import { authorOverview, inboxPage, commentQuery, commentDetail, replyDraft, decisionInput, reviewDecision, confirmDecision } from '../../app/shared/api/inbox';
+import { nativeApproval, authorizedCode, nativeExchange, nativeSession } from '../../app/shared/api/native';
 import { imageTypes } from '../../app/shared/api/pictures';
 import { add, choice, file, ok, param, response, type Detail } from './definition';
 import { array, inputSchema, pathParam, query, string } from './openapi';
@@ -12,7 +13,7 @@ const etag = param('If-Match', '已核对的文稿强 ETag', string, true, 'head
 const doc = pathParam('documentId', '跨草稿、发布和多设备保存不变的 UUIDv4');
 function author(key: string, detail: Detail) {
   const login = key === 'POST /session';
-  const params = [param('X-Utterlog-Client', '按当前入口选择，不能代替鉴权', login || detail.security ? choice('web','native') : choice('web','native','admin'), true, 'header')];
+  const params = [param('X-Utterlog-Client', '按当前入口选择，不能代替鉴权', login ? choice('web') : detail.security ? choice('web','native') : choice('web','native','admin'), true, 'header')];
   if (!login && !key.startsWith('GET ')) params.push(param('X-Utterlog-CSRF', '浏览器写入必传，从当前设备会话获取', string, false, 'header'));
   add(key.replace(' /', ' /author/'), {
     ...detail, params: [...params, ...detail.params ?? []],
@@ -21,7 +22,18 @@ function author(key: string, detail: Detail) {
 }
 author('POST /session', {
   body: inputSchema(authorLogin), data: inputSchema(authorSession), errors: [429],
-  note: '须使用独立作者域名。浏览器仅返回 csrf 并设置 HttpOnly Cookie。原生端仅本次返回设备令牌，请交给系统安全存储。启用双因素时必须验证动态码。',
+  note: '须从独立作者域名登录。浏览器返回 csrf 并设置 HttpOnly Cookie。启用双因素时必须验证动态码。原生端使用系统浏览器发起授权。',
+});
+const nativeErrors = [400, 401, 403, 404, 409, 413, 415, 429, 500];
+add('POST /author/native/authorize', {
+  params: [param('X-Utterlog-Client', '仅系统浏览器，同源且不带会话', choice('web'), true, 'header')],
+  body: inputSchema(nativeApproval), data: inputSchema(authorizedCode), errors: nativeErrors,
+  note: '仅 AUTHOR_NATIVE 开启后可用。本人在 /connect 核对标识并重新登录，授权码有效期 90 秒。仅允许已登记的回调与 PKCE S256。',
+});
+add('POST /author/native/token', {
+  params: [param('X-Utterlog-Client', '原生端直连作者域，禁止携带浏览器来源和 Cookie', choice('native'), true, 'header')],
+  body: inputSchema(nativeExchange), data: inputSchema(nativeSession), errors: nativeErrors,
+  note: '凭一次性授权码和 verifier 建立设备会话，或用刷新令牌轮换。刷新后旧访问令牌失效，重复使用旧刷新令牌将撤销该设备。仅交给系统安全存储。',
 });
 author('GET /session', { data: inputSchema(authorSession) });
 author('DELETE /session', { data: ok, security: [{ authorCookie: [] }, { authorDevice: [] }], note: '只结束本设备，不影响其他设备和完整后台。' });

@@ -27,6 +27,29 @@ export async function migrateAuthorWorkspace(tx: TransactionSql) {
   )`);
   await tx.unsafe(`create index if not exists ${table('author_sessions_owner')} on ${table('author_sessions')}
     (site, owner_id, last_seen desc) where revoked_at is null`);
+  await tx.unsafe(`create table if not exists ${table('author_native_grants')} (
+    code_hash text primary key,
+    site text not null,
+    issuer text not null,
+    owner_id integer not null references ${table('users')}(id) on delete cascade,
+    token_version integer not null,
+    platform text not null check (platform in ('android','ios','macos')),
+    label text not null,
+    challenge text not null,
+    expires_at bigint not null
+  )`);
+  await tx.unsafe(`create index if not exists ${table('author_grants_expiry')} on ${table('author_native_grants')}(expires_at)`);
+  await tx.unsafe(`create table if not exists ${table('author_refresh_tokens')} (
+    token_hash text primary key,
+    device_id uuid not null references ${table('author_sessions')}(id) on delete cascade,
+    issuer text not null,
+    access_until bigint not null,
+    used_at bigint
+  )`);
+  await tx.unsafe(`create unique index if not exists ${table('author_current_refresh')}
+    on ${table('author_refresh_tokens')}(device_id) where used_at is null`);
+  await tx.unsafe(`create index if not exists ${table('author_refresh_device')}
+    on ${table('author_refresh_tokens')}(device_id)`);
   await tx.unsafe(`create table if not exists ${table('author_documents')} (
     document_id uuid primary key,
     site text not null,

@@ -254,7 +254,9 @@ for (const action of aiCommentActions) {
 }
 
 const author = area('作者工作区');
-author('POST', 'author/session', '验证账号和两步验证，建立受限设备会话', 'login');
+author('POST', 'author/session', '验证账号和两步验证，建立浏览器会话', 'login');
+author('POST', 'author/native/authorize', '在系统浏览器验证本人并授权客户端', 'login');
+author('POST', 'author/native/token', '交换一次性授权码或轮换设备令牌', 'challenge');
 author('GET', 'author/session', '检查本人会话与功能开关', 'author');
 author('DELETE', 'author/session', '结束当前设备会话', 'device');
 author('GET', 'author/devices', '读取本人设备和最近活动', 'author');

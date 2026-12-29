@@ -8,19 +8,19 @@ const short = (limit: number) => z.string().max(limit).regex(/^[^\u0000-\u001F\u
 const credentials = {
   password: z.string().min(1).max(1024), code: z.string().regex(/^\d{6}$/).optional(),
 };
+export const authorPlatform = z.enum(['web', 'android', 'ios', 'macos']);
 export const authorLogin = z.strictObject({
   email: short(320).trim().min(1), ...credentials, label: short(60).trim().min(1),
-  platform: z.enum(['web', 'android', 'ios', 'macos']),
+  platform: z.literal('web'),
 });
 export const authorRevoke = z.strictObject({ ...credentials, label: short(60).min(1) });
 export const device = z.strictObject({
-  id: authorId, label: short(60), platform: authorLogin.shape.platform, current: z.boolean(),
+  id: authorId, label: short(60), platform: authorPlatform, current: z.boolean(),
   issuedAt: clock, lastSeen: clock, expiresAt: clock,
 });
 export const authorSession = z.strictObject({
   site: z.string(), ownerId: z.int().positive(), name: z.string(), deviceId: authorId.nullable(),
   expiresAt: clock, review: z.boolean(), csrf: z.string().optional().describe('仅浏览器会话'),
-  token: z.string().optional().describe('仅原生设备首次登录'),
 });
 export type Device = z.infer<typeof device>;
 export type AuthorSession = z.infer<typeof authorSession>;

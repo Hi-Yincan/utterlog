@@ -26,7 +26,18 @@
 `AUTHOR_WORKSPACE=1` 允许使用作者工作区。`APP_URL` 必须是博客实际源。仅启用后台本人工作区时可不配设备源。`AUTHOR_ORIGIN` 须使用另一个 HTTPS 主机名且只反代至本服务，不放访客页面、插件脚本或第三方代理。代理保留 Host，清理客户端伪造的转发身份头，按实际来源限制登录频率，开启 HTTPS。开发环境可用 `http://127.0.0.1:29645` 和 `http://localhost:29645`。关闭功能后继续隔离已配置的作者域名。
 
 单站可使用自定义表前缀。使用独立数据库。早期建表脚本中的部分索引名未带站点前缀，两个站点共用 public 模式会冲突。安装后保持 APP_URL 和表前缀稳定。全站迁移到另一个域名时需要先核对工作副本的站点归属，不从客户端接受站点重绑定。
-设备令牌有效 14 天，退出本设备、撤销、修改密码、禁用用户或账号版本变化都会提前失效。恢复备份让设备重新登录。草稿与业务回执保存在备份中。回执目前不自动过期，避免到期后误认同一操作可以重新执行。请保护备份和数据库访问权限。
+浏览器会话和原生设备授权最长 14 天，退出本设备、撤销、修改密码、禁用用户或账号版本变化都会提前失效。恢复备份让设备重新登录。草稿与业务回执保存在备份中。回执目前不自动过期，避免到期后误认同一操作可以重新执行。请保护备份和数据库访问权限。
+
+## 原生端授权与回退
+
+须同时配置独立作者源、`AUTHOR_WORKSPACE=1` 和 `AUTHOR_NATIVE=1`。关闭最后一项即停止新的原生授权、令牌交换和原生访问，浏览器仍可登录。关闭开关不清除数据或撤销既有授权。永久停用某台设备应从「站点」单独撤销。恢复备份不恢复会话、授权码或刷新凭据。
+
+这是站内唯一登记的私有客户端协议。`/api/v1/author/native/*` 沿用本站 JSON 信封和错误规范。不要将它作为通用 OAuth 授权服务器提供给任意第三方。流程参考 [RFC 8252 的外部浏览器与回调](https://www.rfc-editor.org/rfc/rfc8252.html)、[RFC 7636 的 S256](https://www.rfc-editor.org/rfc/rfc7636.html) 和 [RFC 9700 的刷新令牌保护](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14)。
+
+1. App 独立生成高熵 verifier 和 state。系统浏览器打开已固定的作者源 `/connect#connect?…`，片段只包含 client_id、redirect_uri、response_type、code_challenge、code_challenge_method、state、platform。原始 verifier 不离开客户端，直到换码。浏览器页和设备显示相同的挑战前八位，供本人核对。
+2. 浏览器重新验证账号、密码和已启用的两步验证，使用 `X-Utterlog-Client: web` 同源 POST 到 `native/authorize`，省略 Cookie。用户确认后仅把一次性 code、iss、state 带回精确回调 `org.utterlog.author:/complete`。重复参数、错误来源或状态、替换回调均应拒绝。一次性码有效 90 秒。
+3. App 用 `X-Utterlog-Client: native` 和 `grant_type=authorization_code` 在固定作者源 POST 到 `native/token`，不跟随重定向、不带 Cookie。每次访问只在作者接口发送 `Authorization: Bearer …`。访问令牌最长 15 分钟，使用 `grant_type=refresh_token` 换新后，旧访问令牌立即失效。签发和轮换不会延长设备期限。
+4. 凭据只交给系统安全存储。合并同一客户端的并发刷新，发送前持久化正在轮换的状态。响应丢失或状态不确定时重新登录。重用旧刷新令牌将使整台设备的本次授权失效。不能向日志、崩溃报告、遥测或浏览器地址写入账号口令、授权响应或设备凭据。
 
 ## 接续选段校稿
 

@@ -24,6 +24,8 @@ const INSTALL_ADMIN_PATH = '/api/v1/install/create-admin';
 // 每分钟允许的次数。登录给 10 次：正常人输错几次密码够用，
 // 爆破一小时也只有 600 次。找回/重置密码更严，它们会发邮件。
 const LIMITS: Array<{ match: (path: string) => boolean; max: number }> = [
+  { match: p => p === '/api/v1/author/native/authorize', max: 10 },
+  { match: p => p === '/api/v1/author/native/token', max: 30 },
   { match: p => p === '/api/v1/author/session' || p === '/api/v1/author/devices', max: 10 },
   { match: (p) => p.includes('/auth/login') || p === INSTALL_ADMIN_PATH, max: 10 },
   { match: (p) => p.includes('/auth/forgot-password') || p.includes('/auth/reset-password'), max: 5 },

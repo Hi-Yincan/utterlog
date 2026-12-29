@@ -28,7 +28,7 @@ export function authorHeaders(response:Response,site:URL|null,html=false) {
 // An author hostname must never fall through to SSR or the public uploads directory.
 // The dedicated distribution sits next to dist/client, outside the admin file server.
 export async function authorEntry(request:Request,serve:(request:Request)=>Promise<Response|null|undefined>) {
-  const {enabled,site}=authorSettings();
+  const {enabled,site,native}=authorSettings();
   const path=new URL(request.url).pathname;
   const reject=()=>authorHeaders(noEntry(),site);
   if(!enabled) return reject();
@@ -38,9 +38,9 @@ export async function authorEntry(request:Request,serve:(request:Request)=>Promi
     if(!reply || reply.headers.has('location') || !['application/json','text/event-stream','image/webp'].includes(type||'')) return reject();
     return authorHeaders(reply,site);
   }
-  if(!['GET','HEAD'].includes(request.method) || (path!=='/' && !asset.test(path))) return reject();
+  const page=path==='/' || (path==='/connect' && native);
+  if(!['GET','HEAD'].includes(request.method) || (!page && !asset.test(path))) return reject();
   const dir=join(config.adminDistDir,'..','author');
-  const page=path==='/';
   const response=await fileResponse(join(dir,page?'index.html':path.slice(1)),request.headers.get('accept-encoding')||'');
   if(!response) return reject();
   const secured=authorHeaders(response,site,page);

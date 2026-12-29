@@ -22,6 +22,8 @@ export type Actor = AuthorSession & {
   channel: Access['channel'];
   secure: boolean;
   email: string;
+  sessionTag?: string;
+  issuer?: string;
 };
 
 export function sessionView(actor: Actor): AuthorSession {
@@ -45,38 +47,48 @@ async function verifyOwner(input: Pick<AuthorLogin, 'email' | 'password' | 'code
   return { user, secret: '' };
 }
 
-export async function signIn(request: Request, input: AuthorLogin) {
-  const { site, channel, secure } = access(request);
-  if (channel === 'admin' || (channel === 'web') !== (input.platform === 'web')) denied();
+type Identity = {id:number;name:string;version:number};
+type Verified = Pick<AuthorLogin, 'email'|'password'|'code'>;
+export async function withVerifiedOwner<T>(input:Verified,action:(tx:TransactionSql,user:Identity)=>Promise<T>) {
   const { user, secret } = await verifyOwner(input);
-  const deviceId = randomUUID();
-  const token = 'ua_' + randomBytes(32).toString('base64url');
-  const time = nowUnix();
-  const expiresAt = time + lifetime;
-  await sql.begin(async tx => {
-    const version = Number(user.token_version);
-    // Check credentials are still current after potentially slow password verification.
-    const valid = await runnerOne(tx, `select id from ${table('users')}
-      where id=$1 and status='active' and role='admin' and coalesce(token_version,0)=$2
+  const result=await sql.begin(async tx=>{
+    const version=Number(user.token_version);
+    // Recheck the version and password under a lock after the slow password verification.
+    const current=await runnerOne<{name:string}>(tx,`select coalesce(nullif(nickname,''),username) as name
+      from ${table('users')} where id=$1 and status='active' and role='admin' and coalesce(token_version,0)=$2
         and password=$3 and (case when totp_enabled then totp_secret else '' end)=$4 for update`,
-      [user.id, version, user.password, secret]);
-    if (!valid) expired();
-    const binds = [site, user.id, time];
-    await tx.unsafe(`delete from ${table('author_sessions')} where site=$1 and owner_id=$2
-      and (revoked_at is not null or expires_at <= $3 or token_version <> $4)`, [...binds, version]);
-    const count = await runnerOne<{ count: number }>(tx, `select count(*)::int as count from ${table('author_sessions')}
-      where site=$1 and owner_id=$2`, [site, user.id]);
-    if (Number(count?.count) >= 30) reject(409, 'DEVICE_LIMIT', '请先在已登录的设备上移除不再使用的会话');
-    await tx.unsafe(`insert into ${table('author_sessions')}
-        (site,owner_id,issued_at,last_seen,expires_at,id,platform,label,token_version,secret_hash)
-        values ($1,$2,$3,$3,$4,$5,$6,$7,$8,$9)`,
-      [...binds, expiresAt, deviceId, input.platform, input.label, version, sha256(token)]);
+      [user.id,version,user.password,secret]);
+    if(!current)expired();
+    return {value:await action(tx,{id:user.id,name:current.name,version})};
   });
-  const data: AuthorSession = {
-    site, name: user.nickname || user.username, ownerId: user.id, deviceId, expiresAt, review: authorSettings().review,
-    ...(channel === 'web' ? { csrf: csrfFor(token) } : { token }),
-  };
-  return { data, cookie: channel === 'web' ? sessionCookie(secure, token) : '' };
+  return result.value;
+}
+
+// Both sign-in paths hold the owner row for update before reserving a device.
+export async function reserveDevice(tx:TransactionSql,site:string,user:Identity,
+  input:Pick<Device,'platform'|'label'>,token:string){
+  const time=nowUnix();
+  const deviceId=randomUUID();
+  const expiresAt=time+lifetime;
+  const binds=[site,user.id,time];
+  await tx.unsafe(`delete from ${table('author_sessions')} where site=$1 and owner_id=$2
+    and (revoked_at is not null or expires_at <= $3 or token_version <> $4)`, [...binds,user.version]);
+  const count=await runnerOne<{count:number}>(tx,`select count(*)::int as count from ${table('author_sessions')}
+    where site=$1 and owner_id=$2`,[site,user.id]);
+  if(Number(count?.count)>=30)reject(409,'DEVICE_LIMIT','请先在已登录的设备上移除不再使用的会话');
+  await tx.unsafe(`insert into ${table('author_sessions')}
+      (site,owner_id,issued_at,last_seen,expires_at,id,platform,label,token_version,secret_hash)
+      values ($1,$2,$3,$3,$4,$5,$6,$7,$8,$9)`,
+    [...binds,expiresAt,deviceId,input.platform,input.label,user.version,sha256(token)]);
+  return {site,name:user.name,ownerId:user.id,deviceId,expiresAt,review:authorSettings().review};
+}
+
+export async function signIn(request:Request,input:AuthorLogin){
+  const {site,channel,secure}=access(request);
+  if(channel!=='web')denied();
+  const token='ua_'+randomBytes(32).toString('base64url');
+  const session=await withVerifiedOwner(input,(tx,user)=>reserveDevice(tx,site,user,input,token));
+  return {data:{...session,csrf:csrfFor(token)},cookie:sessionCookie(secure,token)};
 }
 
 type Account = {
@@ -93,6 +105,7 @@ export async function authenticateAuthor(request: Request): Promise<Actor> {
   const auth = request.headers.get('authorization')?.match(/^Bearer ([^\s]+)$/i)?.[1] || '';
   let row: Account | null;
   let csrf: string | undefined;
+  let sessionTag: string | undefined;
   if (grant.channel === 'admin') {
     const verified = await verifyAccessToken(auth).catch(() => expired());
     row = await one<Account>(`select ${account}, null as device_id, $3::bigint as expires_at, 0 as last_seen
@@ -113,10 +126,13 @@ export async function authenticateAuthor(request: Request): Promise<Actor> {
       if (isWrite(request.method) && binding !== csrf) denied();
     }
     if (!/^ua_[A-Za-z0-9_-]{43}$/.test(token)) expired();
-    row = await one<Account>(`select ${account}, s.id as device_id, s.expires_at, s.last_seen
+    sessionTag=sha256(token);
+    row = await one<Account>(`select ${account}, s.id as device_id, least(s.expires_at,f.access_until) as expires_at, s.last_seen
       from ${table('author_sessions')} s join ${table('users')} u on u.id=s.owner_id
-      where s.site=$1 and s.secret_hash=$2 and (s.platform='web')=$3 and ${active} and ${current}`,
-      [grant.site, sha256(token), grant.channel === 'web']);
+      left join ${table('author_refresh_tokens')} f on f.device_id=s.id and f.used_at is null
+      where s.site=$1 and s.secret_hash=$2 and (s.platform='web')=$3 and ${active} and ${current}
+        and ($3 or (f.issuer=$4 and f.access_until>extract(epoch from clock_timestamp())))`,
+      [grant.site,sessionTag,grant.channel==='web',authorSettings().device!.origin]);
   }
   if (!row || Number(row.expires_at) <= nowUnix()) expired();
   if (row.device_id && Number(row.last_seen) < nowUnix() - 120) {
@@ -124,7 +140,7 @@ export async function authenticateAuthor(request: Request): Promise<Actor> {
       [row.device_id, nowUnix(), row.last_seen]);
   }
   return {
-    ...grant, ownerId: row.owner_id, deviceId: row.device_id, expiresAt: Number(row.expires_at),
+    ...grant, ...(sessionTag?{sessionTag, issuer:authorSettings().device?.origin}:{}), ownerId: row.owner_id, deviceId: row.device_id, expiresAt: Number(row.expires_at),
     name: row.name, email: row.email, version: row.token_version, review: authorSettings().review, ...(csrf ? { csrf } : {}),
   };
 }
@@ -137,11 +153,15 @@ export async function authorized<T>(actor: Actor, run: (tx: TransactionSql) => P
       where u.id=$1 and coalesce(u.token_version,0)=$2 and ${active} for ${exclusive ? 'update' : 'share'}`,
       [actor.ownerId, actor.version]);
     if (!user || actor.expiresAt <= nowUnix()) expired();
+    const settings = authorSettings();
+    if (!settings.enabled || settings.site?.origin !== actor.site) missing();
+    if (actor.channel === 'native' && !settings.native) missing();
+    if (actor.deviceId && settings.device?.origin !== actor.issuer) expired();
     if (actor.deviceId) {
       const device = await runnerOne(tx, `select id from ${table('author_sessions')}
         where site=$1 and owner_id=$2 and id=$3 and token_version=$4 and revoked_at is null
-        and expires_at > extract(epoch from clock_timestamp()) for share`,
-        [actor.site, actor.ownerId, actor.deviceId, actor.version]);
+        and secret_hash=$5 and expires_at > extract(epoch from clock_timestamp()) for share`,
+        [actor.site, actor.ownerId, actor.deviceId, actor.version, actor.sessionTag!]);
       if (!device) expired();
     }
     return { value: await run(tx) };

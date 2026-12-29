@@ -63,7 +63,7 @@ function insertionOrder(names: string[], foreignKeys: { child: string; parent: s
 }
 
 // A restored site must not re-activate revoked devices or outstanding approvals.
-export const volatileAuthorTables = () => ['author_confirmations', 'author_sessions', 'author_runs'].map(table);
+export const volatileAuthorTables = () => ['author_native_grants', 'author_refresh_tokens', 'author_confirmations', 'author_sessions', 'author_runs'].map(table);
 
 export async function restoreDatabase(tx: TransactionSql, dump: string) {
   const backup = readDump(dump);

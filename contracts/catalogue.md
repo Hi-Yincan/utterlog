@@ -2,7 +2,7 @@
 
 <!-- 由 bun run api:generate 生成，请改登记表和契约源文件。 -->
 
-共 315 项操作，313 项属于 /api/v1，其余为缓存刷新及预检。均列出常用字段或传输协议。252 项在仓库内识别到前端调用。
+共 317 项操作，315 项属于 /api/v1，其余为缓存刷新及预检。均列出常用字段或传输协议。253 项在仓库内识别到前端调用。
 
 按方法和路径计数。封闭的动作、内容资源和同步平台分别展开，开放的 ID 与别名保留为参数。每个操作链接到路由实现。
 
@@ -353,7 +353,7 @@
 | [`POST /api/v1/ai/tags`](../app/start/src/routes/api/v1/ai/$action.ts) | 建议标签 | 管理员 | JSON | [后台·PostCreate.tsx](../app/admin/src/pages/PostCreate.tsx)、[后台·PostEdit.tsx](../app/admin/src/pages/PostEdit.tsx) |
 | [`POST /api/v1/ai/test`](../app/start/src/routes/api/v1/ai/$action.ts) | 验证提供商 | 管理员 | JSON | [后台·AiSettings.tsx](../app/admin/src/pages/AiSettings.tsx) |
 
-## 作者工作区（27）
+## 作者工作区（29）
 
 | 操作与实现 | 用途 | 访问条件 | 契约 | 调用位置 |
 |---|---|---|---|---|
@@ -373,6 +373,8 @@
 | [`GET /api/v1/author/media`](../app/start/src/routes/api/v1/author/media.ts) | 列出本人图片与本地媒体库 | 受限作者会话或后台本人 | JSON | [后台·client.ts](../app/admin/src/author/client.ts) |
 | [`GET /api/v1/author/media/{id}`](../app/start/src/routes/api/v1/author/media/$id.ts) | 读取本人的私有图片 | 受限作者会话或后台本人 | 其他协议 | [后台·client.ts](../app/admin/src/author/client.ts) |
 | [`PUT /api/v1/author/media/{id}`](../app/start/src/routes/api/v1/author/media/$id.ts) | 校正图片方向并保存无定位元数据的私有版本 | 受限作者会话或后台本人 | JSON | [后台·client.ts](../app/admin/src/author/client.ts) |
+| [`POST /api/v1/author/native/authorize`](../app/start/src/routes/api/v1/author/native/authorize.ts) | 在系统浏览器验证本人并授权客户端 | 登录或找回流程 | JSON | [后台·client.ts](../app/admin/src/author/client.ts) |
+| [`POST /api/v1/author/native/token`](../app/start/src/routes/api/v1/author/native/token.ts) | 交换一次性授权码或轮换设备令牌 | 临时凭据 | JSON | — |
 | [`GET /api/v1/author/operations/{key}`](../app/start/src/routes/api/v1/author/operations/$key.ts) | 核对本人一次写入的回执 | 受限作者会话或后台本人 | JSON | [后台·client.ts](../app/admin/src/author/client.ts) |
 | [`GET /api/v1/author/overview`](../app/start/src/routes/api/v1/author/overview.ts) | 获取站点最近七个完整自然日、内容库和评论待办摘要 | 受限作者会话或后台本人 | JSON | [后台·client.ts](../app/admin/src/author/client.ts) |
 | [`GET /api/v1/author/runs`](../app/start/src/routes/api/v1/author/runs.ts) | 查一篇稿件最近的校稿任务 | 受限作者会话或后台本人 | JSON | [后台·client.ts](../app/admin/src/author/client.ts) |
@@ -382,5 +384,5 @@
 | [`GET /api/v1/author/runs/{id}/proposal`](../app/start/src/routes/api/v1/author/runs/$id/proposal.ts) | 查看受权选区的具体差异 | 受限作者会话或后台本人 | JSON | [后台·client.ts](../app/admin/src/author/client.ts) |
 | [`POST /api/v1/author/runs/{id}/stop`](../app/start/src/routes/api/v1/author/runs/$id/stop.ts) | 停止校稿、废弃待采用的建议 | 受限作者会话或后台本人 | JSON | [后台·client.ts](../app/admin/src/author/client.ts) |
 | [`GET /api/v1/author/session`](../app/start/src/routes/api/v1/author/session.ts) | 检查本人会话与功能开关 | 受限作者会话或后台本人 | JSON | [后台·client.ts](../app/admin/src/author/client.ts) |
-| [`POST /api/v1/author/session`](../app/start/src/routes/api/v1/author/session.ts) | 验证账号和两步验证，建立受限设备会话 | 登录或找回流程 | JSON | [后台·client.ts](../app/admin/src/author/client.ts) |
+| [`POST /api/v1/author/session`](../app/start/src/routes/api/v1/author/session.ts) | 验证账号和两步验证，建立浏览器会话 | 登录或找回流程 | JSON | [后台·client.ts](../app/admin/src/author/client.ts) |
 | [`DELETE /api/v1/author/session`](../app/start/src/routes/api/v1/author/session.ts) | 结束当前设备会话 | 仅作者设备会话 | JSON | [后台·client.ts](../app/admin/src/author/client.ts) |

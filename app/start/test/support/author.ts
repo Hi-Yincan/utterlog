@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect } from 'bun:test';
-import { randomUUID } from 'node:crypto';
+import { createHash,randomBytes,randomUUID } from 'node:crypto';
 import { config, table } from '../../src/backend/config';
 import { sql, initDb } from '../../src/backend/db/client';
-import { login, saveDocument, getDocument } from '../../src/server/author';
-import type { AuthorDraft, AuthorSession, AuthorDocument, DocumentWrite, Receipt } from '../../../shared/api/author';
+import { authorizeApp,exchangeAppToken,saveDocument,getDocument } from '../../src/server/author';
+import { nativeClient,nativeCallback,type NativeSession,type AuthorizedCode,type AuthorizationRequest } from '../../../shared/api/native';
+import type { AuthorDraft, AuthorDocument, DocumentWrite, Receipt } from '../../../shared/api/author';
 
 export const integration = process.env.UTTERLOG_TRANSACTION_INTEGRATION_DB === '1' ? describe : describe.skip;
 
@@ -43,21 +44,39 @@ export async function openSource(token: string, kind: 'moment' | 'post', sourceI
   const receipt = await unwrap<Receipt>(await put(token, uuid(), '*', { edit: 'open', kind, sourceId }));
   return receipt.documentId!;
 }
+export const webHeaders={origin,'x-utterlog-client':'web'};
+export function appRequest(platform:AuthorizationRequest['platform']='ios') {
+  const verifier=randomBytes(32).toString('base64url');
+  const state=randomBytes(32).toString('base64url');
+  const input:AuthorizationRequest={
+    platform,response_type:'code',client_id:nativeClient,redirect_uri:nativeCallback,code_challenge_method:'S256',
+    code_challenge:createHash('sha256').update(verifier).digest('base64url'),state,
+  };
+  const exchange=(code:string)=>({
+    client_id:nativeClient,redirect_uri:nativeCallback,grant_type:'authorization_code',code,code_verifier:verifier,
+  });
+  return {input,verifier,exchange};
+}
+export async function testDevice(credentials:{email:string;password:string;label:string}) {
+  const {input,exchange}=appRequest();
+  const authorization=await authorizeApp(request('native/authorize','POST','',{...credentials,request:input},webHeaders));
+  const {code}=await unwrap<AuthorizedCode>(authorization);
+  return unwrap<NativeSession>(await exchangeAppToken(request('native/token','POST','',exchange(code))));
+}
+
 export function workspace() {
   const username = 'test-' + uuid().slice(0, 12);
   const email = username + '@example.test';
   const password = uuid();
-  const env = { AUTHOR_WORKSPACE: process.env.AUTHOR_WORKSPACE, AUTHOR_ORIGIN: process.env.AUTHOR_ORIGIN, AUTHOR_REVIEW: process.env.AUTHOR_REVIEW };
-  const credentials = { email, password, label: '临时设备', platform: 'ios' };
+  const env = { AUTHOR_NATIVE: process.env.AUTHOR_NATIVE, AUTHOR_WORKSPACE: process.env.AUTHOR_WORKSPACE, AUTHOR_ORIGIN: process.env.AUTHOR_ORIGIN, AUTHOR_REVIEW: process.env.AUTHOR_REVIEW };
+  const credentials = { email, password, label: '临时设备' };
   const state = { userId: 0, a: '', b: '', idA: '', idB: '', credentials };
-  async function device(label: string) {
-    const response = await login(request('session', 'POST', '', { ...credentials, label }));
-    return unwrap<AuthorSession>(response);
-  }
+  const device=(label:string)=>testDevice({...credentials,label});
   beforeAll(async () => {
     const [db] = await sql`select current_database() as name`;
     if (!/test/i.test(db?.name || '')) throw new Error('Requires a disposable test database');
     await initDb();
+    process.env.AUTHOR_NATIVE = '1';
     process.env.AUTHOR_ORIGIN = origin;
     process.env.AUTHOR_WORKSPACE = '1';
     process.env.AUTHOR_REVIEW = '1';
@@ -66,10 +85,10 @@ export function workspace() {
       [username, email, await Bun.password.hash(password, { algorithm: 'bcrypt', cost: 4 })]);
     state.userId = Number(users[0].id);
     const [a,b] = await Promise.all([device('一号'),device('二号')]);
-    state.a = a.token!;
-    state.b = b.token!;
-    state.idA = a.deviceId!;
-    state.idB = b.deviceId!;
+    state.a = a.access_token;
+    state.b = b.access_token;
+    state.idA = a.session.deviceId;
+    state.idB = b.session.deviceId;
     expect(state.a).toBeTruthy();
   }, 30_000);
   afterAll(async () => {

@@ -205,6 +205,8 @@ import { Route as ApiV1AuthPasskeyAvailableRouteImport } from './routes/api/v1/a
 import { Route as ApiV1AuthTotpActionRouteImport } from './routes/api/v1/auth/totp/$action'
 import { Route as ApiV1AuthorDocumentsDocumentIdRouteImport } from './routes/api/v1/author/documents/$documentId'
 import { Route as ApiV1AuthorMediaIdRouteImport } from './routes/api/v1/author/media/$id'
+import { Route as ApiV1AuthorNativeAuthorizeRouteImport } from './routes/api/v1/author/native/authorize'
+import { Route as ApiV1AuthorNativeTokenRouteImport } from './routes/api/v1/author/native/token'
 import { Route as ApiV1AuthorOperationsKeyRouteImport } from './routes/api/v1/author/operations/$key'
 import { Route as ApiV1AuthorRunsIdRouteImport } from './routes/api/v1/author/runs/$id'
 import { Route as ApiV1BackupDownloadFilenameRouteImport } from './routes/api/v1/backup/download/$filename'
@@ -1246,6 +1248,17 @@ const ApiV1AuthorMediaIdRoute = ApiV1AuthorMediaIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ApiV1AuthorMediaRoute,
 } as any)
+const ApiV1AuthorNativeAuthorizeRoute =
+  ApiV1AuthorNativeAuthorizeRouteImport.update({
+    id: '/api/v1/author/native/authorize',
+    path: '/api/v1/author/native/authorize',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1AuthorNativeTokenRoute = ApiV1AuthorNativeTokenRouteImport.update({
+  id: '/api/v1/author/native/token',
+  path: '/api/v1/author/native/token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1AuthorOperationsKeyRoute =
   ApiV1AuthorOperationsKeyRouteImport.update({
     id: '/api/v1/author/operations/$key',
@@ -1680,6 +1693,8 @@ export interface FileRoutesByFullPath {
   '/api/v1/auth/totp/$action': typeof ApiV1AuthTotpActionRoute
   '/api/v1/author/documents/$documentId': typeof ApiV1AuthorDocumentsDocumentIdRouteWithChildren
   '/api/v1/author/media/$id': typeof ApiV1AuthorMediaIdRoute
+  '/api/v1/author/native/authorize': typeof ApiV1AuthorNativeAuthorizeRoute
+  '/api/v1/author/native/token': typeof ApiV1AuthorNativeTokenRoute
   '/api/v1/author/operations/$key': typeof ApiV1AuthorOperationsKeyRoute
   '/api/v1/author/runs/$id': typeof ApiV1AuthorRunsIdRouteWithChildren
   '/api/v1/backup/download/$filename': typeof ApiV1BackupDownloadFilenameRoute
@@ -1921,6 +1936,8 @@ export interface FileRoutesByTo {
   '/api/v1/auth/totp/$action': typeof ApiV1AuthTotpActionRoute
   '/api/v1/author/documents/$documentId': typeof ApiV1AuthorDocumentsDocumentIdRouteWithChildren
   '/api/v1/author/media/$id': typeof ApiV1AuthorMediaIdRoute
+  '/api/v1/author/native/authorize': typeof ApiV1AuthorNativeAuthorizeRoute
+  '/api/v1/author/native/token': typeof ApiV1AuthorNativeTokenRoute
   '/api/v1/author/operations/$key': typeof ApiV1AuthorOperationsKeyRoute
   '/api/v1/author/runs/$id': typeof ApiV1AuthorRunsIdRouteWithChildren
   '/api/v1/backup/download/$filename': typeof ApiV1BackupDownloadFilenameRoute
@@ -2163,6 +2180,8 @@ export interface FileRoutesById {
   '/api/v1/auth/totp/$action': typeof ApiV1AuthTotpActionRoute
   '/api/v1/author/documents/$documentId': typeof ApiV1AuthorDocumentsDocumentIdRouteWithChildren
   '/api/v1/author/media/$id': typeof ApiV1AuthorMediaIdRoute
+  '/api/v1/author/native/authorize': typeof ApiV1AuthorNativeAuthorizeRoute
+  '/api/v1/author/native/token': typeof ApiV1AuthorNativeTokenRoute
   '/api/v1/author/operations/$key': typeof ApiV1AuthorOperationsKeyRoute
   '/api/v1/author/runs/$id': typeof ApiV1AuthorRunsIdRouteWithChildren
   '/api/v1/backup/download/$filename': typeof ApiV1BackupDownloadFilenameRoute
@@ -2406,6 +2425,8 @@ export interface FileRouteTypes {
     | '/api/v1/auth/totp/$action'
     | '/api/v1/author/documents/$documentId'
     | '/api/v1/author/media/$id'
+    | '/api/v1/author/native/authorize'
+    | '/api/v1/author/native/token'
     | '/api/v1/author/operations/$key'
     | '/api/v1/author/runs/$id'
     | '/api/v1/backup/download/$filename'
@@ -2647,6 +2668,8 @@ export interface FileRouteTypes {
     | '/api/v1/auth/totp/$action'
     | '/api/v1/author/documents/$documentId'
     | '/api/v1/author/media/$id'
+    | '/api/v1/author/native/authorize'
+    | '/api/v1/author/native/token'
     | '/api/v1/author/operations/$key'
     | '/api/v1/author/runs/$id'
     | '/api/v1/backup/download/$filename'
@@ -2888,6 +2911,8 @@ export interface FileRouteTypes {
     | '/api/v1/auth/totp/$action'
     | '/api/v1/author/documents/$documentId'
     | '/api/v1/author/media/$id'
+    | '/api/v1/author/native/authorize'
+    | '/api/v1/author/native/token'
     | '/api/v1/author/operations/$key'
     | '/api/v1/author/runs/$id'
     | '/api/v1/backup/download/$filename'
@@ -3112,6 +3137,8 @@ export interface RootRouteChildren {
   ApiV1AlbumsIdPhotosRoute: typeof ApiV1AlbumsIdPhotosRouteWithChildren
   ApiV1AuthPasskeyAvailableRoute: typeof ApiV1AuthPasskeyAvailableRoute
   ApiV1AuthTotpActionRoute: typeof ApiV1AuthTotpActionRoute
+  ApiV1AuthorNativeAuthorizeRoute: typeof ApiV1AuthorNativeAuthorizeRoute
+  ApiV1AuthorNativeTokenRoute: typeof ApiV1AuthorNativeTokenRoute
   ApiV1AuthorOperationsKeyRoute: typeof ApiV1AuthorOperationsKeyRoute
   ApiV1BackupDownloadFilenameRoute: typeof ApiV1BackupDownloadFilenameRoute
   ApiV1PlaylistsIdSongsRoute: typeof ApiV1PlaylistsIdSongsRoute
@@ -4502,6 +4529,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1AuthorMediaIdRouteImport
       parentRoute: typeof ApiV1AuthorMediaRoute
     }
+    '/api/v1/author/native/authorize': {
+      id: '/api/v1/author/native/authorize'
+      path: '/api/v1/author/native/authorize'
+      fullPath: '/api/v1/author/native/authorize'
+      preLoaderRoute: typeof ApiV1AuthorNativeAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/author/native/token': {
+      id: '/api/v1/author/native/token'
+      path: '/api/v1/author/native/token'
+      fullPath: '/api/v1/author/native/token'
+      preLoaderRoute: typeof ApiV1AuthorNativeTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/author/operations/$key': {
       id: '/api/v1/author/operations/$key'
       path: '/api/v1/author/operations/$key'
@@ -5404,6 +5445,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1AlbumsIdPhotosRoute: ApiV1AlbumsIdPhotosRouteWithChildren,
   ApiV1AuthPasskeyAvailableRoute: ApiV1AuthPasskeyAvailableRoute,
   ApiV1AuthTotpActionRoute: ApiV1AuthTotpActionRoute,
+  ApiV1AuthorNativeAuthorizeRoute: ApiV1AuthorNativeAuthorizeRoute,
+  ApiV1AuthorNativeTokenRoute: ApiV1AuthorNativeTokenRoute,
   ApiV1AuthorOperationsKeyRoute: ApiV1AuthorOperationsKeyRoute,
   ApiV1BackupDownloadFilenameRoute: ApiV1BackupDownloadFilenameRoute,
   ApiV1PlaylistsIdSongsRoute: ApiV1PlaylistsIdSongsRoute,

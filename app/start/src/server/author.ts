@@ -1,6 +1,8 @@
 import type { z } from 'zod';
 import { authorLogin, authorRevoke, documentWrite, type Receipt } from '../../../shared/api/author';
 import { AuthorError, maxDocumentBytes, parse, reject, uuid } from '../backend/author/domain';
+import { nativeApproval, nativeExchange } from '../../../shared/api/native';
+import { authorize, exchange, nativeProject } from '../backend/author/native';
 import { access } from '../backend/author/policy';
 import {
   authenticateAuthor, devices, revokeDevice, sessionView, signIn, signOut, type Actor,
@@ -49,6 +51,10 @@ export function login(request: Request) {
     return response;
   });
 }
+export const authorizeApp = (request: Request) => respond(async () =>
+  apiOk(await authorize(nativeProject(request,'web'),await body(request,nativeApproval))));
+export const exchangeAppToken = (request: Request) => respond(async () =>
+  apiOk(await exchange(nativeProject(request,'native'),await body(request,nativeExchange))));
 export const session = (request: Request) => withAuthor(request, async actor => apiOk(sessionView(actor)));
 export const logout = (request: Request) => withAuthor(request, async actor => {
   const cookie = await signOut(actor);

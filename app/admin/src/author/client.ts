@@ -3,6 +3,7 @@ import type {
   Receipt, ReviewInput, ReviewProposal, RunSnapshot, MediaPage, AuthorMedia, PublishIntent, Categories,
 } from '../../../shared/api/author';
 
+import type { AuthorizedCode, NativeApproval } from '../../../shared/api/native';
 import {commentTag, type AuthorOverview, type CommentDetail, type CommentTarget, type ConfirmDecision,
   type DecisionInput, type InboxPage, type ReplyDraft, type ReviewDecision} from '../../../shared/api/inbox';
 
@@ -33,7 +34,7 @@ export class AuthorClient {
     const binary=data instanceof Blob || data instanceof FormData;
     if (data!==undefined && !binary) headers.set('Content-Type','application/json');
     const response = await fetch(this.base + path, {
-      method, headers, credentials: this.adminToken ? 'omit' : 'same-origin', cache: 'no-store', redirect: 'error',
+      method, headers, credentials: this.adminToken || path==='native/authorize' ? 'omit' : 'same-origin', cache: 'no-store', redirect: 'error',
       referrerPolicy: 'same-origin', signal: params.signal ? AbortSignal.any([params.signal,time]) : time,
       ...(data !== undefined ? { body: binary ? data : JSON.stringify(data) } : {}),
     });
@@ -55,6 +56,7 @@ export class AuthorClient {
     return body.data;
   }
 
+  authorize = (data:NativeApproval) => this.json<AuthorizedCode>('native/authorize',{method:'POST',data});
   async session(login?: AuthorLogin) {
     const info = login ? await this.json<AuthorSession>('session',{method:'POST',data:login}) : await this.json<AuthorSession>('session');
     this.csrf = info.csrf ?? '';

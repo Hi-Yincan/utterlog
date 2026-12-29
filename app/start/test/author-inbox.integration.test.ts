@@ -10,11 +10,11 @@ import { createPost, updatePost } from '../src/backend/services/posts';
 import { saveMomentIn } from '../src/backend/services/moments';
 import { commentsForAuthor, commentForAuthor, commitCommentDecision, previewCommentDecision, saveCommentTask,
   siteOverview } from '../src/server/author-inbox';
-import { findOperation, login } from '../src/server/author';
+import { findOperation } from '../src/server/author';
 import { commentTag, refFor, type AuthorOverview, type CommentDetail, type CommentTarget, type DecisionInput,
   type InboxPage, type ReviewDecision } from '../../shared/api/inbox';
-import type { AuthorSession, OperationState, Receipt } from '../../shared/api/author';
-import { integration, request, unwrap, uuid, workspace } from './support/author';
+import type { OperationState, Receipt } from '../../shared/api/author';
+import { integration, request, testDevice, unwrap, uuid, workspace } from './support/author';
 
 const stamp=()=>Math.floor(Date.now()/1000);
 const path=(ref:CommentTarget)=>'comments/'+refFor(ref);
@@ -320,8 +320,7 @@ integration('作者评论、站点与通知',()=>{
 
   test('撤销设备后，中断的确认和已排队的通知不能继续，另一台设备仍能处理',async()=>{
     const label='撤销测试';
-    const session=await unwrap<AuthorSession>(await login(request('session','POST','',{...me.credentials,label})));
-    const token=session.token!;
+    const {session,access_token:token}=await testDevice({...me.credentials,label});
     const {id}=await queued('moment',token);
     const {post}=await pair(me.userId);
     const old=await authenticateAuthor(request('session','GET',token));
