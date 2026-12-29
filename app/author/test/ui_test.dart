@@ -281,6 +281,58 @@ void main() {
     expect(enabled, isEmpty);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
+  testWidgets('Mac 标准粘贴只替换所选，预览、返回与重开均保留中文段落和脚注', (t) async {
+    const paste = '窗台上停了一只麻雀。\n\n[^1]: 尾注';
+    const result = '开头\n$paste\n结尾';
+    var reads = 0;
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.getData') {
+        reads++;
+        return {'text': paste};
+      }
+      if (call.method == 'Clipboard.hasStrings') return {'value': true};
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await start(t, size: const Size(1120, 780));
+    await create(t, 'post');
+    await t.enterText(key('title'), '粘贴验证');
+    await t.enterText(key('body'), '开头\n代换\n结尾');
+    input(t, 'body').selection = const TextSelection(
+      baseOffset: 5,
+      extentOffset: 3,
+    );
+    await t.pump();
+    await t.sendKeyDownEvent(LogicalKeyboardKey.metaLeft, platform: 'macos');
+    await t.sendKeyEvent(
+      LogicalKeyboardKey.keyV,
+      platform: 'macos',
+      character: 'v',
+    );
+    await t.sendKeyUpEvent(LogicalKeyboardKey.metaLeft, platform: 'macos');
+    await t.pumpAndSettle();
+    expect(reads, 1);
+    expect(input(t, 'body').text, result);
+    await tap(t, find.byTooltip('预览'));
+    await expectPage(t, find.textContaining('本机文本校阅'));
+    expect(find.textContaining('窗台上停了一只麻雀', findRichText: true), findsWidgets);
+    await tap(t, find.byTooltip('返回写作'));
+    await expectPage(t, key('body'));
+    expect(input(t, 'body').text, result);
+    await tap(t, find.byTooltip('返回列表'));
+    await expectPage(t, find.text('粘贴验证'));
+    await t.pumpWidget(const SizedBox.shrink());
+    await start(t, first: false);
+    await tap(t, find.text('粘贴验证'));
+    await expectPage(t, key('body'));
+    expect(input(t, 'body').text, result);
+    expect(t.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets('桌面快捷键、切换横竖与分栏，输入内容保持一致', (t) async {
     await start(t, size: const Size(1280, 850));
     await tap(t, find.byTooltip('收起侧栏'));
