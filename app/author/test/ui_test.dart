@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
@@ -11,6 +12,13 @@ import 'package:utterlog_author/ui/desk.dart';
 
 import 'support.dart';
 import 'ui_helpers.dart';
+
+class WaitingSecrets extends MemorySecrets {
+  final nextRead = Completer<String?>();
+  @override
+  Future<String?> read(String name) =>
+      nextRead.isCompleted ? super.read(name) : nextRead.future;
+}
 
 void main() {
   late Directory root;
@@ -43,6 +51,41 @@ void main() {
     }
     await expectPage(tester, key('nav-0'));
   }
+
+  testWidgets('Mac 等待钥匙串时说明原因，拒绝后保留原稿并重新开放入口', (t) async {
+    await start(t);
+    await create(t, 'post');
+    await t.enterText(key('title'), '留在本机的稿件');
+    await t.enterText(key('body'), '再解锁就能看见这一行');
+    await tap(t, find.byTooltip('返回列表'));
+    await expectPage(t, find.text('留在本机的稿件'));
+    await t.pumpWidget(const SizedBox.shrink());
+
+    final locked = WaitingSecrets();
+    locked.values.addAll(secrets.values);
+    await t.pumpWidget(AuthorApp(secrets: locked, base: () async => root));
+    await t.pump(const Duration(seconds: 3));
+    expect(find.textContaining('钥匙串'), findsOneWidget);
+    expect(
+      t.widget<TextButton>(find.widgetWithText(TextButton, '先在本机写作')).onPressed,
+      isNull,
+    );
+    locked.nextRead.completeError(StateError('unavailable'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('钥匙串'), findsOneWidget);
+    expect(locked.values, equals(secrets.values));
+    expect(
+      t.widget<TextButton>(find.widgetWithText(TextButton, '先在本机写作')).onPressed,
+      isNotNull,
+    );
+    await tap(t, find.text('先在本机写作'));
+    await expectPage(t, find.text('留在本机的稿件'));
+    await tap(t, find.text('留在本机的稿件'));
+    await expectPage(t, key('body'));
+    expect(input(t, 'body').text, '再解锁就能看见这一行');
+    expect(locked.values, equals(secrets.values));
+    await t.pumpWidget(const SizedBox.shrink());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('本机新建文章、中文候选词、换行、预览返回、切后台、重启恢复', (t) async {
     await start(t);

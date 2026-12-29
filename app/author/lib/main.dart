@@ -51,6 +51,8 @@ class _AuthorAppState extends State<AuthorApp> with WidgetsBindingObserver {
   Shelf? shelf;
   ThemeMode theme = ThemeMode.system;
   bool busy = true;
+  bool openingLocal = false;
+  bool waitingForStorage = false;
   bool hidden = false;
   String? error;
   String? recovered;
@@ -104,10 +106,11 @@ class _AuthorAppState extends State<AuthorApp> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function() task) async {
+  Future<void> _run(Future<void> Function() task, {bool local = false}) async {
     if (!mounted) return;
     setState(() {
       busy = true;
+      openingLocal = local;
       error = null;
     });
     try {
@@ -119,8 +122,27 @@ class _AuthorAppState extends State<AuthorApp> with WidgetsBindingObserver {
     }
   }
 
+  Future<T> _openingStorage<T>(Future<T> Function() access) async {
+    if (defaultTargetPlatform != TargetPlatform.macOS) return access();
+    final message = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => waitingForStorage = true);
+    });
+    try {
+      return await access();
+    } on Problem {
+      rethrow;
+    } catch (_) {
+      throw const Problem('本机存储不可用。请检查钥匙串和磁盘空间后重试。', code: 'STORAGE');
+    } finally {
+      message.cancel();
+      if (waitingForStorage && mounted) {
+        setState(() => waitingForStorage = false);
+      }
+    }
+  }
+
   Future<void> _resume() async {
-    final last = await widget.secrets.read(_entry);
+    final last = await _openingStorage(() => widget.secrets.read(_entry));
     if (last == 'offline') {
       await _enter(null);
       return;
@@ -146,7 +168,9 @@ class _AuthorAppState extends State<AuthorApp> with WidgetsBindingObserver {
     final scope = session == null
         ? 'local-only'
         : '${session.issuer.origin}/${account!.namespace}';
-    final archive = await Archive.open(base, widget.secrets, scope);
+    final archive = await _openingStorage(
+      () => Archive.open(base, widget.secrets, scope),
+    );
     final current = Shelf(archive, session);
     try {
       await current.restore();
@@ -392,6 +416,10 @@ class _AuthorAppState extends State<AuthorApp> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 10),
                 Text('使用单独配置的作者域名。密码只在站点的登录页面填写。', style: context.minor),
+                if (waitingForStorage) ...[
+                  const SizedBox(height: 18),
+                  const Caption('正在打开本机存储。如果 macOS 显示钥匙串提示，请核对应用名称。取消后仍可重试。'),
+                ],
                 if (error != null) ...[
                   const SizedBox(height: 18),
                   Caption(error!, bad: true),
@@ -399,12 +427,14 @@ class _AuthorAppState extends State<AuthorApp> with WidgetsBindingObserver {
                 const SizedBox(height: 24),
                 FilledButton(
                   onPressed: busy ? null : () => _run(_connect),
-                  child: Text(busy ? '正在打开…' : '继续登录'),
+                  child: Text(busy && !openingLocal ? '正在打开…' : '继续登录'),
                 ),
                 const SizedBox(height: 10),
                 TextButton(
-                  onPressed: busy ? null : () => _run(() => _enter(null)),
-                  child: const Text('先在本机写作'),
+                  onPressed: busy
+                      ? null
+                      : () => _run(() => _enter(null), local: true),
+                  child: Text(busy && openingLocal ? '正在打开本机稿件…' : '先在本机写作'),
                 ),
               ],
             ),
