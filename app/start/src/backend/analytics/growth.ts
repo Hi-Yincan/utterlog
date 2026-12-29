@@ -4,6 +4,7 @@ import { table } from '../config';
 import { sql } from '../db/client';
 import { nowUnix } from '../db/helpers';
 import { runnerOne, type QueryRunner } from '../db/runner';
+import { visiblePost } from '../services/publication';
 import { siteTimeZone } from '../services/options';
 import { siteDateString } from '../services/site-age';
 import { addDays } from './rollup';
@@ -51,11 +52,10 @@ export async function growthReport(query: GrowthQuery, db: QueryRunner = sql, no
         coalesce(sum(d.views) filter(where d.date>=$2::date),0) as current
       from ${table('posts')} p left join ${table('stats_post_daily')} d
         on d.post_id=p.id and d.date>=$1::date and d.date<$3::date
-      where p.type='post' and p.id>0 and p.status='publish' and coalesce(p.deleted_at,0)=0
-        and coalesce(p.password,'')='' and (p.published_at is null or p.published_at<$3::date)
+      where p.type='post' and ${visiblePost(4,3)}
       group by p.id,p.title
     )
-    select * from views order by ${order} limit 51`,bounds);
+    select * from views order by ${order} limit 51`,[...bounds,tz]);
   result.more = rows.length > 50;
   result.rows = rows.slice(0,50).map(row=>{
     const previous = prev === days ? Number(row.previous) : null;
