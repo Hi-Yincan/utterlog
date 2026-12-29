@@ -105,6 +105,8 @@ integration('作者端确认、发布与私有图片',()=>{
     expect((await put(me.a,id,'*',data)).ok).toBeTrue();
     const intent=await unwrap<PublishIntent>(await plan(me.a,id,1));
     expect(intent).toMatchObject({documentId:id,effect:'publish',kind:'moment',visibility:'public',photos:1});
+    expect(intent.reader?.map(item=>item.kind)).toEqual(['text','image']);
+    expect(intent.reader?.[0]?.spans[0]?.text).toBe(content);
     expect((await photo(pic)).status).toBe(404);
     expect((await confirm(me.b,id,1,intent.confirmation)).status).toBe(409);
     expect((await confirm(me.a,id,1,uuid())).status).toBe(409);

@@ -59,8 +59,8 @@ author('PUT /media/{id}',{ params:[mediaId],
   note:'直接上传图片字节，最大 16 MiB，限 5000 万像素。支持的 HEIC 编码视服务器解码器而定。按文件内容校验、旋转和重编码，保留长边最多 2560 像素的 WebP。相同编号仅允许重放原字节。' });
 add('GET /pictures/{id}',{ params:[mediaId], responses:{200:response('image/webp','公开原文仍引用的图片',file)}, errors:[404],
   note:'只允许已经确认公开的图片。撤回、改为私密或移除全部公开引用即返回 404。' });
-author('POST /documents/{documentId}/preview',{ params:[doc,etag], data:inputSchema(publishIntent),security:restricted,errors:[412,428],
-  note:'预览只发起确认。当前设备和稿件的新确认覆盖旧确认。客户端以已同步副本渲染，展示站点、标题、范围和新发或替换。' });
+author('POST /documents/{documentId}/preview',{ params:[doc,etag], data:inputSchema(publishIntent),security:restricted,errors:[412,422,428],
+  note:'预览只发起确认。当前设备和稿件的新确认覆盖旧确认。浏览器以已同步副本渲染，原生端附受限阅读块。展示站点、标题、范围和新发或替换。' });
 author('POST /documents/{documentId}/publish',{ params:[doc,etag,key], body:inputSchema(confirmIntent),data:inputSchema(operationReceipt),security:restricted,errors:[412,428],
   note:'仅能在发起预览的作者设备上确认，操作回执与正式版本在同一事务写入。超时先查回执。' });
 

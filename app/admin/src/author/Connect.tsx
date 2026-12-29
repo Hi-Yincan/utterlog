@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowUpRight, LockKeyhole, Smartphone } from 'lucide-react';
 import { callbackFor, parseConnect } from '../../../shared/api/native';
 import { AuthorClient, messageOf } from './client';
@@ -21,9 +21,15 @@ export function Connect(){
   const [error,note]=useState('');
   const [result,show]=useState<{href:string;until:number}|null>(null);
   const clear=()=>history.replaceState(null,'',location.pathname);
+  const [expired,expire]=useState(false);
+  useEffect(()=>{
+    if(!result)return;
+    const end=window.setTimeout(()=>expire(true),Math.max(0,result.until-Date.now()));
+    return ()=>window.clearTimeout(end);
+  },[result]);
   function back(){
     if(!result)return;
-    if(Date.now()>=result.until){note('授权已到期，请从客户端重新开始。');return;}
+    if(Date.now()>=result.until){expire(true);return;}
     location.replace(result.href);
   }
   async function submit(e:FormEvent<HTMLFormElement>){
@@ -46,7 +52,7 @@ export function Connect(){
   return <div className="centered">
     <section className="signin">
       <Brand/>
-      {cancelled || !request?<><h1>{cancelled?'已取消':'请求无效'}</h1><p>请关闭本页，从作者客户端重新开始。</p></>:
+      {cancelled || !request || expired?<><h1>{expired?'授权已到期':cancelled?'已取消':'请求无效'}</h1><p>请关闭本页，从作者客户端重新开始。</p></>:
         result?<><h1>验证完成</h1>
           <p>在 90 秒内返回发起登录的客户端，完成设备绑定。请勿转发此页面。</p>
           {error && <Problem text={error}/>}

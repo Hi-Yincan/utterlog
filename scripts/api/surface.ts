@@ -183,8 +183,28 @@ export function parseCalls(file: string, text: string) {
   return calls;
 }
 
-export function clientCalls() {
+// Flutter only dispatches members of this enum. Fail closed on unfamiliar forms
+// so renaming a route cannot silently remove the client from the inventory.
+export function parseNativeCalls(file: string, text: string): Endpoint[] {
+  const body = /\benum Endpoint\s*\{([^;]*);/.exec(text);
+  if (!body?.[1]) throw new Error(file + ' 缺少原生接口清单');
+  const rows = body[1].split('\n');
+  const start = text.slice(0, body.index).split('\n').length;
   const calls: Endpoint[] = [];
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!.trim();
+    if (!row || row.startsWith('//')) continue;
+    const match = /^[A-Za-z]\w*\('(GET|POST|PUT|DELETE)', '([a-zA-Z0-9_{}/-]+)'\),?$/.exec(row);
+    if (!match) throw new Error(`${file}:${start+index} 无法识别 Flutter 接口`);
+    calls.push({file, line:start+index, method:match[1]!, path:'/api/v1/author/'+match[2]});
+  }
+  if (!calls.length || new Set(calls.map(signature)).size !== calls.length) throw new Error(file + ' 原生接口清单为空或重复');
+  return calls;
+}
+
+export function clientCalls() {
+  const native = 'app/author/lib/api/endpoints.dart';
+  const calls = parseNativeCalls(native, read(native));
   for (const root of ['app/admin/src', 'app/shared', 'app/start/src/lib', 'app/start/src/routes', 'app/start/src/web', 'app/start/src/components']) {
     for (const file of [...new Bun.Glob(root + '/**/*.{ts,tsx}').scanSync('.')].sort()) {
       if (file.startsWith(routeRoot)) continue;

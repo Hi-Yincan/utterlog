@@ -63,11 +63,18 @@ async function inspect(tx:TransactionSql,actor:Actor,id:string,etag:string,lock:
 }
 
 export async function previewPublication(actor:Actor,id:string,expected:string) {
-  return authorized(actor,async tx=>{
-    const {plan,intent}=await inspect(tx,actor,id,expected,false);
+  const {result,draft}=await authorized(actor,async tx=>{
+    const {plan,intent,row}=await inspect(tx,actor,id,expected,false);
     const challenge=await issueConfirmation(tx,actor,'publish:'+id,intent);
-    return publishIntent.parse({...plan,...challenge});
+    return {result:{...plan,...challenge},draft:row.draft};
   });
+  // Rendering never holds a transaction open. The snapshot and the challenge
+  // refer to the same immutable revision. A later edit invalidates confirmation.
+  if(actor.channel==='native'){
+    const {readerBlocks}=await import('./reader');
+    return publishIntent.parse({...result,reader:readerBlocks(result.kind,draft)});
+  }
+  return publishIntent.parse(result);
 }
 
 async function writeArticle(tx:TransactionSql,actor:Actor,row:DocumentRow,zone:string) {

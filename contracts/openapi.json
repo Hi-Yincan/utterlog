@@ -11420,7 +11420,7 @@
           "作者工作区"
         ],
         "summary": "核对版本并生成五分钟发布确认",
-        "description": "仅作者源的设备会话可执行，浏览器写入需要同源和 CSRF 头。完整后台令牌无效。预览只发起确认。当前设备和稿件的新确认覆盖旧确认。客户端以已同步副本渲染，展示站点、标题、范围和新发或替换。",
+        "description": "仅作者源的设备会话可执行，浏览器写入需要同源和 CSRF 头。完整后台令牌无效。预览只发起确认。当前设备和稿件的新确认覆盖旧确认。浏览器以已同步副本渲染，原生端附受限阅读块。展示站点、标题、范围和新发或替换。",
         "security": [
           {
             "authorCookie": []
@@ -11490,6 +11490,76 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "reader": {
+                          "description": "原生端的受限阅读内容，按文档顺序排列，仅允许本地内部跳转",
+                          "maxItems": 12000,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "text",
+                                  "heading",
+                                  "quote",
+                                  "code",
+                                  "list",
+                                  "row",
+                                  "line",
+                                  "image",
+                                  "embed"
+                                ]
+                              },
+                              "spans": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "text": {
+                                      "type": "string"
+                                    },
+                                    "marks": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    "target": {
+                                      "type": "string"
+                                    },
+                                    "anchor": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "text",
+                                    "marks"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "anchor": {
+                                "type": "string"
+                              },
+                              "level": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 6
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "alt": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "spans"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "confirmation": {
                           "type": "string",
                           "format": "uuid",
@@ -11619,6 +11689,9 @@
           },
           "415": {
             "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
           },
           "428": {
             "$ref": "#/components/responses/Error428"

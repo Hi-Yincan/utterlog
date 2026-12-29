@@ -119,7 +119,19 @@ export type AuthorMedia = z.infer<typeof authorMedia>;
 export type MediaPage = z.infer<typeof mediaPage>;
 export const categories = z.array(z.strictObject({id:z.int().positive(),name:z.string()}));
 export type Categories = z.infer<typeof categories>;
+// Text and a fixed set of marks, never executable HTML or arbitrary components.
+export const readerSpan = z.strictObject({
+  text:z.string(), marks:z.int().min(0).max(63), target:z.string().optional(), anchor:z.string().optional(),
+});
+export const readerBlock = z.strictObject({
+  kind:z.enum(['text','heading','quote','code','list','row','line','image','embed']),
+  spans:z.array(readerSpan), anchor:z.string().optional(), level:z.int().min(1).max(6).optional(),
+  url:z.string().optional(), alt:z.string().optional(),
+});
+export type ReaderBlock = z.infer<typeof readerBlock>;
+export type ReaderSpan = z.infer<typeof readerSpan>;
 export const publishIntent = z.strictObject({
+  reader:z.array(readerBlock).max(12000).optional().describe('原生端的受限阅读内容，按文档顺序排列，仅允许本地内部跳转'),
   confirmation: authorId, site:z.string(), documentId:authorId, revision:z.int().positive(), kind:documentKind,
   effect:z.enum(['publish','replace']), visibility:z.literal('public'), title:z.string(), cover:z.string().nullable(),
   priorUrl:z.string().nullable(), expiresAt:clock, photos:z.int().nonnegative(), originalUpdatedAt:clock.nullable(),

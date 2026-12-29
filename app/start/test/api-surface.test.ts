@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { parseCalls, parseHandlerFile, readHandlers, signature, type Endpoint } from '../../../scripts/api/surface';
+import { parseNativeCalls, parseCalls, parseHandlerFile, readHandlers, signature, type Endpoint } from '../../../scripts/api/surface';
 import { callMatches, operations } from '../../../scripts/api/dispatch';
 import { buildEntries, operation } from '../../../scripts/api/build';
 import { registry } from '../../../scripts/api/registry';
@@ -111,4 +111,13 @@ test('受限作者客户端记录统一封装里的每个实际 HTTP 动作', ()
     'PUT /api/v1/author/documents/{}','GET /api/v1/author/runs','GET /api/v1/author/runs/{}/events',
     '? /api/v1/author/runs','POST /api/v1/author/devices/{}/revoke',
   ]);
+});
+
+test('Flutter 声明逐项核对方法和文稿标识，不能漏掉动态或重复声明',()=>{
+  const sample = "write('PUT', 'documents/{documentId}')";
+  const read = (rows:string) => parseNativeCalls('endpoints.dart', 'enum Endpoint {\n  '+rows+';\n}');
+  expect(read(sample)).toEqual([{file:'endpoints.dart',line:2,method:'PUT',path:'/api/v1/author/documents/{documentId}'}]);
+  expect(()=>read(sample+',\n  '+sample)).toThrow();
+  expect(()=>read("write(method, path)")).toThrow();
+  expect(()=>read("")).toThrow();
 });
