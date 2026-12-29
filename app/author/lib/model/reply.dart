@@ -33,7 +33,7 @@ String decisionLabel(String action, String status) => switch (action) {
 const noticeLabels = {
   'queued': '通知排队中',
   'sending': '正在发送通知',
-  'sent': '已发出通知',
+  'sent': '通知已交给邮件服务',
   'failed': '通知失败',
   'uncertain': '通知结果未知，请勿重复发送',
   'skipped': '已跳过通知',
@@ -56,6 +56,7 @@ class Reply {
   Json? _pending;
   Json? _plan;
   Json? receipt;
+  String? deliveryStatus;
   bool busy = false;
   Timer? _saveTimer;
   String? error;
@@ -242,20 +243,71 @@ class Reply {
     _notify();
   }
 
-  Future<void> _accepted(Json value) async {
-    final action = _pending?['action'];
-    if (_pending == null ||
-        value['operationKey'] != _pending?['key'] ||
+  void _verify(Json value) {
+    final op = _pending;
+    if (op == null ||
+        value['operationKey'] != op['key'] ||
         value['commentId'] != ref.id ||
-        value['kind'] != ref.kind ||
-        value['action'] !=
-            (action == 'reply' || action == 'notify' ? action : 'moderate')) {
+        value['kind'] != ref.kind) {
       throw const Problem.invalid();
     }
+    final action = op['action'];
+    final state = switch (action) {
+      'reply' || 'approve' || 'notify' => 'approved',
+      'spam' || 'trash' => action,
+      'restore' => 'pending',
+      _ => throw const Problem.invalid(),
+    };
+    final replied = action == 'reply' || action == 'notify';
+    if (value['state'] != state ||
+        value['action'] != (replied ? action : 'moderate')) {
+      throw const Problem.invalid();
+    }
+    if (replied) {
+      number(value['replyId'], minimum: 1);
+    } else if (value['replyId'] != null) {
+      throw const Problem.invalid();
+    }
+    // Legacy pending replies stored the action but not the email selection.
+    final notice = value['noticeId'];
+    final requested =
+        action == 'notify' ||
+        action == 'reply' &&
+            (op['notify'] == null ? notice != null : flag(op['notify']));
+    if (requested) {
+      idOf(notice);
+      if (op['noticeId'] != null && op['noticeId'] != notice) {
+        throw const Problem.invalid();
+      }
+    } else if (notice != null) {
+      throw const Problem.invalid();
+    }
+  }
+
+  Future<void> _accepted(Json value) async {
+    _verify(value);
     receipt = value;
     _pending = null;
-    await flush();
+    try {
+      await flush();
+    } on Problem {
+      // The server acknowledgement remains valid if we cannot remove the
+      // local recovery key. Keep localError visible without suggesting a retry
+      // of the business operation.
+    }
   }
+
+  /// A retry reuses its notice ID. A pre-submit "failed" observation is stale
+  /// until the same delivery has been read again from the server.
+  Future<void> refreshDelivery() => _run(() async {
+    final id = idOf(receipt?['noticeId']);
+    final latest = await _read(shelf, ref);
+    final delivery = object(latest['delivery']);
+    if (delivery['id'] != id || !noticeLabels.containsKey(delivery['status'])) {
+      throw const Problem.invalid();
+    }
+    deliveryStatus = string(delivery['status']);
+  });
 
   Future<void> confirm(Json plan) => _run(() async {
     if (_plan != plan ||
@@ -272,6 +324,9 @@ class Reply {
       'key': key,
       'action': plan['action'],
       'until': plan['expiresAt'],
+      'notify': plan['notify'],
+      if (plan['action'] == 'notify')
+        'noticeId': idOf(object(item['delivery'])['id']),
     };
     try {
       await flush();

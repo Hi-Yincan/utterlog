@@ -213,7 +213,9 @@ class _Station {
         }
         if (path.last == 'commit') {
           return ok({
-            'action': 'reply',
+            'action': payload['action'] == 'notify' ? 'notify' : 'reply',
+            'replyId': 18,
+            if (payload['notify'] == true) 'noticeId': docId,
             'kind': 'post',
             'commentId': 2,
             'state': 'approved',
@@ -467,6 +469,36 @@ void main() {
     expect(server.writes, hasLength(3));
     await finish(t);
   });
+  testWidgets('重试通知只查同一条记录，未重新取得进度前不沿用发件失败提示', (t) async {
+    server.comment.addAll({
+      'status': 'approved',
+      'mayReply': false,
+      'delivery': {'id': docId, 'status': 'failed', 'canRetry': true},
+    });
+    await open(t, size: const Size(375, 710), scale: 1.5);
+    await nav(t, 3);
+    await expectPage(t, find.text('青松'));
+    await tap(t, find.text('青松'));
+    await expectPage(t, find.text('重试通知'));
+    await tap(t, find.text('重试通知'));
+    await expectPage(t, find.text('确认重试通知'));
+    await tap(t, find.widgetWithText(FilledButton, '重试通知').last);
+    await expectPage(t, find.textContaining('原回复保持不变'));
+    expect(find.textContaining('通知失败'), findsNothing);
+    expect(find.text('重试通知'), findsNothing);
+    await expectPage(t, find.text('刷新进度'));
+    server.comment['delivery'] = {
+      'id': docId,
+      'status': 'sent',
+      'canRetry': false,
+    };
+    await tap(t, find.text('刷新进度'));
+    await expectPage(t, find.textContaining('已交给邮件服务'));
+    expect(find.text('刷新进度'), findsNothing);
+    expect(server.writes, ['POST preview', 'POST commit']);
+    await finish(t);
+  });
+
   testWidgets('选中评论、暂存、确认回复、返回列表和七天摘要', (t) async {
     await open(t);
     await nav(t, 3);
@@ -482,6 +514,10 @@ void main() {
     expect(server.writes, ['PUT draft', 'POST preview']);
     await tap(t, find.widgetWithText(FilledButton, '通过并回复').last);
     await expectPage(t, find.textContaining('回复已写入'));
+    expect(find.text('已通过'), findsOneWidget);
+    expect(find.text('待审'), findsNothing);
+    expect(find.textContaining('未申请邮件通知'), findsOneWidget);
+    expect(find.text('刷新进度'), findsNothing);
     expect(server.writes, ['PUT draft', 'POST preview', 'POST commit']);
     await tap(t, find.byTooltip('返回评论'));
     await expectPage(t, key('nav-4'));

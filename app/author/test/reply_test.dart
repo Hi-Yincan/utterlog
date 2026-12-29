@@ -71,7 +71,11 @@ void main() {
         case 'commit':
           expect(body['confirmation'], docId);
           committed = {
-            'action': body['action'] == 'reply' ? 'reply' : 'moderate',
+            'action': ['reply', 'notify'].contains(body['action'])
+                ? body['action']
+                : 'moderate',
+            if (['reply', 'notify'].contains(body['action'])) 'replyId': 30,
+            if (body['notify'] == true) 'noticeId': docId,
             'operationKey': r.headers['idempotency-key'],
             'commentId': 2,
             'kind': data['kind'],
@@ -140,6 +144,89 @@ void main() {
     expect(writes, ['draft', 'preview', 'commit']);
     await b.close();
   });
+  test('一条回执应同时匹配批准结果、回复编号与通知选择，错配时只能核对', () async {
+    final entry = await Reply.open(shelf, post);
+    entry.edit('再会');
+    final plan = await entry.preview('reply', email: true);
+    interrupted = true;
+    await expectLater(entry.confirm(plan), throwsA(isA<Problem>()));
+    final valid = committed!;
+    await entry.close();
+    final again = await Reply.open(shelf, post);
+    for (final broken in [
+      {...valid, 'state': 'pending'},
+      {...valid, 'replyId': 0},
+      {...valid}..remove('noticeId'),
+      {...valid, 'noticeId': 'not-a-notice'},
+    ]) {
+      committed = broken;
+      await expectLater(again.check(), throwsA(isA<Problem>()));
+      expect(again.receipt, isNull);
+      expect(again.pending, isTrue);
+      expect(await shelf.archive.load(post.file), isNotNull);
+    }
+    committed = valid;
+    await again.check();
+    expect(again.receipt?['replyId'], 30);
+    expect(writes, ['draft', 'preview', 'commit']);
+    await again.close();
+  });
+
+  test('移入回收站不能误认仅通过的回执。确认回执后保留未发送的回复', () async {
+    final entry = await Reply.open(shelf, moment);
+    entry.edit('只写草稿');
+    final plan = await entry.preview('trash');
+    await expectLater(entry.confirm(plan), throwsA(isA<Problem>()));
+    expect(entry.receipt, isNull);
+    expect(entry.pending, isTrue);
+    committed!['state'] = 'trash';
+    await entry.check();
+    expect(entry.receipt?['state'], 'trash');
+    expect(items['moment']?['draft'], '只写草稿');
+    expect(writes, ['draft', 'preview', 'commit']);
+    await entry.close();
+  });
+
+  test('旧版待查操作不含通知开关，仍能核对，查询进度拒绝其他邮件记录', () async {
+    final entry = await Reply.open(shelf, post);
+    entry.edit('暂存一行');
+    final plan = await entry.preview('reply', email: true);
+    interrupted = true;
+    await expectLater(entry.confirm(plan), throwsA(isA<Problem>()));
+    await entry.close();
+    final record = (await shelf.archive.load(post.file))!;
+    object(record['pending']).remove('notify');
+    await shelf.archive.save(post.file, record);
+    final restored = await Reply.open(shelf, post);
+    await restored.check();
+    expect(restored.receipt?['noticeId'], docId);
+    items['post']!['delivery'] = {
+      'id': '21223344-5566-4488-abcd-ddeeff002244',
+      'status': 'sent',
+    };
+    await expectLater(restored.refreshDelivery(), throwsA(isA<Problem>()));
+    expect(restored.deliveryStatus, isNull);
+    items['post']!['delivery'] = {'id': docId, 'status': 'sending'};
+    await restored.refreshDelivery();
+    expect(restored.deliveryStatus, 'sending');
+    expect(writes, ['draft', 'preview', 'commit']);
+    await restored.close();
+  });
+
+  test('删除本机待查记录时发生存储错误，已核实的回执仍会显示', () async {
+    final entry = await Reply.open(shelf, post);
+    final plan = await entry.preview('approve');
+    interrupted = true;
+    await expectLater(entry.confirm(plan), throwsA(isA<Problem>()));
+    await shelf.archive.close();
+    await entry.check();
+    expect(entry.localError, isTrue);
+    expect(entry.receipt?['state'], 'approved');
+    expect(entry.pending, isFalse);
+    await expectLater(entry.confirm(plan), throwsA(isA<Problem>()));
+    expect(writes, ['preview', 'commit']);
+  });
+
   test('版本变化需要手动决定，预览来源错配不能确认', () async {
     final a = await Reply.open(shelf, post);
     a.edit('本机');

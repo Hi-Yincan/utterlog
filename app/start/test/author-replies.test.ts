@@ -23,9 +23,11 @@ function setup(){
       return {operationKey:key,action:'draftReply',kind:item.kind,commentId:item.id,version:server.version};
     },
     previewComment:async (target,data)=>({target,...data,site:'https://site.test',confirmation:newKey(),expiresAt:1200}),
-    decide:async (target,{action},key)=>{
+    decide:async (target,{action,notify},key)=>{
       count++;
       return {operationKey:key,kind:target.kind,commentId:target.id,
+        ...(notify ? {noticeId:target.delivery?.id ?? newKey()}:{}),
+        ...(action==='reply'||action==='notify' ? {replyId:14}:{}),
         action:action==='reply' || action==='notify'?action:'moderate',state:'approved'};
     },
     receipt:async()=>({state:'unknown'}),
@@ -109,6 +111,48 @@ describe('手机端回复草稿与核对',()=>{
     await expect(model.confirm()).rejects.toThrow();
     expect(model.receipt).toBeNull();
   });
+  test('回执中的审核状态、回复编号和通知选择必须与确认一致，断线只复核',async()=>{
+    const {api,model,stored,sends,open}=setup();
+    let ack:Receipt;
+    const decide=api.decide;
+    api.decide=async(...args)=>{
+      ack=await decide(...args);
+      return {...ack,state:'pending'};
+    };
+    await model.edit('保留这一行');
+    await model.preview('reply',true);
+    await expect(model.confirm()).rejects.toThrow('结果待核实');
+    expect(model.receipt).toBeNull();
+    const again=open(undefined,(await stored())!);
+    for (const patch of [{replyId:-2},{noticeId:'lost'},{noticeId:undefined},{action:'moderate'}]){
+      api.receipt=async()=>({state:'committed',receipt:{...ack,...patch} as Receipt});
+      await expect(again.check()).rejects.toThrow('结果待核实');
+      expect(again.waiting).toBeDefined();
+      expect(await stored()).not.toBeNull();
+    }
+    api.receipt=async()=>({state:'committed',receipt:ack});
+    await again.check();
+    expect(again.receipt?.state).toBe('approved');
+    expect(await stored()).toBeNull();
+    expect(sends()).toBe(1);
+  });
+  test('通知重试沿用原回复，不能把原来的失败状态当成新结果',async()=>{
+    const {open,api,server,sends}=setup();
+    const target:CommentDetail={...server(),status:'approved',answered:true,mayReply:false,notice:'failed',
+      delivery:{id:newKey(),status:'failed',updatedAt:10,canRetry:true}};
+    const model=open(target);
+    await model.preview('notify');
+    await model.confirm();
+    expect(model.receipt?.noticeId).toBe(target.delivery!.id);
+    expect(model.item.delivery).toBeNull();
+    api.comment=async()=>({...target,notice:'sent',delivery:{...target.delivery!,id:newKey(),status:'sent',canRetry:false}});
+    await model.refresh();
+    expect(model.item.delivery).toBeNull();
+    api.comment=async()=>({...target,notice:'sent',delivery:{...target.delivery!,status:'sent',canRetry:false}});
+    await model.refresh();
+    expect(model.item.delivery?.status).toBe('sent');
+    expect(sends()).toBe(1);
+  });
   test('远端草稿改变须核对，读者评论已回复时不能套用本机版本',async()=>{
     const {model,open,stored}=setup();
     await model.edit('手机修改');
@@ -129,15 +173,52 @@ describe('手机端回复草稿与核对',()=>{
   test('慢网中修改回复，较早的暂存不能清除新输入，也不会预览旧文本',async()=>{
     const {model,api,stored}=setup();
     const gate=Promise.withResolvers<Receipt>();
-    api.saveReply=()=>gate.promise;
+    let operationKey='';
+    api.saveReply=(_target,_draft,key)=>{operationKey=key;return gate.promise;};
     await model.edit('早');
     const request=model.preview('reply');
     await model.edit('晚');
-    gate.resolve({operationKey:newKey(),action:'draftReply',kind:item.kind,commentId:item.id,version:newKey()});
+    gate.resolve({operationKey,action:'draftReply',kind:item.kind,commentId:item.id,version:newKey()});
     await expect(request).rejects.toThrow();
     expect(model.review).toBeNull();
     expect(model.item.draft).toBe('早');
     expect((await stored())?.text).toBe('晚');
+  });
+  test('草稿回执也核对操作编号，错误回执不得清除作者文字',async()=>{
+    const {model,stored,api}=setup();
+    const save=api.saveReply;
+    api.saveReply=async(...args)=>({...await save(...args),operationKey:newKey()});
+    await model.edit('先不发送');
+    await expect(model.save()).rejects.toThrow();
+    expect(model.dirty).toBeTrue();
+    expect((await stored())?.text).toBe('先不发送');
+  });
+  test('旧版记录缺少通知选择时仍可查证，重读评论时到账的回执优先',async()=>{
+    const {api,model,open,stored,sends}=setup();
+    let saved:Receipt;
+    const send=api.decide;
+    api.decide=async(...args)=>{saved=await send(...args);throw new Error('interrupted');};
+    await model.edit('这是我的回复');
+    await model.preview('reply',true);
+    await expect(model.confirm()).rejects.toThrow('结果待核实');
+    const local=(await stored())!;
+    delete local.waiting!.notify;
+    const next=open(undefined,local);
+    let reads=0;
+    api.receipt=async()=>++reads===1?{state:'unknown'}:{state:'committed',receipt:saved};
+    await next.check(1200*1000+1);
+    expect(next.receipt?.noticeId).toBeTruthy();
+    expect(next.waiting).toBeUndefined();
+    expect(sends()).toBe(1);
+  });
+  test('回执已核实后本机清理失败，不开放二次提交',async()=>{
+    const {model,archive,sends}=setup();
+    await model.preview('approve');
+    archive.remove=async()=>{throw new Error('storage');};
+    await expect(model.confirm()).rejects.toThrow('本机待查记录清理失败');
+    expect(model.receipt?.state).toBe('approved');
+    await expect(model.confirm()).rejects.toThrow();
+    expect(sends()).toBe(1);
   });
   test('本机拒绝写入时不能留下未经跟踪的操作',async()=>{
     const {model,archive,sends}=setup();

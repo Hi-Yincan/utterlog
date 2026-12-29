@@ -325,11 +325,12 @@ class DiscussionState extends State<Discussion> {
   Widget build(BuildContext context) {
     final item = entry.item;
     final url = entry.shelf.original(item['url'] as String?);
-    final status = string(item['status']);
+    final receipt = entry.receipt;
+    final status = string(receipt?['state'] ?? item['status']);
     final notice = item['delivery'];
     final pending = status == 'pending';
     final mayReply = item['mayReply'] == true;
-    final done = entry.receipt != null;
+    final delivery = entry.deliveryStatus;
     return ColoredBox(
       color: context.ground,
       child: Column(
@@ -358,7 +359,7 @@ class DiscussionState extends State<Discussion> {
                 [
                   _buckets[status],
                   if (item['private'] == true) '私密',
-                  if (item['deferred'] == true) '已搁置',
+                  if (receipt == null && item['deferred'] == true) '已搁置',
                 ].join(' · '),
                 style: context.minor,
               ),
@@ -368,7 +369,7 @@ class DiscussionState extends State<Discussion> {
                 style: const TextStyle(height: 1.8, fontSize: 17),
               ),
               const SizedBox(height: 18),
-              if (notice != null)
+              if (receipt == null && notice != null)
                 Caption(
                   noticeLabels[notice['status']] ?? '请核对通知状态',
                   retry: notice['canRetry'] == true && !entry.locked
@@ -379,16 +380,44 @@ class DiscussionState extends State<Discussion> {
               if (entry.error != null) Caption(entry.error!, bad: true),
               if (entry.localError)
                 Caption(
-                  '本机保存失败，请复制回复或暂存到站点。',
+                  receipt == null
+                      ? '本机保存失败，请复制回复或暂存到站点。'
+                      : '已核实提交结果，本机待查记录清理失败。无需再次提交。',
                   bad: true,
+                  action: receipt == null ? '重试' : '重试清理',
                   retry: () => attempt(context, entry.flush),
                 ),
-              if (done) ...[
-                Caption(
-                  entry.receipt!['action'] == 'reply'
-                      ? '回复已写入站点。邮件通知状态可在列表中单独查看。'
-                      : '操作已记录。',
-                ),
+              if (receipt != null) ...[
+                Caption(switch (receipt['action']) {
+                  'reply' =>
+                    receipt['noticeId'] == null
+                        ? '回复已写入原文。未申请邮件通知。'
+                        : '回复已写入原文。已申请邮件通知。',
+                  'notify' => '已重新申请通知，原回复保持不变。',
+                  _ => switch (status) {
+                    'approved' => '评论已通过。',
+                    'pending' => '已退回待审。',
+                    'spam' => '已标记为垃圾评论。',
+                    _ => '已移至回收站。',
+                  },
+                }),
+                if (receipt['noticeId'] != null) ...[
+                  const SizedBox(height: 8),
+                  Caption(
+                    delivery == 'failed'
+                        ? '通知失败。请在「评论」的「通知」中核对，原回复无需重发。'
+                        : noticeLabels[delivery] ?? '邮件进度尚未查询。',
+                    bad: delivery == 'failed' || delivery == 'uncertain',
+                    retry:
+                        entry.busy ||
+                            !(delivery == null ||
+                                delivery == 'queued' ||
+                                delivery == 'sending')
+                        ? null
+                        : () => attempt(context, entry.refreshDelivery),
+                    action: '刷新进度',
+                  ),
+                ],
                 const SizedBox(height: 12),
                 FilledButton(onPressed: widget.back, child: const Text('返回评论')),
               ] else if (entry.pending) ...[

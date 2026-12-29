@@ -1,6 +1,7 @@
 import type { TransactionSql } from 'postgres';
 import { commentTag, refFor, type CommentDetail, type CommentTarget, type ConfirmDecision, type DecisionInput,
   type ReplyDraft, type ReviewDecision } from '../../../../shared/api/inbox';
+import { decisionState } from '../../../../shared/comment-target';
 import { table } from '../config';
 import { nowUnix } from '../db/helpers';
 import { insertAuthorReply } from '../services/author-replies';
@@ -81,7 +82,7 @@ export async function commitComment(actor:Actor,target:CommentTarget,expected:st
       const replyId=await retryNotice(tx,actor,target,noticeId);
       return {action:'notify',...ref,noticeId,replyId,state:current.status};
     }
-    const state=action==='restore'?'pending':action==='approve' || action==='reply'?'approved':action;
+    const state=decisionState[action];
     const post=target.kind==='post';
     const at=nowUnix();
     if(current.status!==state){
