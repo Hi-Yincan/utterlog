@@ -349,6 +349,23 @@ void main() {
     await finish(t);
   });
 
+  testWidgets('建议带回后仍可终止，同一任务不写入工作副本',(t)async{
+    await reviewDraft(t);
+    await selectPassage(t);
+    await tap(t,find.text('同步并检查'));
+    await expectPage(t,find.text('带回编辑器'));
+    expect(find.text('终止任务'),findsOneWidget);
+    await tap(t,find.text('带回编辑器'));
+    await expectPage(t,find.text('只替换选段'));
+    await tap(t,find.text('终止任务'));
+    await expectPage(t,find.textContaining('本次检查已停止'));
+    expect(find.text('只替换选段'),findsNothing);
+    expect(server.review!.keys,isEmpty);
+    await tap(t,find.byTooltip('返回写作'));
+    await expectPage(t,key('body'));
+    expect(input(t,'body').text,excerpt);
+    await finish(t);
+  });
   testWidgets('浏览器登录、预览取消和再次确认，只公开一次', (t) async {
     await open(t);
     await create(t, 'post');
