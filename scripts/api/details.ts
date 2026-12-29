@@ -181,7 +181,15 @@ for (const name of ['comments', 'moment-comments']) {
   add(`POST /${name}/{id}/reply`, { body: object({ content: { ...string, minLength: 1 } }), data: reply, errors: [400, 404],
     note: '回复保存与邮件通知结果分开。notified 为 false 时不要重复发送同一回复。' });
 }
-add('GET /moments/{id}', { data: object({ id: integer, content: string, visibility: nullable('string') }), errors: [404] });
+add('GET /moments/{id}', {
+  data: object({
+    id: integer, content: string, visibility: nullable('string'), created_at: integer,
+    images: { type: ['array', 'null'], items: string }, image_alts: array(string),
+    like_count: integer, comment_count: integer,
+  }),
+  errors: [404],
+  note: '互动计数与列表同口径，评论只计已通过的记录。图片说明按 images 的顺序排列。按发布回执查看原文时用匿名请求复核，不能沿用列表里的旧内容。',
+});
 add('POST /moments', { data: id, body: object(moment, ['content']), errors: [400], note: '默认 visibility 为 public。' });
 add('PUT /moments/{id}', { data: id, body: object(moment, []), errors: [400, 404] });
 add('DELETE /moments/{id}', { data: none, errors: [400, 404] });

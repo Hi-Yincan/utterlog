@@ -7,8 +7,8 @@ import { findOperation, library } from '../src/server/author';
 import { preview, publish } from '../src/server/author-publication';
 import { getPicture, mediaList, publicPhoto, receivePicture } from '../src/server/author-pictures';
 import { createPost, updatePost } from '../src/backend/services/posts';
-import { getPostById } from '../src/backend/public-read';
-import { getMoment } from '../src/backend/services/moments';
+import { getPostById, listMoments } from '../src/backend/public-read';
+import { deleteMoment, getMoment } from '../src/backend/services/moments';
 import { table } from '../src/backend/config';
 import { sql } from '../src/backend/db/client';
 import { linkedPictures, preparePhoto } from '../src/backend/author/pictures';
@@ -96,6 +96,25 @@ integration('作者端确认、发布与私有图片',()=>{
       if(limit===undefined)delete process.env.AUTHOR_MEDIA_MIB;
       else process.env.AUTHOR_MEDIA_MIB=limit;
     }
+  });
+  test('从回执单独读到的说说和列表使用同一互动计数，只统计已通过的评论', async () => {
+    const [created] = await sql.unsafe(`insert into ${table('moments')} (author_id, content, visibility, is_pinned)
+      values ($1, $2, 'public', true) returning id`, [me.userId, uuid()]);
+    const id = Number(created.id);
+    await sql.unsafe(`insert into ${table('moment_likes')} (moment_id, visitor_token)
+      values ($1, $2), ($1, $3)`, [id, uuid(), uuid()]);
+    await sql.unsafe(`insert into ${table('moment_comments')} (moment_id,author_name,content,status,created_at)
+      select $1, '读者', '坐在窗边', status, 1 from unnest(array['pending','approved','spam','trash']) as status`, [id]);
+    const moment = await getMoment(id);
+    expect(moment).toMatchObject({ id, like_count: 2, comment_count: 1 });
+    const list = await listMoments({ perPage: 50 });
+    expect(list.data.moments.find(row => row.id === id)).toMatchObject({ id, like_count: 2, comment_count: 1 });
+    await sql.unsafe(`update ${table('moments')} set visibility='private' where id=$1`, [id]);
+    expect(await getMoment(id)).toBeNull();
+    expect(await getMoment(id, true)).toMatchObject({ id, visibility: 'private' });
+    await deleteMoment(id);
+    expect(await getMoment(id, true)).toBeNull();
+    await expect(deleteMoment(id)).rejects.toMatchObject({ status: 404 });
   });
   test('有图说说断线后按原键核对，确认只生效一次。切回私密立刻收回读取',async()=>{
     const pic=uuid(),id=uuid(),key=uuid();

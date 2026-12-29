@@ -2,6 +2,7 @@ import { insertAuthorReply } from './author-replies';
 import { sql } from '../db/client';
 import { runnerOne, type QueryRunner } from '../db/runner';
 import { pageMeta } from '../pagination';
+import { MOMENT_COUNTS } from '../public-moment-fields';
 import { config, table } from '../config';
 import { exec, many, nowUnix, one } from '../db/helpers';
 import { optionValue, saveOption } from '../db/options';
@@ -65,9 +66,11 @@ async function mergeMomentTag(mood: unknown) {
 
 export async function getMoment(id: number, authed = false) {
   if (!Number.isInteger(id) || id <= 0) return null;
-  const row = await one<Record<string, unknown>>(`select * from ${table('moments')} where id = $1`, [id]);
-  if (!row || (!authed && row.visibility !== 'public')) return null;
-  return row;
+  return one<Record<string, unknown>>(
+    `select m.*, ${MOMENT_COUNTS}
+     from ${table('moments')} m where m.id = $1${authed ? '' : " and m.visibility = 'public'"}`,
+    [id],
+  );
 }
 
 /** Parent writes are shared with the transactional author workspace. Tag side effects stay outside. */
@@ -112,8 +115,8 @@ export async function updateMoment(id: number, body: Record<string, unknown>) {
 
 export async function deleteMoment(id: number) {
   if (!Number.isInteger(id) || id <= 0) throw new MomentServiceError(400, '无效的说说 ID');
-  if (!await getMoment(id, true)) throw new MomentServiceError(404, '说说不存在');
-  await exec(`delete from ${table('moments')} where id = $1`, [id]);
+  const removed = await one<{ id: number }>(`delete from ${table('moments')} where id = $1 returning id`, [id]);
+  if (!removed) throw new MomentServiceError(404, '说说不存在');
 }
 
 export async function toggleMomentLike(id: number, visitorToken: string, ip = '') {

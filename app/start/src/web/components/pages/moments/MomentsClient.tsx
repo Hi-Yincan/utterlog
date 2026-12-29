@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, useRef, memo } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState, useRef, memo } from 'react';
 import { momentsApi, mediaApi, geoApi } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import { useThemeContext } from '@/lib/theme-context';
@@ -12,18 +12,12 @@ import LoadError from '@/components/blog/LoadError';
 import Lightbox from '@/components/blog/Lightbox';
 import ResilientImage from '@/components/blog/ResilientImage';
 import { useFocusTrap } from '@/components/ui/Modal';
+import { initialFeed, momentFeed, momentIdFromHash, visibleMoments } from './receipt';
 import { MomentCommentRow, MomentReplyCard } from './MomentComments';
 import { ShanYingRecentHeatmap } from '@/themes/ShanYing/shanying-shared';
 import toast from 'react-hot-toast';
 
-const MOMENTS_CACHE_TTL = 60_000;
 const DEFAULT_TAGS = ['随想', '技术', '生活', '阅读'];
-
-let momentsPageCache: {
-  moments: any[];
-  tags: string[];
-  fetchedAt: number;
-} | null = null;
 
 function parseImages(m: any): string[] {
   if (!m.images) return [];
@@ -157,7 +151,7 @@ type MomentCardProps = {
   onLike: (event: React.MouseEvent<HTMLButtonElement>, moment: any) => void;
   onToggleComments: (event: React.MouseEvent, moment: any, index: number) => void;
   onOpenComment: (event: React.MouseEvent | undefined, momentId: number, target?: any) => void;
-  onOpenLightbox: (imgs: string[], index: number, originRect: DOMRect | null) => void;
+  onOpenLightbox: (imgs: string[], index: number, originRect: DOMRect | null, alts?: string[]) => void;
 };
 
 /**
@@ -267,7 +261,7 @@ const MomentCard = memo(function MomentCard({
                 aria-label={moment.image_alts?.[idx] || `查看第 ${idx + 1} 张图片`}
                 onClick={(event) => {
                   event.stopPropagation();
-                  onOpenLightbox(imgs, idx, event.currentTarget.getBoundingClientRect());
+                  onOpenLightbox(imgs, idx, event.currentTarget.getBoundingClientRect(), moment.image_alts);
                 }}
                 style={{ display: 'block', width: '100%', padding: 0, border: 0, background: 'transparent', cursor: canPreview ? 'zoom-in' : 'default' }}
               >
@@ -357,15 +351,15 @@ export default function MomentsPage({
   initialLoaded = false,
   initialMoments = [],
   initialTags = [],
-  initialFetchedAt = 0,
   initialComposerOpen = false,
 }: MomentsPageProps) {
   const { timeZone, theme } = useThemeContext();
-  const cachedMoments = momentsPageCache && Date.now() - momentsPageCache.fetchedAt < MOMENTS_CACHE_TTL ? momentsPageCache : null;
-  const seededMoments = cachedMoments?.moments || initialMoments;
-  const seededTags = cachedMoments?.tags?.length ? cachedMoments.tags : (initialTags.length ? initialTags : DEFAULT_TAGS);
-  const [moments, setMoments] = useState<any[]>(seededMoments);
-  const [loading, setLoading] = useState(!cachedMoments && !initialLoaded);
+  // The route already supplies the first page. A module-level copy can survive
+  // a change of identity or reintroduce a withdrawn item on the next visit.
+  const [feed, dispatch] = useReducer(momentFeed, initialMoments, initialFeed);
+  const moments = useMemo(() => visibleMoments(feed), [feed]);
+  const listRequest = useRef(0);
+  const [loading, setLoading] = useState(!initialLoaded);
   const [loadFailed, setLoadFailed] = useState(false);
   const [showComposer, setShowComposer] = useState(Boolean(initialComposerOpen));
   const [content, setContent] = useState('');
@@ -481,8 +475,10 @@ export default function MomentsPage({
       void loadMomentComments(momentId);
       // 只有已通过的评论才计数 —— 否则刷新一次数字又掉回去。
       if (status === 'approved') {
-        setMoments((prev) => prev.map((x: any) => Number(x.id) === momentId
-          ? { ...x, comment_count: Number(x.comment_count || 0) + 1 } : x));
+        dispatch({
+          type: 'update', id: momentId,
+          change: item => ({ ...item, comment_count: Number(item.comment_count || 0) + 1 }),
+        });
       }
     } catch (err: any) {
       setCommentFormError(err?.response?.data?.error?.message || '评论失败，请稍后再试');
@@ -507,7 +503,7 @@ export default function MomentsPage({
   }, [commentModal]);
 
   const source = '网页'; // Auto-detected: 网页 for web, Telegram for bot
-  const [tags, setTags] = useState<string[]>(seededTags);
+  const [tags, setTags] = useState<string[]>(initialTags.length ? initialTags : DEFAULT_TAGS);
   const [filterTag, setFilterTag] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -576,15 +572,7 @@ export default function MomentsPage({
   }, [moments, timeZone]);
 
   useEffect(() => {
-    if (!momentsPageCache && initialLoaded) {
-      momentsPageCache = {
-        moments: initialMoments,
-        tags: initialTags.length ? initialTags : tags,
-        fetchedAt: initialFetchedAt || Date.now(),
-      };
-    }
-    const hasFreshCache = momentsPageCache && Date.now() - momentsPageCache.fetchedAt < MOMENTS_CACHE_TTL;
-    fetchMoments({ silent: Boolean(hasFreshCache || initialLoaded) });
+    void fetchMoments({ silent: initialLoaded });
     fetchTags();
     // 窗口内卡片由内容区网格排版，浏览器宽度不代表可用宽度。
     if (isMacWindow) return;
@@ -675,21 +663,18 @@ export default function MomentsPage({
   }, [showComposer]);
 
   const fetchMoments = async (opts?: { silent?: boolean }) => {
+    const request = ++listRequest.current;
     if (!opts?.silent) setLoading(true);
     setLoadFailed(false);
     try {
-      const r: any = await momentsApi.list({ per_page: 50 });
-      const nextMoments = r.data || [];
-      setMoments(nextMoments);
-      momentsPageCache = {
-        moments: nextMoments,
-        tags,
-        fetchedAt: Date.now(),
-      };
+      const r = await momentsApi.list({ per_page: 50, visibility: 'public' });
+      if (request !== listRequest.current) return;
+      if (!Array.isArray(r.data)) throw Error();
+      dispatch({ type: 'list', page: r.data });
     } catch {
-      if (!opts?.silent) setLoadFailed(true);
+      if (request === listRequest.current && !opts?.silent) setLoadFailed(true);
     } finally {
-      if (!opts?.silent) setLoading(false);
+      if (request === listRequest.current) setLoading(false);
     }
   };
 
@@ -704,7 +689,6 @@ export default function MomentsPage({
         : [];
       if (list.length > 0) {
         setTags(list);
-        if (momentsPageCache) momentsPageCache = { ...momentsPageCache, tags: list };
       }
     } catch {}
   };
@@ -769,11 +753,10 @@ export default function MomentsPage({
     try {
       const response: any = await momentsApi.toggleLike(id);
       const result = response?.data || response;
-      const update = (items: any[]) => items.map((item) => item.id === id
-        ? { ...item, liked: Boolean(result.liked), like_count: Number(result.like_count || 0) }
-        : item);
-      setMoments(update);
-      if (momentsPageCache) momentsPageCache = { ...momentsPageCache, moments: update(momentsPageCache.moments) };
+      dispatch({
+        type: 'update', id,
+        change: item => ({ ...item, liked: Boolean(result.liked), like_count: Number(result.like_count || 0) }),
+      });
     } catch {
       toast.error('点赞失败，请稍后再试');
     } finally {
@@ -833,12 +816,12 @@ export default function MomentsPage({
     );
   };
 
-  const openLightbox = useCallback((imgs: string[], index: number, originRect: DOMRect | null) => {
+  const openLightbox = useCallback((imgs: string[], index: number, originRect: DOMRect | null, alts?: string[]) => {
     // Honour Settings → 图片处理 → 启用灯箱; ImageEffects.tsx writes
     // data-img-lightbox on <html> so we can early-return when admin
     // has the toggle off.
     if (document.documentElement.dataset.imgLightbox === '0') return;
-    const list = imgs.map((src) => ({ src, alt: '' }));
+    const list = imgs.map((src, i) => ({ src, alt: alts?.[i] || '' }));
     setLightbox({ list, index, originRect });
   }, []);
 
@@ -848,55 +831,67 @@ export default function MomentsPage({
     setFilterTag((prev) => prev === tag ? null : tag);
   }, []);
 
-  // A receipt may point beyond the newest 50 items. Revalidate the target anonymously
-  // even if a stale list or an authenticated desktop tab already has a copy.
-  const [anchorMessage,setAnchorMessage]=useState('');
-  const [anchor,setAnchor]=useState(0);
-  useEffect(()=>{
-    if (loading) return;
-    let controller:AbortController | undefined;
-    const locate=()=>{
+  // Ignore the desktop login when checking the reader link. A changed hash
+  // cancels the previous read, even if the next link refers to the same ID.
+  const [retry, setRetry] = useState(0);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const anchor = feed.target?.status === 'ready' ? feed.target.id : null;
+  useEffect(() => {
+    let controller: AbortController | undefined;
+    const locate = async () => {
       controller?.abort();
-      setAnchor(0);
-      setAnchorMessage('');
-      const id=Number(/^#moment-([1-9]\d{0,9})$/.exec(window.location.hash)?.[1]);
-      if(!Number.isSafeInteger(id) || !id) return;
-      controller=new AbortController();
-      const {signal}=controller;
-      void fetch(`/api/v1/moments/${id}`,{credentials:'omit',cache:'no-store',signal})
-        .then(async response=>{
-          if(!response.ok) throw Error();
-          const {data}=await response.json();
-          if (signal.aborted) return;
-          if(Number(data?.id)!==id || data.visibility!=='public') throw Error();
+      const id = momentIdFromHash(window.location.hash);
+      dispatch({ type: 'locate', id });
+      if (!id) return;
+      const request = new AbortController();
+      controller = request;
+      const { signal } = request;
+      const timer = window.setTimeout(() => {
+        if (!signal.aborted) {
+          request.abort();
+          dispatch({ type: 'resolve', id, item: null });
+        }
+      }, 15_000);
+      try {
+        const response = await fetch(`/api/v1/moments/${id}`, {
+          credentials: 'omit', cache: 'no-store', redirect: 'error', signal,
+        });
+        if (!response.ok) throw Error();
+        const { data } = await response.json();
+        if (signal.aborted) return;
+        if (Number(data?.id) === id && data.visibility === 'public') {
           setFilterTag(null);
           setFilterMonth(null);
           setFilterYear(null);
-          setMoments(items=>{
-            const current=items.find(m=>Number(m.id)===id);
-            if(!current) return [data,...items];
-            return items.map(m=>Number(m.id)===id ? {...m,...data} : m);
-          });
-          setAnchor(id);
-        }).catch(()=>{
-          if(signal.aborted) return;
-          setMoments(items=>items.filter(m=>Number(m.id)!==id));
-          setAnchorMessage('暂时无法打开这条说说，可能已设为私密或移除。');
-        });
+        }
+        dispatch({ type: 'resolve', id, item: data });
+      } catch {
+        if (!signal.aborted) dispatch({ type: 'resolve', id, item: null });
+      } finally {
+        window.clearTimeout(timer);
+      }
     };
-    locate();
-    window.addEventListener('hashchange',locate);
-    return ()=>{controller?.abort();window.removeEventListener('hashchange',locate);};
-  },[loading]);
-  useEffect(()=>{
-    if(!anchor) return;
-    const frame=window.requestAnimationFrame(()=>{
-      const card=document.getElementById('moment-'+anchor);
-      card?.focus({preventScroll:true});
-      card?.scrollIntoView({block:'center',behavior:'instant'});
+    void locate();
+    window.addEventListener('hashchange', locate);
+    return () => {
+      controller?.abort();
+      window.removeEventListener('hashchange', locate);
+    };
+  }, [retry]);
+  useEffect(() => {
+    if (feed.target?.status === 'unavailable' && document.activeElement === document.body) {
+      retryButton.current?.focus();
+    }
+  }, [feed.target]);
+  useEffect(() => {
+    if (!anchor) return;
+    const frame = window.requestAnimationFrame(() => {
+      const card = document.getElementById('moment-' + anchor);
+      card?.focus({ preventScroll: true });
+      card?.scrollIntoView({ block: 'center', behavior: 'instant' });
     });
-    return ()=>window.cancelAnimationFrame(frame);
-  },[anchor]);
+    return () => window.cancelAnimationFrame(frame);
+  }, [anchor]);
 
   // 筛选后的列表：只有筛选条件或数据变了才重算
   const filteredMoments = useMemo(() => {
@@ -1169,15 +1164,25 @@ export default function MomentsPage({
       )}
 
       <div style={{ padding: theme.name === 'ShanYing' ? '24px 0 120px' : isMacWindow ? 0 : isMobile ? '24px 16px 120px' : '32px 32px 120px' }}>
-      {anchorMessage && <p role="status">{anchorMessage}</p>}
-      {loading ? (
+      {feed.target?.status === 'pending' && <p role="status">正在核对这条说说…</p>}
+      {feed.target?.status === 'unavailable' && (
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0 4px', marginBottom: 12 }}>
+          <span id="moment-unavailable" role="status">暂时无法打开这条说说，可能已设为私密或移除。</span>
+          <button type="button" ref={retryButton} className="mac-inline-link"
+            style={{ minHeight: 44, paddingInline: 6 }} aria-describedby="moment-unavailable"
+            onClick={() => setRetry(value => value + 1)}>
+            重试打开
+          </button>
+        </div>
+      )}
+      {loading && !anchor ? (
         <div style={{ textAlign: 'center', padding: '80px 0' }}>
           <p style={{ fontSize: '13px', color: 'var(--community-muted, #999)' }}>加载中…</p>
         </div>
-      ) : loadFailed ? (
+      ) : loadFailed && !anchor ? (
         <LoadError label="说说" onRetry={() => fetchMoments()} />
       ) : moments.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '80px 0' }}>
+        !feed.target && <div style={{ textAlign: 'center', padding: '80px 0' }}>
           <p style={{ fontSize: '15px', color: 'var(--community-muted, #999)' }}>暂无说说</p>
         </div>
       ) : (

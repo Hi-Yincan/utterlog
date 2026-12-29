@@ -14,6 +14,7 @@ interface MomentData {
   id: number;
   content?: string;
   images?: string[] | string | null;
+  image_alts?: string[] | null;
   location?: string | null;
   mood?: string | null;
   source?: string | null;
@@ -80,7 +81,7 @@ export default function MomentEmbed({ id }: MomentEmbedProps) {
       .then((res: any) => {
         if (cancelled) return;
         const data = res?.data || null;
-        if (!data || data.visibility === 'private') {
+        if (Number(data?.id) !== numericId || data.visibility !== 'public') {
           setStatus('missing');
           return;
         }
@@ -138,7 +139,7 @@ export default function MomentEmbed({ id }: MomentEmbedProps) {
       {images.length > 0 && (
         <div className={`utter-moment-embed__images utter-moment-embed__images--${Math.min(images.length, 4)}`}>
           {images.slice(0, 4).map((src, index) => (
-            <ResilientImage key={`${src}-${index}`} src={src} alt="" loading="lazy" />
+            <ResilientImage key={`${src}-${index}`} src={src} alt={moment.image_alts?.[index] || ''} loading="lazy" />
           ))}
           {images.length > 4 && <span className="utter-moment-embed__more">+{images.length - 4}</span>}
         </div>

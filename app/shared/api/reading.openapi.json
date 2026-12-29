@@ -1102,6 +1102,7 @@
                       "id": 1,
                       "content": "等一班慢车。#旅行",
                       "images": [],
+                      "image_alts": [],
                       "created_at": 1781231400,
                       "is_pinned": false,
                       "like_count": 0,
@@ -1651,6 +1652,13 @@
             },
             "description": "配图地址列表"
           },
+          "image_alts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "配图说明，顺序与 images 一致。旧图片可能没有说明"
+          },
           "created_at": {
             "type": [
               "integer",
@@ -1671,7 +1679,7 @@
           },
           "comment_count": {
             "type": "integer",
-            "description": "说说评论数"
+            "description": "已通过的说说评论数"
           },
           "liked": {
             "type": "boolean",

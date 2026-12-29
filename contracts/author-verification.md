@@ -29,6 +29,7 @@
 | 设备入口 | 从客户端的 `#devices` 入口打开，设备列表位于站点页首屏。离开再进入站点时恢复统计在前的普通顺序。隔离浏览器中完成一次验证后不兑换，90 秒后回调按钮消失，页面提示授权到期 |
 | 跨端 HTTP | [Bun 联调入口](../app/start/test/author-flutter.integration.test.ts)通过回环端口启动编译后的作者 API。[Dart 客户端](../app/author/tool/check_loopback.dart)完成测试授权、私有图片、跨设备版本冲突、预览和确认、评论与退出。临时账号经标准输入传入。断网与未知响应另由可控传输测试覆盖 |
 | 评论回执 | 在 iPhone 16 Pro 模拟器打开虚构作者的文章评论。暂存后取消确认，返回列表重开并提交。临时数据库中只新增一条回复，另一条同编号的说说评论仍待审，未申请邮件。复核时发现原生页在操作后仍显示「待审」。[客户端回归](../app/author/test/online_test.dart)检查状态按回执更新且无通知时明确说明。[网页测试](../app/start/test/author-replies.test.ts)和[原生状态测试](../app/author/test/reply_test.dart)另核对过期查询、识别不匹配的回执、旧版待查记录和本机清理失败 |
+| 说说原文 | 在隔离站放入 54 条说说，延迟列表或详情。修复前，较早的目标先出现后消失，另一次已核对不可用的目标被旧列表放回。修复后复测，当前原文仅一张卡片，图片放大后保留说明。中断上一次核对并切换链接时旧条目保持隐藏。320 × 568 视口内重试按钮为 76 × 44 CSS 像素，按回车重试后仍有焦点。另测[返回顺序](../app/start/test/moment-receipt.test.ts)和[互动计数](../app/start/test/author-publish.integration.test.ts) |
 | 备份和回退 | [恢复集成用例](../app/start/test/backup-restore.integration.test.ts)验证稿件、图片、回执和关联记录，恢复后清除会话、授权码、刷新凭据及不应重放的通知 |
 
 ## 手机网页首屏

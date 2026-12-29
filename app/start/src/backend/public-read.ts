@@ -3,6 +3,7 @@ import { readFootprints, type FootprintFilters } from './services/footprint-stor
 import type { ContentResource } from '../../../shared/api/domains';
 import { createHash } from 'node:crypto';
 import { table } from './config';
+import { MOMENT_COUNTS } from './public-moment-fields';
 import { pageResult } from './pagination';
 import {
   DETAIL_POST_COLUMNS,
@@ -1194,9 +1195,7 @@ export async function listMoments(params: { page?: number; perPage?: number; aut
     params.signal,
   ).catch(() => null);
   const rows = await many<Record<string, unknown>>(
-    `select m.*,
-       (select count(*)::integer from ${table('moment_likes')} ml where ml.moment_id = m.id) as like_count,
-       (select count(*)::integer from ${table('moment_comments')} mc where mc.moment_id = m.id and mc.status = 'approved') as comment_count,
+    `select m.*, ${MOMENT_COUNTS},
        case when $${visitorParam} = '' then false else exists (
          select 1 from ${table('moment_likes')} ml where ml.moment_id = m.id and ml.visitor_token = $${visitorParam}
        ) end as liked

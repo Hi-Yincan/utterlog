@@ -92,6 +92,8 @@
 4. 只有作者再次确认，才在同一设备调用 `POST /author/documents/{documentId}/publish`。发送 `confirmation`、原版本和独立的 `Idempotency-Key`。五分钟过期。修改内容、来源、站点设置或重新发起预览时需重新确认。完整后台的管理员 JWT 不可代发。手机入口只执行博客内发布，不额外向外部聊天服务推送。
 5. 成功收到 `url` 和新的修订号。按 `GET /author/operations/{key}` 核对丢失的响应。未知结果禁止换新键重发。可原样重试。冲突时读取工作副本和原文，保留本机修改，可复制或另存。明确选择 `reload` 并指定原文版本才放弃修改。
 
+说说回执定位到 `/moments#moment-编号`。公开页以匿名身份重新读取 `GET /moments/{id}`，包括不在首页最近 50 条里的说说。核对失败时隐藏旧卡片并允许重试。刷新列表、原文返回、切换片段可按不同顺序发生。当前页面以已核实的单条正文和图片为准，列表可补充读者点赞状态。详情和列表都统计已通过的评论。已经发到读者设备或代理缓存的内容无法远程抹除。
+
 ### 图片边界
 
 仅接受 JPEG、PNG、WebP 和能解码的静态 HEIC/HEIF，原稿不超过 16 MiB 和 5000 万像素。按方向处理并缩到长边 2560 像素内，输出不超过 4 MiB 的无 EXIF WebP。原始字节仅用于内存解码和校验。部署前按 [Sharp 输出规则](https://sharp.pixelplumbing.com/api-output/) 与 [文件上传防护建议](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html) 核对解码器、请求体限制和存储容量。

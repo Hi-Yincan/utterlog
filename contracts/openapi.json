@@ -22309,6 +22309,7 @@
                       "id": 1,
                       "content": "等一班慢车。#旅行",
                       "images": [],
+                      "image_alts": [],
                       "created_at": 1781231400,
                       "is_pinned": false,
                       "like_count": 0,
@@ -22521,7 +22522,7 @@
           "评论与说说"
         ],
         "summary": "说说详情",
-        "description": "匿名可用。管理员的可见范围或返回字段有差异。",
+        "description": "匿名可用。管理员的可见范围或返回字段有差异。互动计数与列表同口径，评论只计已通过的记录。图片说明按 images 的顺序排列。按发布回执查看原文时用匿名请求复核，不能沿用列表里的旧内容。",
         "security": [
           {},
           {
@@ -22570,12 +22571,41 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "created_at": {
+                          "type": "integer"
+                        },
+                        "images": {
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "image_alts": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "like_count": {
+                          "type": "integer"
+                        },
+                        "comment_count": {
+                          "type": "integer"
                         }
                       },
                       "required": [
                         "id",
                         "content",
-                        "visibility"
+                        "visibility",
+                        "created_at",
+                        "images",
+                        "image_alts",
+                        "like_count",
+                        "comment_count"
                       ]
                     },
                     "meta": {
@@ -34443,6 +34473,13 @@
             },
             "description": "配图地址列表"
           },
+          "image_alts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "配图说明，顺序与 images 一致。旧图片可能没有说明"
+          },
           "created_at": {
             "type": [
               "integer",
@@ -34463,7 +34500,7 @@
           },
           "comment_count": {
             "type": "integer",
-            "description": "说说评论数"
+            "description": "已通过的说说评论数"
           },
           "liked": {
             "type": "boolean",

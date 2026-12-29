@@ -48,10 +48,11 @@ const schemas = {
     id: field(integer, '说说 ID'),
     content: field(string, '说说正文'),
     images: field({ type: ['array', 'null'], items: string }, '配图地址列表'),
+    image_alts: field(array(string), '配图说明，顺序与 images 一致。旧图片可能没有说明'),
     created_at: createdAt,
     is_pinned: field(nullable('boolean'), '是否置顶'),
     like_count: field(integer, '点赞数'),
-    comment_count: field(integer, '说说评论数'),
+    comment_count: field(integer, '已通过的说说评论数'),
     liked: field(boolean, '当前访问者是否已点赞'),
   }, ['id', 'content', 'created_at', 'like_count', 'comment_count']),
   Topic: object({
@@ -147,7 +148,7 @@ const reads: Read[] = [
     group: '说说', path: '/moments', operationId: 'listMoments', summary: '公开说说',
     description: '先显示置顶的说说，其余按创建时间从新到旧排列。created_at 是以秒为单位的 Unix 时间戳。',
     parameters: query(pageQuery, paging), data: array(ref('Moment')), pagination: 'page',
-    sample: [{ id: 1, content: '等一班慢车。#旅行', images: [], created_at: 1781231400, is_pinned: false,
+    sample: [{ id: 1, content: '等一班慢车。#旅行', images: [], image_alts: [], created_at: 1781231400, is_pinned: false,
       like_count: 0, comment_count: 0, liked: false }],
   },
   {

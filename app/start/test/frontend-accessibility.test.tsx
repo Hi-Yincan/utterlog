@@ -148,7 +148,7 @@ describe('div 当按钮的地方换成了真按钮', () => {
   test('说说里的每张图片可用键盘预览，并尊重关闭灯箱的设置', async () => {
     const Moments = (await import('../src/web/components/pages/moments/MomentsClient')).default;
     const { ThemeProvider } = await import('../src/web/lib/theme-context');
-    const moments = [{ id: 1, created_at: 1, images: ['/a.jpg', '/b.jpg'] }];
+    const moments = [{ id: 1, created_at: 1, images: ['/a.jpg', '/b.jpg'], image_alts: ['', '窗前的树'] }];
     const render = (lightbox: boolean) => {
       const ctx: any = { theme: { name: 'MacOSWindow' }, timeZone: 'UTC', options: { image_lightbox: String(lightbox) } };
       return renderToString(
@@ -159,7 +159,8 @@ describe('div 当按钮的地方换成了真按钮', () => {
     expect(enabled).toContain('aria-label="按时间筛选"');
     expect(enabled).toContain('aria-label="按标签筛选"');
     expect(enabled).toContain('aria-label="查看第 1 张图片"');
-    expect(enabled).toContain('aria-label="查看第 2 张图片"');
+    expect(enabled).toContain('aria-label="窗前的树"');
+    expect(enabled).toContain('alt="窗前的树"');
     expect(enabled).not.toMatch(/<button [^>]*class="moment-photo"[^>]*disabled/);
     expect(render(false).match(/<button [^>]*class="moment-photo"[^>]*disabled/g)).toHaveLength(2);
   });
