@@ -28,6 +28,7 @@ class _Station {
   }
 
   bool revoked = false;
+  bool offline = false;
   bool missing = false;
   Json? last;
   final comment = <String, dynamic>{
@@ -58,6 +59,7 @@ class _Station {
     expect(r.url.origin, issuer.origin);
     expect(r.headers['Authorization'], isNotNull);
     if (revoked) return error(401, 'SESSION_EXPIRED');
+    if (offline) throw const Problem.network();
     final path = r.url.pathSegments.skip(3).toList();
     if (review != null &&
         ['runs', 'operations', 'documents'].contains(path.first)) {
@@ -102,6 +104,32 @@ class _Station {
             'id': device,
           },
         ]);
+      case 'media':
+        if (path.length == 2) {
+          expect(path[1], docId);
+          return http.Response.bytes(
+            base64Decode(
+              'UklGRi4AAABXRUJQVlA4ICIAAABQAQCdASoIAAYAAUAmJYgABDOAAP71uB//xb9o/vbYgAAA',
+            ),
+            200,
+            headers: {'content-type': 'image/webp'},
+          );
+        }
+        return ok({
+          'more': false,
+          'items': [
+            {
+              'id': docId,
+              'url': '/api/v1/pictures/$docId',
+              'origin': 'author',
+              'title': '窗外的海',
+              'size': 3755,
+              'width': 1280,
+              'height': 825,
+              'createdAt': nowSeconds,
+            },
+          ],
+        });
       case 'categories':
         return ok([
           {'id': 1, 'name': '旅行'},
@@ -364,6 +392,40 @@ void main() {
     await expectPage(t, key('nav-4'));
     await nav(t, 4);
     await expectPage(t, find.text('浏览 280 次'));
+    expect(find.textContaining('上次同步'), findsOneWidget);
+    server.offline = true;
+    await tap(t, find.byTooltip('刷新站点'));
+    await expectPage(t, find.textContaining('以下为上次读取的结果'));
+    expect(find.text('浏览 280 次'), findsOneWidget);
+    expect(find.textContaining('上次同步'), findsOneWidget);
+    await finish(t);
+  });
+  testWidgets('站点媒体库可以独立查看详情，不会新建稿件或附上图片', (t) async {
+    await open(t);
+    await nav(t, 4);
+    await expectPage(t, find.text('浏览 280 次'));
+    await t.scrollUntilVisible(
+      find.text('媒体库'),
+      270,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tap(t, find.text('媒体库'));
+    await expectPage(t, find.text('窗外的海'));
+    await tap(t, find.text('窗外的海'));
+    await expectPage(t, find.textContaining('1280 × 825'));
+    await pumpUntil(
+      t,
+      () => t
+          .widgetList<RawImage>(find.byType(RawImage))
+          .any((item) => item.image != null),
+    );
+    expect(find.text('重新载入'), findsNothing);
+    await tap(t, find.text('返回媒体库'));
+    await expectPage(t, find.byTooltip('返回站点'));
+    await tap(t, find.byTooltip('返回站点'));
+    await expectPage(t, key('nav-4'));
+    expect(server.writes, isEmpty);
+    expect(t.widget<Desk>(find.byType(Desk)).shelf.drafts, isEmpty);
     await finish(t);
   });
   testWidgets('设备被撤销时遮挡后台，清空浮层并保留本机副本', (t) async {

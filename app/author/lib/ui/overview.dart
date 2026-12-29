@@ -17,7 +17,6 @@ class Overview extends StatefulWidget {
 
 class _OverviewState extends State<Overview> {
   List<LibraryItem> drafts = [], published = [];
-  Json? summary;
   bool loading = false;
   String? failure;
   int epoch = 0;
@@ -46,7 +45,7 @@ class _OverviewState extends State<Overview> {
     });
     try {
       final data = await Future.wait([
-        shelf.api.call(Endpoint.overview),
+        shelf.reports.refresh(),
         shelf.api.call(Endpoint.documents, query: {'status': 'draft'}),
         shelf.api.call(Endpoint.documents, query: {'status': 'published'}),
       ]);
@@ -58,7 +57,6 @@ class _OverviewState extends State<Overview> {
           .map(LibraryItem.read)
           .toList();
       setState(() {
-        summary = object(data[0]);
         drafts = recent;
         published = originals;
       });
@@ -80,6 +78,7 @@ class _OverviewState extends State<Overview> {
       offline: local || failure != null,
     );
     final latest = recent.firstOrNull;
+    final summary = local ? null : shelf.reports.cached;
     final pending = summary?['pending'] as int?;
     final deferred = summary?['deferred'] as int?;
     final now = DateTime.now();
@@ -109,6 +108,11 @@ class _OverviewState extends State<Overview> {
           Caption(work.message!, retry: work.refresh, action: '知道了'),
         if (failure != null)
           Caption('${failure!} 当前显示本机或上次读取的内容。', bad: true, retry: _load),
+        if (summary != null && failure != null)
+          Text(
+            '上次同步  ${dateText(summary['asOf'], time: true)}',
+            style: context.minor,
+          ),
         GroupTitle(
           '继续写',
           trailing: TextButton(

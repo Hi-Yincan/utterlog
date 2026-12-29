@@ -82,7 +82,6 @@ Future<void> run() async {
   final a = await device('ios');
   for (final point in [
     Endpoint.devices,
-    Endpoint.overview,
     Endpoint.categories,
     Endpoint.documents,
     Endpoint.media,
@@ -98,6 +97,13 @@ Future<void> run() async {
     );
     check(value is List || value is Json, point.name);
   }
+  final report = await a.reports.refresh();
+  check(
+    report['days'].length == 7 &&
+        report['asOf'] > 0 &&
+        a.reports.cached == report,
+    'seven-day overview',
+  );
   final writer = Writer(a, Draft.fresh('post'));
   final full =
       '正文 **试写** [链接](https://example.test)。\n\n${'风停了，钟声很远。\n\n' * 350}末尾 [^a]\n\n[^a]: 风';

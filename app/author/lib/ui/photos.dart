@@ -168,8 +168,9 @@ class _PhotoManagerState extends State<PhotoManager> {
   }
 
   Future<void> _library() async {
-    final picked = await Navigator.of(context)
-        .push<Photo>(MaterialPageRoute(builder: (_) => _Media(w.shelf)));
+    final picked = await Navigator.of(context).push<Photo>(
+      MaterialPageRoute(builder: (_) => MediaLibrary(w.shelf, pick: true)),
+    );
     if (!mounted || picked == null) return;
     if (photos.any((p) => p.url == picked.url)) {
       throw const Problem('这张照片已在文稿中。');
@@ -309,14 +310,15 @@ class _PhotoManagerState extends State<PhotoManager> {
   }
 }
 
-class _Media extends StatefulWidget {
-  const _Media(this.shelf);
+class MediaLibrary extends StatefulWidget {
+  const MediaLibrary(this.shelf, {super.key, this.pick = false});
   final Shelf shelf;
+  final bool pick;
   @override
-  State<_Media> createState() => _MediaState();
+  State<MediaLibrary> createState() => _MediaState();
 }
 
-class _MediaState extends State<_Media> {
+class _MediaState extends State<MediaLibrary> {
   int page = 0;
   bool loading = false, more = false;
   String? error;
@@ -340,14 +342,64 @@ class _MediaState extends State<_Media> {
         ),
       );
       if (!mounted) return;
-      rows.addAll(objects(data['items']));
+      final next = objects(data['items']);
+      for (final row in next) {
+        string(row['title']);
+        final url = string(row['url']);
+        final origin = string(row['origin']);
+        if (!(origin == 'author' && Photo(url).privateId != null ||
+            origin == 'library' && url.startsWith('/uploads/'))) {
+          throw const Problem.invalid();
+        }
+        for (final key in ['size', 'width', 'height']) {
+          number(row[key]);
+        }
+      }
       more = flag(data['more']);
+      final known = rows.map((r) => r['url']).toSet();
+      rows.addAll(next.where((r) => known.add(r['url'])));
       page++;
     } catch (e) {
       error = explain(e);
     } finally {
       if (mounted) setState(() => loading = false);
     }
+  }
+
+  void _inspect(Json row) {
+    panel<void>(
+      context,
+      '图片详情',
+      (ctx) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * .46,
+            ),
+            child: Picture(widget.shelf, Photo(row['url'], alt: row['title'])),
+          ),
+          const SizedBox(height: 14),
+          Text(row['title'], style: ctx.titleFace(19)),
+          const SizedBox(height: 6),
+          Text(
+            [
+              row['origin'] == 'author' ? '本人工作区' : '站点图片',
+              if (row['width'] > 0 && row['height'] > 0)
+                '${row['width']} × ${row['height']}',
+              byteText(row['size']),
+            ].join(' · '),
+            style: ctx.minor,
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('返回媒体库'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -358,7 +410,7 @@ class _MediaState extends State<_Media> {
           Bar(
             '媒体库',
             leading: Tool(
-              '返回图片',
+              widget.pick ? '返回图片' : '返回站点',
               Icons.arrow_back,
               () => Navigator.pop(context),
             ),
@@ -367,7 +419,10 @@ class _MediaState extends State<_Media> {
             child: ColumnPage([
               if (error != null) Caption(error!, bad: true, retry: _load),
               if (rows.isEmpty && !loading && error == null)
-                const PlaceholderPage('暂无可用图片', '可返回选择本机照片。'),
+                PlaceholderPage(
+                  '暂无可用图片',
+                  widget.pick ? '可返回选择本机照片。' : '同步图片后可以在这里查看。',
+                ),
               for (final row in rows)
                 PaperRow(
                   leading: SizedBox.square(
@@ -378,7 +433,9 @@ class _MediaState extends State<_Media> {
                       small: true,
                     ),
                   ),
-                  onTap: () => Navigator.pop(context, Photo(row['url'])),
+                  onTap: () => widget.pick
+                      ? Navigator.pop(context, Photo(row['url']))
+                      : _inspect(row),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

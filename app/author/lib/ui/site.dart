@@ -8,6 +8,7 @@ import '../model/draft.dart';
 import '../model/shelf.dart';
 import '../platform.dart';
 import 'kit.dart';
+import 'photos.dart';
 import 'work.dart';
 
 class Site extends StatefulWidget {
@@ -42,7 +43,6 @@ class _SiteState extends State<Site> {
   bool busy = false;
   int serial = 0;
   String? error;
-  Json? data;
   List<Json> devices = [];
   Shelf get shelf => widget.work.shelf;
   @override
@@ -69,31 +69,10 @@ class _SiteState extends State<Site> {
     });
     try {
       final result = await Future.wait([
-        shelf.api.call(Endpoint.overview),
+        shelf.reports.refresh(),
         shelf.api.call(Endpoint.devices),
       ]);
       if (!mounted || id != serial) return;
-      final report = object(result[0]);
-      final dates = objects(report['days']);
-      if (dates.length != 7) throw const Problem.invalid();
-      for (final day in dates) {
-        if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(string(day['date']))) {
-          throw const Problem.invalid();
-        }
-        if (day['visits'] != null) number(day['visits']);
-      }
-      for (final key in [
-        'mediaBytes',
-        'mediaLimit',
-        'posts',
-        'moments',
-        'drafts',
-        'pending',
-        'deferred',
-        'notifications',
-      ]) {
-        number(report[key]);
-      }
       final list = objects(result[1]);
       for (final item in list) {
         idOf(item['id']);
@@ -102,7 +81,6 @@ class _SiteState extends State<Site> {
         flag(item['current']);
       }
       setState(() {
-        data = report;
         devices = list;
       });
     } catch (e) {
@@ -197,7 +175,7 @@ class _SiteState extends State<Site> {
   @override
   Widget build(BuildContext context) {
     final work = widget.work;
-    final report = data;
+    final report = shelf.connected ? shelf.reports.cached : null;
     final current = shelf.session?.account;
     return ColumnPage(
       [
@@ -221,6 +199,10 @@ class _SiteState extends State<Site> {
             retry: _load,
           ),
         if (report != null) ...[
+          Text(
+            '上次同步  ${dateText(report['asOf'], time: true)}',
+            style: context.minor,
+          ),
           const GroupTitle('近七个完整自然日'),
           _Week(report),
           const GroupTitle('内容与待办'),
@@ -238,6 +220,7 @@ class _SiteState extends State<Site> {
             ),
             ('待审评论', 'pending', () => work.inbox('pending')),
             ('已搁置', 'deferred', () => work.inbox('deferred')),
+            ('回复草稿', 'replies', () => work.inbox('draft')),
             ('需要核对的通知', 'notifications', () => work.inbox('notifications')),
           ])
             PaperRow(onTap: e.$3, child: Text('${e.$1}   ${report[e.$2]}')),
@@ -248,6 +231,15 @@ class _SiteState extends State<Site> {
           ),
         ],
         const GroupTitle('工作区'),
+        if (current != null)
+          PaperRow(
+            leading: const Icon(Icons.photo_library_outlined),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => MediaLibrary(shelf)),
+            ),
+            child: const Text('媒体库'),
+          ),
         PaperRow(
           leading: const Icon(Icons.contrast),
           onTap: () => attempt(context, _chooseTheme),
@@ -264,6 +256,7 @@ class _SiteState extends State<Site> {
           Text('稿件和照片加密保存在当前设备。连接私人站点后可导入，移除应用前请先导出或同步。', style: context.minor),
         ] else ...[
           const GroupTitle('已登录设备'),
+          if (error != null) Text('当前无法核实设备列表，联网后请刷新。', style: context.minor),
           for (final d in devices)
             PaperRow(
               leading: Icon(

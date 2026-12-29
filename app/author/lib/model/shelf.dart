@@ -5,6 +5,7 @@ import '../api/session.dart';
 import '../api/transport.dart';
 import '../storage/archive.dart';
 import 'draft.dart';
+import 'reports.dart';
 
 class Shelf {
   Shelf(this.archive, this.session) : _site = session?.account?.site;
@@ -17,9 +18,11 @@ class Shelf {
   bool get connected => session != null;
   Session get api => session ?? (throw const Problem('当前是本机工作区。'));
   Uri get site => _site ?? (throw const Problem.expired());
+  late final reports = SiteReports(archive, api);
   bool _closed = false;
 
   Future<void> restore() async {
+    if (connected) await reports.restore();
     for (final key in await archive.names('draft_')) {
       try {
         final d = Draft.read(object(await archive.load(key)));
@@ -267,6 +270,7 @@ class Shelf {
 
   Future<void> close() async {
     _closed = true;
+    if (connected) reports.close();
     await archive.close();
     drafts.clear();
     session?.close();
