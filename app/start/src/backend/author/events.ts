@@ -50,12 +50,26 @@ export function completion(ids: IDs, s: Selection, proposalId: string | null, ex
     { type: 'RUN_FINISHED', ...ids, outcome },
   ].map(wireEvent);
 }
-export function handoff(ids: IDs, selection: Selection, phase: 'declined' | 'ready') {
+export function handoff(ids: IDs, selection: Selection, phase: 'declined' | 'ready', proposalId?: string) {
   const next = phase === 'ready' ? 'editor.review' : 'editor.keep';
   return [
     { type: 'RUN_STARTED', ...ids, protocolVersion: '1.0' },
-    { type: 'STATE_SNAPSHOT', snapshot: { documentId: selection.documentId, revision: selection.revision, next } },
-    { type: 'RUN_FINISHED', runId: ids.runId, threadId: ids.threadId, outcome: { type: 'success' }, result: { handoff: next } },
+    {
+      type: 'STATE_SNAPSHOT',
+      snapshot: {
+        documentId: selection.documentId,
+        revision: selection.revision,
+        next,
+        proposalIds: proposalId ? [proposalId] : [],
+      },
+    },
+    {
+      type: 'RUN_FINISHED',
+      runId: ids.runId,
+      threadId: ids.threadId,
+      outcome: { type: 'success' },
+      result: { handoff: next },
+    },
   ].map(wireEvent);
 }
 export function failure(phase: ReviewPhase) {

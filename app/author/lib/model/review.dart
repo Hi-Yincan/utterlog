@@ -85,14 +85,102 @@ class Run {
   String get status => phases[phase]!;
 }
 
+/// Offsets refer to the selection, not to repeated words elsewhere in the draft.
+class ReviewChange {
+  const ReviewChange._(
+    this.start,
+    this.end,
+    this.before,
+    this.after,
+    this.reason,
+  );
+  final int start, end;
+  final String before, after, reason;
+  static List<ReviewChange> read(Object? raw, ReviewEdit edit) {
+    // Older proposals only contain a single replacement.
+    if (raw == null) return const [];
+    if (raw is! List || raw.isEmpty || raw.length > 24) {
+      throw const Problem.invalid();
+    }
+    final result = <ReviewChange>[];
+    var cursor = 0;
+    final combined = StringBuffer();
+    for (final row in objects(raw)) {
+      final start = number(row['start']), end = number(row['end']);
+      final after = string(row['replacement']), reason = string(row['reason']);
+      if (start < cursor ||
+          end <= start ||
+          end > edit.before.length ||
+          after.isEmpty ||
+          after.length > 6000 ||
+          reason.length > 240 ||
+          after.contains('\u0000')) {
+        throw const Problem.invalid();
+      }
+      final before = selectedText(edit.before, start, end);
+      if (before == after) throw const Problem.invalid();
+      result.add(ReviewChange._(start, end, before, after, reason));
+      combined
+        ..write(edit.before.substring(cursor, start))
+        ..write(after);
+      cursor = end;
+    }
+    combined.write(edit.before.substring(cursor));
+    if (combined.toString() != edit.after) throw const Problem.invalid();
+    return List.unmodifiable(result);
+  }
+}
+
+typedef ReviewFragment = ({String before, String after});
+
 class Review {
-  Review._(this.run, {this.change, this.reason, this.applicable = false});
+  Review._(
+    this.run, {
+    this.change,
+    this.reason,
+    this.applicable = false,
+    this.changes = const [],
+    this.truncated = false,
+  });
   final Run run;
   final ReviewEdit? change;
   final String? reason;
-  final bool applicable;
+  final bool applicable, truncated;
+  final List<ReviewChange> changes;
   bool get waiting => run.phase == 'pending';
   bool get ready => run.phase == 'ready';
+  bool get selectable => waiting && applicable && changes.length > 1;
+
+  // The preview, copyable text and the handoff check use the same pieces.
+  List<ReviewFragment> fragments(List<int>? include) {
+    final edit = change;
+    if (edit == null) throw const Problem.invalid();
+    if (changes.isEmpty) {
+      if (include != null) throw const Problem.invalid();
+      return [(before: edit.before, after: edit.after)];
+    }
+    final result = <ReviewFragment>[];
+    var previous = -1, cursor = 0;
+    void unchanged(int end) {
+      if (end <= cursor) return;
+      final text = edit.before.substring(cursor, end);
+      result.add((before: text, after: text));
+    }
+
+    for (final i in include ?? Iterable<int>.generate(changes.length)) {
+      if (i <= previous || i >= changes.length) throw const Problem.invalid();
+      final item = changes[i];
+      unchanged(item.start);
+      result.add((before: item.before, after: item.after));
+      cursor = item.end;
+      previous = i;
+    }
+    unchanged(edit.before.length);
+    return result;
+  }
+
+  String preview(List<int> include) =>
+      fragments(include).map((e) => e.after).join();
 }
 
 typedef ReviewProgress = void Function(String runId, String label);
@@ -139,6 +227,8 @@ class Proofreader {
       change: edit,
       reason: string(json['reason']),
       applicable: flag(json['applicable']),
+      changes: ReviewChange.read(json['changes'], edit),
+      truncated: json.containsKey('truncated') && flag(json['truncated']),
     );
   }
 
@@ -201,11 +291,16 @@ class Proofreader {
   Future<Review> choose(
     Review review, {
     required bool bringBack,
+    List<int>? include,
     ReviewProgress? progress,
   }) async {
     _matching(review);
     final run = review.run;
-    if (!review.waiting || bringBack && !review.applicable) {
+    if (!review.waiting ||
+        bringBack && !review.applicable ||
+        (include != null &&
+            (!review.selectable || !bringBack || include.isEmpty)) ||
+        (review.selectable && bringBack && include == null)) {
       throw const Problem('这项建议不能带回编辑器。');
     }
     return _run(
@@ -214,6 +309,7 @@ class Proofreader {
       progress,
       previous: review,
       choice: bringBack ? 'editor' : 'keep',
+      include: include == null ? null : List<int>.unmodifiable(include),
     );
   }
 
@@ -223,7 +319,13 @@ class Proofreader {
     ReviewProgress? notify, {
     Review? previous,
     String? choice,
+    List<int>? include,
   }) async {
+    final expected = include == null
+        ? previous?.change?.after
+        : previous!.preview(include);
+    final partial =
+        include != null && include.length < previous!.changes.length;
     final parent = previous?.run;
     final id = newKey(), thread = parent?.thread ?? newKey();
     final root = parent?.id ?? id;
@@ -251,7 +353,7 @@ class Proofreader {
           {
             'interruptId': parent.interrupt,
             'status': 'resolved',
-            'payload': {'choice': choice},
+            'payload': {'choice': choice, 'include': ?include},
           },
         ],
       },
@@ -275,13 +377,20 @@ class Proofreader {
     if (run.thread != thread ||
         run.revision != revision ||
         run.start != start ||
-        run.end != end ||
-        previous != null &&
-            run.active &&
-            (previous.change?.id != next.change?.id ||
-                previous.change?.after != next.change?.after ||
-                previous.change?.before != next.change?.before)) {
+        run.end != end) {
       throw const Problem.invalid();
+    }
+    if (previous != null && run.active) {
+      // A subset is a new proposal. Never confirm the earlier, larger edit.
+      final idChanged = previous.change?.id != next.change?.id;
+      final shouldRotate = partial && next.ready;
+      final replacement = next.ready ? expected : previous.change?.after;
+      if ((next.ready && choice != 'editor') ||
+          idChanged != shouldRotate ||
+          previous.change?.before != next.change?.before ||
+          replacement != next.change?.after) {
+        throw const Problem.invalid();
+      }
     }
     return next;
   }

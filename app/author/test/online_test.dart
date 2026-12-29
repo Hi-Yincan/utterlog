@@ -10,6 +10,7 @@ import 'package:utterlog_author/api/session.dart';
 import 'package:utterlog_author/api/transport.dart';
 import 'package:utterlog_author/main.dart';
 import 'package:utterlog_author/ui/desk.dart';
+import 'package:utterlog_author/ui/review.dart';
 
 import 'review_station.dart';
 import 'support.dart';
@@ -296,6 +297,11 @@ void main() {
     await t.pump();
     await tap(t, find.byTooltip('选段校稿'));
     await expectPage(t, find.text('同步并检查'));
+    expect(
+      find.descendant(of: find.byType(ReviewPage), matching: find.text('初春')),
+      findsOneWidget,
+    );
+    expect(find.text('选区 · ${phrase.runes.length} 字符'), findsOneWidget);
   }
 
   testWidgets('空选区无请求，反向选择第二处，带回建议后明确替换与撤销', (t) async {
@@ -330,6 +336,73 @@ void main() {
     expect(server.review!.keys, hasLength(2));
     await finish(t);
   });
+  for (final (size, scale, platform) in [
+    (const Size(320, 568), 1.0, TargetPlatform.android),
+    (const Size(375, 667), 2.0, TargetPlatform.iOS),
+    (const Size(1152, 800), 1.0, TargetPlatform.macOS),
+  ]) {
+    testWidgets('多处校稿只带回勾选项，正文保留其他位置 · ${size.width} / $scale', (t) async {
+      server.review = ReviewStation()..changes = corrections;
+      await open(t, size: size, scale: scale);
+      await create(t, 'post');
+      await t.enterText(key('title'), '初春');
+      await t.enterText(key('body'), excerpt);
+      await t.pump();
+      await selectPassage(t);
+      await tap(t, find.text('同步并检查'));
+      await expectPage(t, key('correction-0'));
+      Future<void> reach(Finder target, double step) async {
+        await t.scrollUntilVisible(
+          target,
+          step,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await t.pumpAndSettle();
+      }
+
+      await reach(find.text('带回所选'), 190);
+      expect(
+        t
+            .widget<FilledButton>(
+              find.ancestor(
+                of: find.text('带回所选'),
+                matching: find.byType(FilledButton),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      await reach(key('correction-0'), -160);
+      for (final i in [0, 1, 0]) {
+        await tap(t, key('correction-$i'));
+      }
+      expect(t.widget<CheckboxListTile>(key('correction-0')).value, isFalse);
+      expect(t.widget<CheckboxListTile>(key('correction-1')).value, isTrue);
+      await reach(find.text('带回 1 处'), 160);
+      expect(find.text(partial), findsOneWidget);
+      final preview = t.widget<SelectableText>(key('review-after')).textSpan!;
+      expect(preview.toPlainText(), partial);
+      final marked = preview.children!.where(
+        (part) => part.style?.decoration == TextDecoration.underline,
+      );
+      expect(marked.single.toPlainText(), '后');
+      await tap(t, find.text('带回 1 处'));
+      await expectPage(t, find.textContaining('已带回编辑器，确认后才会修改私有草稿。'));
+      await reach(find.text('只替换选段'), 160);
+      expect(server.review!.received, [1]);
+      expect(server.review!.keys, isEmpty);
+      await tap(t, find.text('只替换选段'));
+      await expectPage(t, key('body'));
+      final controller = input(t, 'body');
+      expect(
+        controller.text,
+        excerpt.replaceRange(offset, offset + phrase.length, partial),
+      );
+      expect(controller.selection.textInside(controller.text), partial);
+      expect(server.review!.keys, hasLength(1));
+      await finish(t);
+    }, variant: TargetPlatformVariant.only(platform));
+  }
   testWidgets('停止任务以后，迟到的校稿响应不能重新展示建议', (t) async {
     await reviewDraft(t);
     await selectPassage(t);

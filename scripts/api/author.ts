@@ -85,7 +85,7 @@ const runId = pathParam('id','本轮 runId');
 const stream = { 200: response('text/event-stream','AG-UI 1.0 SSE。id 是从 1 开始的游标。状态只含引用，建议原文另行鉴权读取。') };
 author('POST /runs', {
   body: inputSchema(reviewInput), responses: stream, errors: [410,412,422,429],
-  note: '首次在 forwardedProps.selection 提供文稿、版本和 UTF-16 半开选区。接续使用同线程和新 runId，提交唯一 interruptId。只记录选择，无权应用、发布或执行任意工具。',
+  note: '首次在 forwardedProps.selection 提供文稿、版本和 UTF-16 半开选区。接续沿用线程和唯一 interruptId，使用新 runId。choice=editor 可用 include 指定有序、不重复的改动序号。部分带回后须重读新提案编号。任务本身不改稿、不发布。',
 });
 author('GET /runs', { data: array(inputSchema(runSnapshot)), params: [param('documentId','文稿标识',inputSchema(authorId),true)], note: '最近 24 小时的 10 项。' });
 author('GET /runs/{id}', { data: inputSchema(runSnapshot), params: [runId], note: '接续运行也返回初始运行的当前状态。' });
@@ -93,5 +93,6 @@ author('GET /runs/{id}/events', {
   params: [runId,param('Last-Event-ID','最后接收的序号，省略从头开始',string,false,'header')], responses: stream,
   note: '每次只读已持久化的后续事件。出现缺口时读取快照。',
 });
-author('GET /runs/{id}/proposal', { data: inputSchema(reviewProposal), params: [runId], errors: [410,412] });
+author('GET /runs/{id}/proposal', { data: inputSchema(reviewProposal), params: [runId], errors: [410,412],
+  note:'changes 是相对 original 的 UTF-16 半开区间。仅显示原文顺序的前 24 处，truncated 为真时其余位置不会改动。带回后返回实际待采纳的组合与编号。' });
 author('POST /runs/{id}/stop', { data: inputSchema(runSnapshot), params: [runId], note: '重复停止无附加效果。已写入的副本必须使用 undoProposal。' });

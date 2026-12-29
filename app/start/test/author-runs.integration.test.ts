@@ -92,20 +92,70 @@ integration('真实工作副本的 AG-UI 交接', () => {
     expect((await doc(me.a,id)).draft.content).toBe(long);
     expect((await read(job.runId)).phase).toBe('applied');
   });
-  test('拒绝、取消与重复停止都保留稿件',async()=>{
-    for (const action of ['keep','cancel','stop']) {
-      const job=await input();
+  test('逐条选择只带回勾选项，另一台设备复核后再落稿，撤销逐字恢复', async () => {
+    const source = '这是一段的的文字，已经结束。。';
+    const text = long + '\n\n' + source + '\n\n' + source + '\n\n尾注仍在。';
+    const job = await input(text, source);
+    const { documentId, start, end } = job.forwardedProps.selection;
+    const events = await consume(job);
+    const pending = await read(job.runId);
+    const all = await view(job.runId);
+    expect(all.changes?.map(c => [source.slice(c.start, c.end), c.replacement])).toEqual([
+      ['的的', '的'],
+      ['。。', '。'],
+    ]);
+    expect(all.replacement).toBe('这是一段的文字，已经结束。');
+    expect(JSON.stringify(events)).not.toContain(source);
+    const send = (include: unknown, choice = 'editor') => ({
+      ...answer(pending),
+      resume: [{ interruptId: pending.interruptId, status: 'resolved', payload: { choice, include } }],
+    });
+    for (const indices of [[], [0, 0], [2], [1, 0], [-1], ['1'], [0.5], Array(25).fill(1)]) {
+      expect((await post(send(indices))).status).toBe(400);
+    }
+    expect((await post(send([1], 'keep'))).status).toBe(400);
+    expect((await post(send([{ start: 0, end: 1, replacement: '任意文本' }]))).status).toBe(400);
+    expect((await read(job.runId)).phase).toBe('pending');
+    const reply = send([1]);
+    const acknowledged = await consume(reply, me.b);
+    expect(await consume(reply)).toEqual(acknowledged);
+    expect(JSON.stringify(acknowledged)).not.toContain(source);
+    expect((await post(send([0]))).status).toBe(409);
+    const ready = await read(job.runId, me.a);
+    const partial = await view(job.runId);
+    expect(partial.id).not.toBe(all.id);
+    expect(partial.id).toBe(ready.proposalId);
+    expect(partial.replacement).toBe('这是一段的的文字，已经结束。');
+    expect(partial.reason).toBe('删除重复标点');
+    expect(partial.changes).toEqual([all.changes![1]]);
+    expect((await doc(me.a, documentId)).draft.content).toBe(text);
+    expect((await put(me.a, documentId, 1, { edit: 'applyProposal', proposalId: all.id })).ok).toBeFalse();
+    const key = uuid();
+    const accepted = { edit: 'applyProposal', proposalId: partial.id };
+    expect((await put(me.a, documentId, 1, accepted, key)).ok).toBeTrue();
+    expect((await put(me.b, documentId, 1, accepted, key)).ok).toBeTrue();
+    const revised = await doc(me.b, documentId);
+    expect(revised).toMatchObject({ revision: 2, source: null, undoProposalId: partial.id });
+    expect(revised.draft.content).toBe(text.slice(0, start) + partial.replacement + text.slice(end));
+    expect((await put(me.b, documentId, 2, { edit: 'undoProposal', proposalId: partial.id })).ok).toBeTrue();
+    expect((await doc(me.a, documentId)).draft.content).toBe(text);
+  });
+  test('拒绝、取消与重复停止都保留稿件', async () => {
+    for (const action of ['keep', 'cancel', 'stop']) {
+      const job = await input();
       await consume(job);
-      const snap=await read(job.runId);
-      if (action==='stop') {
+      const snap = await read(job.runId);
+      if (action === 'stop') {
         expect((await cancel(job.runId)).phase).toBe('stopped');
         expect((await cancel(job.runId)).phase).toBe('stopped');
       } else {
-        const reply=answer(snap,'keep');
-        await consume(action === 'keep' ? reply : {...reply,resume:[{interruptId:snap.interruptId,status:'cancelled'}]});
+        const reply = answer(snap, 'keep');
+        await consume(
+          action === 'keep' ? reply : { ...reply, resume: [{ interruptId: snap.interruptId, status: 'cancelled' }] },
+        );
       }
       expect((await post(answer(snap))).status).toBe(409);
-      expect((await doc(me.a,snap.documentId)).draft.content).toBe(long);
+      expect((await doc(me.a, snap.documentId)).draft.content).toBe(long);
     }
   });
   test('中断、停止、超时都不能被迟到的计算覆盖，重连不再执行', async () => {

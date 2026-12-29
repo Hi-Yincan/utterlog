@@ -19,6 +19,8 @@ class _ReviewPageState extends State<ReviewPage> {
   late final proof = Proofreader(widget.writer);
   final scroll = ScrollController();
   Review? current;
+  final checked = <int>{};
+  bool obsolete = false;
   String? progress, stoppable, problem, info;
   String? selection, selectionHint;
   int epoch = 0;
@@ -73,7 +75,11 @@ class _ReviewPageState extends State<ReviewPage> {
         Navigator.pop(context, success);
         return;
       }
+      if (next?.change?.id != current?.change?.id || next?.selectable != true) {
+        checked.clear();
+      }
       current = next;
+      obsolete = false;
       if (next == null) info = '没有找到这篇稿件的校稿记录。';
     } catch (e) {
       if (!mounted || epoch != id) return;
@@ -82,6 +88,9 @@ class _ReviewPageState extends State<ReviewPage> {
           widget.writer.local == LocalState.failed) {
         Navigator.pop(context, explain(e));
         return;
+      }
+      if (e is Problem && const {404, 409, 410, 412}.contains(e.status)) {
+        obsolete = true;
       }
       problem = explain(e);
     } finally {
@@ -134,7 +143,11 @@ class _ReviewPageState extends State<ReviewPage> {
             onPressed: () => _act('正在查找校稿记录', (_) => proof.latest()),
             child: const Text('查看上次校稿'),
           ),
-        const GroupTitle('正文选段'),
+        GroupTitle(
+          selection == null
+              ? '正文选段'
+              : '${selection == widget.writer.draft.content.text ? '全文' : '选区'} · ${selection!.runes.length} 字符',
+        ),
         if (selection == null)
           Text(selectionHint!, style: context.minor)
         else ...[
@@ -156,9 +169,71 @@ class _ReviewPageState extends State<ReviewPage> {
     ];
   }
 
+  Widget _item(ReviewChange change, int i) {
+    final chosen = checked.contains(i);
+    return CheckboxListTile(
+      key: ValueKey('correction-$i'),
+      value: chosen,
+      contentPadding: EdgeInsets.zero,
+      controlAffinity: ListTileControlAffinity.leading,
+      title: Text('第 ${i + 1} 处 · ${change.reason}', style: context.minor),
+      subtitle: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: change.before,
+              style: TextStyle(
+                color: chosen ? context.quiet : context.ink.onSurface,
+                decoration: chosen ? TextDecoration.lineThrough : null,
+              ),
+            ),
+            const TextSpan(text: ' 改为 '),
+            TextSpan(
+              text: change.after,
+              style: TextStyle(
+                color: chosen ? context.ink.primary : context.quiet,
+                fontWeight: chosen ? FontWeight.w600 : null,
+              ),
+            ),
+          ],
+        ),
+        style: const TextStyle(fontSize: 16, height: 1.5),
+      ),
+      onChanged: (value) => setState(() {
+        if (value == true) {
+          checked.add(i);
+        } else {
+          checked.remove(i);
+        }
+      }),
+    );
+  }
+
   List<Widget> _result(BuildContext context, Review task) {
     final run = task.run;
     final edit = task.change;
+    final subset = task.selectable ? (checked.toList()..sort()) : null;
+    final parts = edit == null
+        ? const <ReviewFragment>[]
+        : task.fragments(subset);
+    TextSpan passage({required bool before}) => TextSpan(
+      children: [
+        for (final part in parts)
+          TextSpan(
+            text: before ? part.before : part.after,
+            style: task.changes.isEmpty || part.before == part.after
+                ? null
+                : TextStyle(
+                    color: before ? null : context.ink.primary,
+                    fontWeight: before ? null : FontWeight.w600,
+                    decoration: before
+                        ? TextDecoration.lineThrough
+                        : TextDecoration.underline,
+                    decorationColor: context.ink.primary,
+                  ),
+          ),
+      ],
+    );
     return [
       Text('第 ${run.revision} 版 · ${run.status}', style: context.minor),
       if (run.phase == 'running') ...[
@@ -171,42 +246,66 @@ class _ReviewPageState extends State<ReviewPage> {
       ],
       if (edit != null) ...[
         const GroupTitle('原句'),
-        Text(edit.before, style: const TextStyle(fontSize: 17, height: 1.65)),
-        const GroupTitle('建议'),
-        Text(
-          edit.after,
-          style: TextStyle(
-            fontSize: 17,
-            height: 1.65,
-            color: context.ink.primary,
-          ),
+        Text.rich(
+          passage(before: true),
+          key: const ValueKey('review-before'),
+          style: const TextStyle(fontSize: 17, height: 1.65),
+        ),
+        if (subset != null) ...[
+          const GroupTitle('勾选要带回的改动'),
+          Text('未勾选处保留原文。', style: context.minor),
+          for (final (i, change) in task.changes.indexed) _item(change, i),
+        ],
+        GroupTitle(subset == null ? '建议' : '按当前选择预览'),
+        SelectableText.rich(
+          passage(before: false),
+          key: const ValueKey('review-after'),
+          style: const TextStyle(fontSize: 17, height: 1.65),
         ),
         const SizedBox(height: 8),
-        Text(task.reason!, style: context.minor),
+        if (subset == null) Text(task.reason!, style: context.minor),
+        if (task.truncated) const Caption('本轮只列出前 24 处改动，余下文字保持原样。'),
         const SizedBox(height: 20),
-        if (!task.applicable)
-          const Caption('这条建议不能直接替换，请返回正文手动修改。')
+        if (obsolete || !task.applicable)
+          const Caption('这条建议不能直接替换。仍可长按复制。')
         else if (task.waiting)
           FilledButton(
-            onPressed: () => _act(
-              '正在带回建议',
-              (notify) => proof.choose(task, bringBack: true, progress: notify),
+            onPressed: subset != null && subset.isEmpty
+                ? null
+                : () => _act(
+                    '正在带回建议',
+                    (notify) => proof.choose(
+                      task,
+                      bringBack: true,
+                      include: subset,
+                      progress: notify,
+                    ),
+                  ),
+            child: Text(
+              subset == null
+                  ? '带回编辑器'
+                  : subset.isEmpty
+                  ? '带回所选'
+                  : '带回 ${subset.length} 处',
             ),
-            child: const Text('带回编辑器'),
           )
         else if (task.ready)
           FilledButton(
             onPressed: () => _edit(task),
-            child: const Text('只替换选段'),
+            child: Text(
+              task.changes.length > 1
+                  ? '应用 ${task.changes.length} 处改动'
+                  : '只替换选段',
+            ),
           ),
-        if (task.waiting)
+        if (task.waiting && !obsolete)
           TextButton(
             onPressed: () => _act(
               '正在保留原句',
               (notify) =>
                   proof.choose(task, bringBack: false, progress: notify),
             ),
-            child: const Text('保留原句'),
+            child: Text(task.selectable ? '全部保留原文' : '保留原句'),
           ),
       ],
       if (task.waiting || task.ready)
@@ -218,10 +317,11 @@ class _ReviewPageState extends State<ReviewPage> {
               onPressed: () => _act('正在读取进度', (_) => proof.refresh(run.id)),
               child: const Text('刷新进度'),
             ),
-            TextButton(
-              onPressed: () => _stop(run.id),
-              child: const Text('终止任务'),
-            ),
+            if (!obsolete)
+              TextButton(
+                onPressed: () => _stop(run.id),
+                child: const Text('终止任务'),
+              ),
           ],
         ),
       if (run.phase != 'running')
@@ -241,6 +341,8 @@ class _ReviewPageState extends State<ReviewPage> {
   @override
   Widget build(BuildContext context) {
     final busy = progress != null;
+    final draft = widget.writer.draft;
+    final title = draft.kind == 'moment' ? '说说' : draft.content.title.trim();
     return PopScope(
       canPop: !busy,
       child: Scaffold(
@@ -259,6 +361,18 @@ class _ReviewPageState extends State<ReviewPage> {
               if (busy) const LinearProgressIndicator(minHeight: 2),
               Expanded(
                 child: ColumnPage(width: 660, controller: scroll, [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      title.isEmpty ? '未命名文章' : title,
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   if (busy) ...[
                     Caption(progress!),
                     if (stoppable != null)

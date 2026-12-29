@@ -86,7 +86,24 @@ export const reviewRange = z.strictObject({
   documentId: authorId, revision: z.int().positive(), start: z.int().nonnegative(), end: z.int().positive(),
 });
 export type ReviewRange = z.infer<typeof reviewRange>;
-export const reviewChoice = z.strictObject({ choice: z.enum(['editor', 'keep']) });
+export const maxReviewChanges = 24;
+export const reviewChoice = z.discriminatedUnion('choice', [
+  z.strictObject({ choice: z.literal('keep') }),
+  z.strictObject({
+    choice: z.literal('editor'),
+    include: z
+      .array(
+        z
+          .int()
+          .min(0)
+          .max(maxReviewChanges - 1),
+      )
+      .min(1)
+      .max(maxReviewChanges)
+      .describe('勾选的改动序号，按原文顺序从 0 起，不能重复。省略表示带回整份建议。')
+      .optional(),
+  }),
+]);
 const resolved = z.strictObject({ interruptId: authorId, status: z.literal('resolved'), payload: reviewChoice });
 const cancelled = z.strictObject({ interruptId: authorId, status: z.literal('cancelled') });
 export const reviewInput = z.strictObject({
@@ -103,8 +120,26 @@ export const runSnapshot = z.strictObject({
   revision: z.int().positive(), phase: reviewPhase, cursor: z.int().nonnegative(), expiresAt: clock,
   proposalId: authorId.nullable(), interruptId: authorId.nullable(), start: z.int().nonnegative(), end: z.int().positive(),
 });
+const reviewChange = z.strictObject({
+  start: z.int().min(0).max(2999),
+  end: z.int().min(1).max(3000),
+  replacement: z.string().min(1).max(6000),
+  reason: z.string().max(240),
+});
+export type ReviewChange = z.infer<typeof reviewChange>;
 export const reviewProposal = z.strictObject({
-  id: authorId, original: z.string(), replacement: z.string(), reason: z.string(), applicable: z.boolean(),
+  id: authorId,
+  original: z.string(),
+  replacement: z.string(),
+  reason: z.string(),
+  applicable: z.boolean(),
+  changes: z
+    .array(reviewChange)
+    .min(1)
+    .max(maxReviewChanges)
+    .describe('相对本次原文的 UTF-16 半开区间。顺序排列，不重叠。旧任务可仅返回整段建议。')
+    .optional(),
+  truncated: z.boolean().optional(),
 });
 export type RunSnapshot = z.infer<typeof runSnapshot>;
 export type ReviewProposal = z.infer<typeof reviewProposal>;

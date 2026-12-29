@@ -172,9 +172,9 @@ Future<void> run() async {
   await writer.close();
   // Start on one device, answer on another, and verify both revisions on
   // the first device. Only one of two identical sentences may change.
-  const phrase = '在经过反复尝试之后';
-  final fullDraft =
-      '$phrase\n\n${'风吹过山谷。\n\n' * 1270}$phrase，窗前的叶子绿了。\n\n[^note]: 尾注不变';
+  const phrase = '在经过反复尝试之后，月亮升起来了。。';
+  const accepted = '在经过反复尝试之后，月亮升起来了。';
+  final fullDraft = '$phrase\n\n${'风吹过山谷。\n\n' * 1270}$phrase\n\n[^note]: 尾注不变';
   final offset = fullDraft.lastIndexOf(phrase);
   final first = Writer(a, Draft.fresh('post'))
     ..edit(Content(title: '校稿', text: fullDraft));
@@ -192,7 +192,19 @@ Future<void> run() async {
     shared?.run.id == job.run.id && shared?.change?.before == phrase,
     'shared review',
   );
-  final decision = await proof.choose(shared!, bringBack: true);
+  check(
+    shared!.changes.length == 2 && shared.preview([1]) == accepted,
+    'two independent corrections',
+  );
+  final decision = await proof.choose(shared, bringBack: true, include: [1]);
+  final ready = await Proofreader(first).latest();
+  check(
+    ready?.ready == true &&
+        ready?.change?.id == decision.change?.id &&
+        ready?.change?.id != job.change?.id &&
+        ready?.change?.after == accepted,
+    'only selected changes across sessions',
+  );
   check(
     decision.ready &&
         second.draft.revision == 1 &&
@@ -204,7 +216,7 @@ Future<void> run() async {
   check(
     edited.revision == 2 &&
         edited.content.text ==
-            fullDraft.replaceRange(offset, offset + phrase.length, '经过反复尝试后'),
+            fullDraft.replaceRange(offset, offset + phrase.length, accepted),
     'one exact splice',
   );
   await proof.undo();

@@ -10,6 +10,16 @@ import 'support.dart';
 
 const phrase = '在经过反复尝试之后';
 const suggestion = '经过反复尝试后';
+const partial = '在经过反复尝试后';
+final corrections = <Json>[
+  {'start': 0, 'end': 3, 'replacement': '经过', 'reason': '精简开头'},
+  {
+    'start': phrase.length - 2,
+    'end': phrase.length,
+    'replacement': '后',
+    'reason': '精简结尾',
+  },
+];
 const excerpt = '$phrase，雨停了。\n\n$phrase，月亮升起来了。';
 final offset = excerpt.lastIndexOf(phrase);
 final revised = excerpt.replaceRange(
@@ -27,7 +37,11 @@ http.Response streaming(String content) => http.Response.bytes(
 
 /// Stand-in for a single document. No keyboard, UI, or client behavior mocked.
 class ReviewStation {
-  final proposal = newKey(), interrupt = newKey();
+  String proposal = newKey();
+  final interrupt = newKey();
+  List<Json>? changes;
+  List<int>? received;
+  bool ignoreSelection = false;
   String documentId = docId;
   String? root, thread;
   String phase = 'pending';
@@ -98,6 +112,16 @@ class ReviewStation {
             expect(data['threadId'], thread);
             expect(data['runId'], isNot(root));
             expect(data['resume'].single['interruptId'], interrupt);
+            final indices = data['resume'].single['payload']['include'];
+            if (indices != null) {
+              received = List<int>.from(indices as List);
+              if (!ignoreSelection) {
+                expect(received, [1]);
+                proposal = newKey();
+                replacement = partial;
+                changes = [corrections.last];
+              }
+            }
             phase = data['resume'].single['payload']['choice'] == 'editor'
                 ? 'ready'
                 : 'declined';
@@ -120,6 +144,7 @@ class ReviewStation {
           return ok({
             'id': proposal,
             'original': original,
+            if (changes != null) 'changes': changes,
             'replacement': replacement,
             'reason': '删去冗词。',
             'applicable': true,
@@ -166,7 +191,11 @@ class ReviewStation {
           text: disagree
               ? '新增内容'
               : revision == 2
-              ? revised
+              ? excerpt.replaceRange(
+                  offset,
+                  offset + phrase.length,
+                  replacement,
+                )
               : excerpt,
         );
         phase = 'applied';

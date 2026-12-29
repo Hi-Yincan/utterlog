@@ -1,3 +1,5 @@
+import type { ReviewChange } from './api/author';
+
 export const maxReviewUnits = 3000;
 export type TextRange = { start: number; end: number };
 export type ReviewSource = TextRange & { text: string; revision: number; original: string };
@@ -35,4 +37,32 @@ export function reviewSource(text: string, revision: number, start: number, end:
 export function editorSelection(text: string, revision: number, start: number, end: number): Check<ReviewSource> {
   if (start === end) return text.trim() ? reviewSource(text, revision, 0, text.length) : fail('empty');
   return reviewSource(text, revision, sourceOffset(text, start), sourceOffset(text, end));
+}
+
+/** Offsets are relative to the exact selected string, never a global search.
+ * Callers can only select existing changes. Splice in forward source order. */
+export type ReviewFragment = { original: string; replacement: string };
+export function reviewFragments(original: string, changes: readonly ReviewChange[]): ReviewFragment[] | null {
+  let cursor = 0;
+  const fragments: ReviewFragment[] = [];
+  function unchanged(end: number) {
+    if (end <= cursor) return;
+    const text = original.slice(cursor, end);
+    fragments.push({ original: text, replacement: text });
+  }
+  for (const { start, end, replacement } of changes) {
+    if (start < cursor || !reviewSource(original, 0, start, end).ok ||
+        typeof replacement !== 'string' || !replacement || original.slice(start, end) === replacement) {
+      return null;
+    }
+    unchanged(start);
+    fragments.push({ original: original.slice(start, end), replacement });
+    cursor = end;
+  }
+  unchanged(original.length);
+  return fragments;
+}
+
+export function composeReview(original: string, changes: readonly ReviewChange[]) {
+  return reviewFragments(original, changes)?.map(part => part.replacement).join('') ?? null;
 }

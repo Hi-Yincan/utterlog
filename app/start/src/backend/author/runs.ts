@@ -7,7 +7,7 @@ import { runnerOne, type QueryRunner } from '../db/runner';
 import { AuthorError, digest, missing, reject, stale } from './domain';
 import { copy, sourceOf } from './documents';
 import { completion, failure, handoff, opening, type WireEvent } from './events';
-import { propose, selectRange, type Selection } from './review';
+import { propose, selectedProposal, selectRange, type Selection } from './review';
 import { type Actor, authorized } from './sessions';
 
 const ttl = 600;
@@ -78,10 +78,15 @@ export async function recentRuns(actor: Actor, doc: string) {
     ? { ...row, phase:'stale' } : row));
 }
 
-export async function getProposal(actor: Actor, id: string): Promise<ReviewProposal> {
+function withProposal(db: QueryRunner, actor: Actor, id: string, lock = false) {
   enabled(actor);
-  const row = await runnerOne<Run & { proposal: ReviewProposal | null }>(sql,
-    `select ${fields},proposal from ${table('author_runs')} where ${matches} and run_id=$3`, [...scope(actor),id]);
+  return runnerOne<Run & {proposal:ReviewProposal | null}>(db,
+    `select ${fields},proposal from ${table('author_runs')} where ${matches} and run_id=$3 ${lock?'for update':''}`,
+    [...scope(actor),id]);
+}
+
+export async function getProposal(actor: Actor, id: string): Promise<ReviewProposal> {
+  const row = await withProposal(sql,actor,id);
   if (!row) missing();
   if (phaseOf(row) === 'expired') reject(410, 'PROPOSAL_EXPIRED', '建议已过期');
   if (!row.proposal || !['pending','ready'].includes(row.phase)) reject(409, 'NOT_PENDING', '建议已处理');
@@ -110,21 +115,44 @@ async function insertRun(tx: TransactionSql, actor: Actor, input: ReviewInput, h
 async function resume(tx: TransactionSql, actor: Actor, input: ReviewInput, hash: string) {
   const answer = input.resume?.[0];
   if (!answer) missing();
-  const row = await runnerOne<Run>(tx, `select ${fields} from ${table('author_runs')}
-    where ${matches} and thread_id=$3 and parent_id is null`, [...scope(actor),input.threadId]);
+  const row = await runnerOne<Run>(
+    tx,
+    `select ${fields} from ${table('author_runs')}
+    where ${matches} and thread_id=$3 and parent_id is null`,
+    [...scope(actor), input.threadId],
+  );
   if (!row || (input.parentRunId && input.parentRunId !== row.run_id)) missing();
-  const doc = await copy(tx,actor,row.document_id,true);
-  const root = await find(tx,actor,row.run_id,true);
+  const doc = await copy(tx, actor, row.document_id, true);
+  const root = await withProposal(tx, actor, row.run_id, true);
+  if (!root) missing();
   if (phaseOf(root) === 'expired') reject(410, 'PROPOSAL_EXPIRED', '建议已过期');
   if (root.phase !== 'pending' || answer.interruptId !== root.selection.interruptId) {
     reject(409, 'INTERRUPT_CHANGED', '建议已被处理或待答项不匹配，请刷新');
   }
   if (doc.revision !== row.revision) stale();
-  const phase = answer.status === 'resolved' && answer.payload.choice === 'editor' ? 'ready' : 'declined';
-  const ids = { runId:input.runId,threadId:input.threadId,parentRunId:root.run_id };
-  const child = await insertRun(tx,actor,input,hash,phase,root.selection,handoff(ids,root.selection,phase),root);
-  await tx.unsafe(`update ${table('author_runs')} set phase=$2,updated_at=$3,
-    proposal=case when $2='declined' then null else proposal end where run_id=$1`,[row.run_id,phase,nowUnix()]);
+  let proposal: ReviewProposal | null = null;
+  if (answer.status === 'resolved' && answer.payload.choice === 'editor') {
+    const { include } = answer.payload;
+    if (!root.proposal?.applicable) reject(422, 'PROTECTED_SELECTION', '这条建议仅支持复制。');
+    proposal = include ? selectedProposal(doc, root.selection, root.proposal, include) : root.proposal;
+  }
+  const phase = proposal ? 'ready' : 'declined';
+  const ids = { runId: input.runId, threadId: input.threadId, parentRunId: root.run_id };
+  const child = await insertRun(
+    tx,
+    actor,
+    input,
+    hash,
+    phase,
+    root.selection,
+    handoff(ids, root.selection, phase, proposal?.id),
+    root,
+  );
+  await tx.unsafe(
+    `update ${table('author_runs')} set phase=$2,updated_at=$3,
+    proposal_id=$4,proposal=$5::text::jsonb where run_id=$1`,
+    [row.run_id, phase, nowUnix(), proposal?.id ?? root.proposal_id, proposal ? JSON.stringify(proposal) : null],
+  );
   return child;
 }
 

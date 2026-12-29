@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { suggestions } from '../src/backend/author/review';
+import { composeReview } from '../../shared/review-selection';
 import { applyReview, editorOffset, editorSelection, reviewSource, undoReview } from '../../shared/review';
 
 const original = '在经过反复尝试之后';
@@ -52,5 +54,31 @@ describe('文章编辑的选段校稿', () => {
     expect(reviewSource('𠮷野', 1, 1, 3).ok).toBeFalse();
     expect(reviewSource('e\u0301', 1, 0, 1).ok).toBeFalse();
     expect(reviewSource(original, 1, -1, 4).ok).toBeFalse();
+  });
+});
+
+describe('逐处校稿', () => {
+  test('相邻改动能分别保留，重叠的中英文空格合并，保留其他原始字符', () => {
+    const text = '𠮷与API中文的的，，保留\r\n拼合 e\u0301。';
+    const { changes } = suggestions(text);
+    expect(changes.map(({ start, end }) => text.slice(start, end))).toEqual(['与API中', '的的', '，，']);
+    expect(composeReview(text, changes)).toBe('𠮷与 API 中文的，保留\r\n拼合 e\u0301。');
+    expect(composeReview(text, [changes[2]!])).toBe('𠮷与API中文的的，保留\r\n拼合 e\u0301。');
+    expect(composeReview(text, [])).toBe(text);
+    expect(composeReview(text, changes.slice().reverse())).toBeNull();
+    expect(composeReview(text, [changes[0]!, changes[0]!])).toBeNull();
+    expect(composeReview(text, [{ ...changes[0]!, start: 1 }])).toBeNull();
+    expect(composeReview(text, [{ ...changes[0]!, end: text.length + 1 }])).toBeNull();
+  });
+  test('多处同文只改所选位置。超出建议数时保留余下内容', () => {
+    const text = '在经过排查之后。'.repeat(30);
+    const { changes, truncated } = suggestions(text);
+    expect(truncated).toBeTrue();
+    expect(changes).toHaveLength(24);
+    expect(composeReview(text, [changes[23]!])).toBe(
+      '在经过排查之后。'.repeat(23) + '经过排查后。' + '在经过排查之后。'.repeat(6),
+    );
+    expect(composeReview(text, changes)).toBe('经过排查后。'.repeat(24) + '在经过排查之后。'.repeat(6));
+    expect(suggestions('在经过排查之后。'.repeat(24)).truncated).toBeFalse();
   });
 });

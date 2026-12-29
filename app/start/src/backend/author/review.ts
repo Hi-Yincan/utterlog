@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { TransactionSql } from 'postgres';
-import type { AuthorDraft, ReviewProposal, ReviewRange } from '../../../../shared/api/author';
+import { composeReview } from '../../../../shared/review-selection';
+import { maxReviewChanges, type AuthorDraft, type ReviewChange, type ReviewProposal, type ReviewRange } from '../../../../shared/api/author';
 import { applyReview, reviewSource, reviewTextNode } from '../../../../shared/review';
 import { table } from '../config';
 import { runnerOne } from '../db/runner';
@@ -35,12 +36,12 @@ const rules = [
   { pattern: /([的地得了])\1/gu, replacement: '$1', reason: '检查连续重复的助词' },
   { pattern: /([，。；：])\1+/gu, replacement: '$1', reason: '删除重复标点' },
   { pattern: /([\u4e00-\u9fff])[ \t]+([，。？！；：])/gu, replacement: '$1$2', reason: '去掉中文标点前的空格' },
-  { pattern: /在经过([^，。\r\n]{1,22})之后/u, replacement: '经过$1后', reason: '精简时间状语' },
+  { pattern: /在经过([^，。\r\n]{1,22})之后/gu, replacement: '经过$1后', reason: '精简时间状语' },
   { pattern: /在目前这个阶段|在现阶段目前|目前为止现在/gu, replacement: '目前', reason: '精简重复表达' },
   { pattern: /(\p{Script=Han})([A-Za-z]{2,})/gu, replacement: '$1 $2', reason: '补齐中英文间的空格' },
   { pattern: /([A-Za-z]{2,})(\p{Script=Han})/gu, replacement: '$1 $2', reason: '补齐中英文间的空格' },
 ];
-export function proofread(original: string) {
+function proofread(original: string) {
   let replacement = original;
   const reasons = new Set<string>();
   for (const rule of rules) {
@@ -51,12 +52,67 @@ export function proofread(original: string) {
   return reasons.size ? { replacement, reason: Array.from(reasons).join('，') } : null;
 }
 
+// Coalesce overlapping rules (for example, two edits to the same English
+// word) before assigning choice indexes. Adjacent occurrences stay independent.
+export function suggestions(original: string) {
+  const hits = rules
+    .flatMap(({ pattern }) =>
+      Array.from(original.matchAll(pattern), match => ({ start: match.index, end: match.index + match[0].length })),
+    )
+    .sort((a, b) => a.start - b.start);
+  const spans: { start: number; end: number }[] = [];
+  for (const hit of hits) {
+    const last = spans.at(-1);
+    if (last && hit.start < last.end) last.end = Math.max(last.end, hit.end);
+    else spans.push(hit);
+  }
+  const changes: ReviewChange[] = [];
+  for (const { start, end } of spans) {
+    const fragment = reviewSource(original, 0, start, end);
+    if (!fragment.ok) continue;
+    const edit = proofread(fragment.value.original);
+    if (edit) changes.push({ start, end, ...edit });
+    if (changes.length > maxReviewChanges) break;
+  }
+  return { changes: changes.slice(0, maxReviewChanges), truncated: changes.length > maxReviewChanges };
+}
+
+function reasonFor(changes: ReviewChange[]) {
+  return Array.from(new Set(changes.flatMap(c => c.reason.split('，')))).join('，');
+}
+
 export function propose(row: DocumentRow, selection: Selection): ReviewProposal | null {
   const source = selected(row, selection);
-  const suggestion = proofread(source.original);
-  if (!suggestion) return null;
-  const check = applyReview(row.draft.content, row.revision, source, suggestion.replacement);
-  return { id: randomUUID(), original: source.original, ...suggestion, applicable: check.ok };
+  const { changes, truncated } = suggestions(source.original);
+  if (!changes.length) return null;
+  const replacement = composeReview(source.original, changes);
+  if (!replacement) return null;
+  const check = applyReview(row.draft.content, row.revision, source, replacement);
+  return {
+    id: randomUUID(),
+    original: source.original,
+    replacement,
+    reason: reasonFor(changes),
+    changes,
+    ...(truncated ? { truncated: true } : {}),
+    applicable: check.ok,
+  };
+}
+
+// Bind a partial handoff to a fresh proposal ID. A previously cached proposal
+// for the full set must never authorize different text. No new text is accepted.
+export function selectedProposal(row: DocumentRow, selection: Selection, proposal: ReviewProposal, include: number[]) {
+  const all = proposal.changes;
+  if (!all || !include.length || include.some((index, i) => !all[index] || (i > 0 && index <= include[i - 1]!))) invalid();
+  const source = selected(row, selection);
+  if (source.original !== proposal.original || composeReview(source.original, all) !== proposal.replacement) stale();
+  const changes = include.map(index => all[index]!);
+  const replacement = composeReview(source.original, changes);
+  if (!proposal.applicable || !replacement || !applyReview(row.draft.content, row.revision, source, replacement).ok) {
+    reject(422, 'PROTECTED_SELECTION', '这组改动会影响受保护内容，请重新选择。');
+  }
+  if (changes.length === all.length) return proposal;
+  return { ...proposal, id: randomUUID(), changes, replacement, reason: reasonFor(changes) };
 }
 
 export async function revise(tx: TransactionSql, actor: Actor, row: DocumentRow, id: string,

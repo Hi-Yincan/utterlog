@@ -13420,7 +13420,7 @@
           "作者工作区"
         ],
         "summary": "校对指定选段或接续待答项，返回 AG-UI 事件",
-        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。首次在 forwardedProps.selection 提供文稿、版本和 UTF-16 半开选区。接续使用同线程和新 runId，提交唯一 interruptId。只记录选择，无权应用、发布或执行任意工具。",
+        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。首次在 forwardedProps.selection 提供文稿、版本和 UTF-16 半开选区。接续沿用线程和唯一 interruptId，使用新 runId。choice=editor 可用 include 指定有序、不重复的改动序号。部分带回后须重读新提案编号。任务本身不改稿、不发布。",
         "security": [
           {
             "authorCookie": []
@@ -13562,20 +13562,45 @@
                               "const": "resolved"
                             },
                             "payload": {
-                              "type": "object",
-                              "properties": {
-                                "choice": {
-                                  "type": "string",
-                                  "enum": [
-                                    "editor",
-                                    "keep"
-                                  ]
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "choice": {
+                                      "type": "string",
+                                      "const": "keep"
+                                    }
+                                  },
+                                  "required": [
+                                    "choice"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "choice": {
+                                      "type": "string",
+                                      "const": "editor"
+                                    },
+                                    "include": {
+                                      "minItems": 1,
+                                      "maxItems": 24,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 23
+                                      },
+                                      "description": "勾选的改动序号，按原文顺序从 0 起，不能重复。省略表示带回整份建议。"
+                                    }
+                                  },
+                                  "required": [
+                                    "choice"
+                                  ],
+                                  "additionalProperties": false
                                 }
-                              },
-                              "required": [
-                                "choice"
-                              ],
-                              "additionalProperties": false
+                              ]
                             }
                           },
                           "required": [
@@ -13974,7 +13999,7 @@
           "作者工作区"
         ],
         "summary": "查看受权选区的具体差异",
-        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。",
+        "description": "作者源只接收浏览器专用 Cookie 或设备令牌，浏览器写入还需要同源及 CSRF 头。站点源的后台本人可用管理令牌访问共享操作。changes 是相对 original 的 UTF-16 半开区间。仅显示原文顺序的前 24 处，truncated 为真时其余位置不会改动。带回后返回实际待采纳的组合与编号。",
         "security": [
           {
             "authorCookie": []
@@ -14045,6 +14070,46 @@
                           "type": "string"
                         },
                         "applicable": {
+                          "type": "boolean"
+                        },
+                        "changes": {
+                          "minItems": 1,
+                          "maxItems": 24,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "start": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 2999
+                              },
+                              "end": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 3000
+                              },
+                              "replacement": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 6000
+                              },
+                              "reason": {
+                                "type": "string",
+                                "maxLength": 240
+                              }
+                            },
+                            "required": [
+                              "start",
+                              "end",
+                              "replacement",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "相对本次原文的 UTF-16 半开区间。顺序排列，不重叠。旧任务可仅返回整段建议。"
+                        },
+                        "truncated": {
                           "type": "boolean"
                         }
                       },

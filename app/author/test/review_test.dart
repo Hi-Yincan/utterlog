@@ -114,6 +114,72 @@ void main() {
       await expectLater(proof.apply(check), rejected);
       expect(server.keys, isEmpty);
     });
+    test('只勾选第二处，带回新提案，在另一轮读取确认以后再改稿', () async {
+      server.changes = corrections;
+      final task = await start();
+      expect(task.changes.length, 2);
+      expect(task.preview([0]), '经过反复尝试之后');
+      expect(task.preview([1]), partial);
+      final pieces = task.fragments([1]);
+      expect(pieces.map((part) => part.before).join(), phrase);
+      expect(pieces.map((part) => part.after).join(), partial);
+      expect(pieces.where((part) => part.before != part.after).single, (
+        before: '之后',
+        after: '后',
+      ));
+      expect(task.preview([]), phrase);
+      expect(task.preview([0, 1]), suggestion);
+      for (final invalid in [
+        [2],
+        [0, 0],
+        [1, 0],
+        <int>[],
+      ]) {
+        await expectLater(
+          proof.choose(task, bringBack: true, include: invalid),
+          rejected,
+        );
+      }
+      expect(server.received, isNull);
+      final picked = await proof.choose(task, bringBack: true, include: [1]);
+      expect(server.received, [1]);
+      expect(picked.change!.id, isNot(task.change!.id));
+      expect(picked.change!.after, partial);
+      expect(w.draft.content.text, excerpt);
+      expect(server.keys, isEmpty);
+      final later = await proof.latest();
+      await proof.apply(later!);
+      expect(
+        w.draft.content.text,
+        excerpt.replaceRange(offset, offset + phrase.length, partial),
+      );
+      await proof.undo();
+      expect(w.draft.content.text, excerpt);
+    });
+    test('不信任重叠、越界、与建议不一致的改动，拒绝未经选择的整段替换', () async {
+      for (final malformed in <List<Json>>[
+        [],
+        [corrections.first],
+        [corrections.first, corrections.first],
+        [corrections.last, corrections.first],
+        [
+          {...corrections.first, 'end': phrase.length + 1},
+        ],
+        List.filled(25, corrections.first),
+      ]) {
+        server.changes = malformed;
+        await expectLater(start(), rejected);
+      }
+      server.changes = corrections;
+      server.ignoreSelection = true;
+      final task = await start();
+      await expectLater(
+        proof.choose(task, bringBack: true, include: [1]),
+        rejected,
+      );
+      expect(w.draft.content.text, excerpt);
+      expect(server.keys, isEmpty);
+    });
     test('保留原句不会提交改稿，对应稿件不变', () async {
       final no = await proof.choose(await start(), bringBack: false);
       expect(no.run.phase, 'declined');
