@@ -1,18 +1,34 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, LockKeyhole } from 'lucide-react';
 import type { AuthorSession } from '../../../shared/api/author';
 import { AuthorClient, AuthorFailure, messageOf } from './client';
 import { Brand, Loader, Problem } from './common';
 import type { Copy } from './drafts';
-import { refFor } from '../../../shared/api/inbox';
+import { refFor } from '../../../shared/comment-target';
 import type { LocalReply } from './replies';
-import { Connect, Credentials } from './Connect';
+import { Credentials } from './Credentials';
 import { Desk } from './Desk';
 import { Manuscripts } from './workspace';
 import { memoryArchive, openArchive, ownerNamespace, type Archive } from './vault';
 import type { Theme } from './Site';
 import './style.css';
+
+// Only the native sign-in handoff needs the PKCE request and callback schemas.
+const Connect = lazy(async () => {
+  try {
+    return { default: (await import('./Connect')).Connect };
+  } catch {
+    return { default: () => <div className="centered">
+      <section className="signin">
+        <Brand/>
+        <h1>授权页未能载入</h1>
+        <p>请检查网络后重试。若授权已到期，请从作者客户端重新开始。</p>
+        <button className="primary" onClick={() => location.reload()}>重新载入</button>
+      </section>
+    </div> };
+  }
+});
 
 export type Account={api:AuthorClient;session:AuthorSession;book:Manuscripts;archive:Archive;replies:Map<string,LocalReply>};
 const defaultLabel=()=>/iPhone/i.test(navigator.userAgent)?'iPhone 网页':/Android/i.test(navigator.userAgent)?'Android 网页':
@@ -81,7 +97,12 @@ function Login({login,busy,note}:{login:SignIn;busy:boolean;note:string}){
 
 function App(){
   const appearance=useLayout();
-  return location.pathname==='/connect'?<Connect/>:<Workspace appearance={appearance}/>;
+  if (location.pathname === '/connect') {
+    return <Suspense fallback={<div className="centered"><Loader label="正在载入授权页…"/></div>}>
+      <Connect/>
+    </Suspense>;
+  }
+  return <Workspace appearance={appearance}/>;
 }
 function Workspace({appearance}:{appearance:ReturnType<typeof useLayout>}){
   const [account,show]=useState<Account|null>(null);

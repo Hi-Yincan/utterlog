@@ -2,45 +2,11 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
 
-export const maxReviewUnits = 3000;
-export type TextRange = { start: number; end: number };
-export type ReviewSource = TextRange & { text: string; revision: number; original: string };
-export type ReviewEdit = { before: ReviewSource; after: string; inserted: TextRange; replacement: string };
-export type ReviewError = 'range' | 'empty' | 'too_long' | 'split' | 'stale' | 'protected' | 'unchanged';
-export type Check<T> = { ok: true; value: T } | { ok: false; reason: ReviewError };
-const fail = (reason: ReviewError): Check<never> => ({ ok: false, reason });
-// Decline the operation on older clients that cannot verify the boundary.
-const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+import { fail, maxReviewUnits, reviewSource, type Check, type ReviewEdit, type ReviewSource, type TextRange } from './review-selection';
+export { editorOffset, editorSelection, maxReviewUnits, reviewSource, sourceOffset,
+  type Check, type ReviewEdit, type ReviewError, type ReviewSource, type TextRange } from './review-selection';
+
 const syntax = { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] };
-
-// HTMLTextAreaElement counts CRLF as one code unit. Keep the original bytes in the work copy.
-export function sourceOffset(raw: string, textareaOffset: number) {
-  if (!raw.includes('\r\n')) return textareaOffset;
-  let i = 0;
-  for (let count = 0; count < textareaOffset; count++) {
-    i += raw[i] === '\r' && raw[i + 1] === '\n' ? 2 : 1;
-  }
-  return i;
-}
-export function editorOffset(raw: string, offset: number) {
-  return raw.slice(0, offset).replace(/\r\n/g, '\n').length;
-}
-
-export function reviewSource(text: string, revision: number, start: number, end: number): Check<ReviewSource> {
-  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end || end > text.length) return fail('range');
-  if (end - start > maxReviewUnits) return fail('too_long');
-  if (!segmenter) return fail('split');
-  const parts = segmenter.segment(text);
-  if (parts.containing(start)?.index !== start || (end < text.length && parts.containing(end)?.index !== end)) return fail('split');
-  const original = text.slice(start, end);
-  if (!original.trim()) return fail('empty');
-  return { ok: true, value: { text, revision, start, end, original } };
-}
-
-export function editorSelection(text: string, revision: number, start: number, end: number): Check<ReviewSource> {
-  if (start === end) return text.trim() ? reviewSource(text, revision, 0, text.length) : fail('empty');
-  return reviewSource(text, revision, sourceOffset(text, start), sourceOffset(text, end));
-}
 
 type Ast = { type: string; position?: { start: { offset?: number | undefined }; end: { offset?: number | undefined } } | undefined; children?: Ast[] | undefined };
 const frozen = new Set(['code', 'inlineCode', 'link', 'linkReference', 'image', 'imageReference', 'html',

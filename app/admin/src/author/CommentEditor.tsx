@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Clock3 } from 'lucide-react';
-import { decisionLabel, type CommentDetail, type CommentSummary, type CommentTarget,
-  type Decision, type NoticeStatus } from '../../../shared/api/inbox';
+import { decisionLabel } from '../../../shared/comment-target';
+import type { CommentDetail, CommentSummary, CommentTarget,
+  Decision, NoticeStatus } from '../../../shared/api/inbox';
 import { AuthorFailure, messageOf } from './client';
 import { Original, Problem, Sheet, timeAgo, useWorkspace } from './common';
 import { ReplyPad, type LocalReply } from './replies';

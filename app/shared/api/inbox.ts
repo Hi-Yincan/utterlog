@@ -54,9 +54,4 @@ export type ReviewDecision=z.infer<typeof reviewDecision>;
 export type ConfirmDecision=z.infer<typeof confirmDecision>;
 export type AuthorOverview=z.infer<typeof authorOverview>;
 export type InboxPage=z.infer<typeof inboxPage>;
-export const refFor=(target:CommentTarget)=>target.kind+'/'+target.id;
-export const commentTag=(version:string)=>'"comment.'+version+'"';
-export const decisionLabel=(action:Decision,status:CommentDetail['status'])=>{
-  if(action==='reply')return status==='pending'?'通过并回复':'发送回复';
-  return ({approve:'仅通过',trash:'移至回收站',spam:'标记垃圾',restore:'退回待审',notify:'重试通知'})[action];
-};
+export { refFor, commentTag, decisionLabel } from '../comment-target';

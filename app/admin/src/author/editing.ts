@@ -1,4 +1,4 @@
-import { editorOffset, sourceOffset } from '../../../shared/review';
+import { editorOffset, sourceOffset } from '../../../shared/review-selection';
 import type { Position } from './drafts';
 
 export type Format='bold'|'heading'|'quote'|'link'|'code';

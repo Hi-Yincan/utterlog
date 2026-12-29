@@ -1,5 +1,6 @@
 import type { Receipt } from '../../../shared/api/author';
-import { refFor, type CommentDetail, type CommentTarget, type Decision, type ReviewDecision } from '../../../shared/api/inbox';
+import { refFor } from '../../../shared/comment-target';
+import type { CommentDetail, CommentTarget, Decision, ReviewDecision } from '../../../shared/api/inbox';
 import { AuthorFailure, newKey, type AuthorClient } from './client';
 import type { Archive } from './vault';
 

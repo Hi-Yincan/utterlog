@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ChevronRight, FileText, MessageSquare, RotateCw } from 'lucide-react';
 import type { DocumentKind } from '../../../shared/api/author';
-import { refFor, type CommentBucket, type CommentSummary, type CommentTarget } from '../../../shared/api/inbox';
+import { refFor } from '../../../shared/comment-target';
+import type { CommentBucket, CommentSummary, CommentTarget } from '../../../shared/api/inbox';
 import { Heading, Loader, Problem, Sheet, timeAgo, useRead, useWorkspace } from './common';
 import { type LocalReply, replyKey } from './replies';
 import { CommentEditor, noticeLabels, sourceName, statusName } from './CommentEditor';

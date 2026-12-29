@@ -4,8 +4,9 @@ import type {
 } from '../../../shared/api/author';
 
 import type { AuthorizedCode, NativeApproval } from '../../../shared/api/native';
-import {commentTag, type AuthorOverview, type CommentDetail, type CommentTarget, type ConfirmDecision,
-  type DecisionInput, type InboxPage, type ReplyDraft, type ReviewDecision} from '../../../shared/api/inbox';
+import { commentTag } from '../../../shared/comment-target';
+import type { AuthorOverview, CommentDetail, CommentTarget, ConfirmDecision,
+  DecisionInput, InboxPage, ReplyDraft, ReviewDecision } from '../../../shared/api/inbox';
 
 export class AuthorFailure extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }

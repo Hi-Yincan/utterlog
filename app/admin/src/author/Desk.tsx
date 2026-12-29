@@ -5,7 +5,8 @@ import { Brand, Loader, Problem, Sheet, WorkspaceContext, useOnline, useRead } f
 import { type Writer, dirty } from './drafts';
 import { messageOf } from './client';
 import { type Filter, Library, Today } from './Library';
-import { refFor, type CommentTarget } from '../../../shared/api/inbox';
+import { refFor } from '../../../shared/comment-target';
+import type { CommentTarget } from '../../../shared/api/inbox';
 import { Inbox, type InboxView } from './Inbox';
 import { Overview } from './Overview';
 import type { LocalReply } from './replies';

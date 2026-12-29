@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Check, ChevronRight, ScanText, Square, Undo2, X } from 'lucide-react';
 import type { AuthorDocument, ReviewInput, ReviewProposal, RunSnapshot } from '../../../shared/api/author';
-import { editorSelection, editorOffset, type ReviewSource, type TextRange } from '../../../shared/review';
+import { editorSelection, editorOffset, type ReviewSource, type TextRange } from '../../../shared/review-selection';
 import { AuthorClient, AuthorFailure, messageOf, newKey } from './client';
 import './review.css';
 
