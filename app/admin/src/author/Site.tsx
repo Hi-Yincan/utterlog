@@ -71,19 +71,23 @@ export function Site({theme,change,logout,unsaved,replies,children}:{
   theme:Theme;change:(mode:Theme)=>void;logout:()=>Promise<void>;unsaved:number;replies:number;children:React.ReactNode;
 }){
   const {session,online,archive}=useWorkspace();
+  // The app opens this page to manage sessions. Render the target first so
+  // delayed overview data cannot move it back below the viewport.
+  const [devicesFirst]=useState(()=>location.hash==='#devices');
   const [panel,show]=useState<'media'|'signout'|null>(null);
   const [busy,wait]=useState(false);
   const [error,note]=useState('');
   return <>
     <h1>站点</h1>
     <p className="muted">{session.name} · {new URL(session.site).host}</p>
+    {devicesFirst && <Devices/>}
     {children}
     <button className="menu-row" onClick={()=>show('media')}><Image size={20}/>媒体库<span className="push"/><ChevronRight size={18}/></button>
     <Heading title="作者端外观"/>
     <div className="options" role="group" aria-label="外观">
       {modes.map(([mode,name,Icon])=><button className="choice" key={mode} aria-pressed={theme===mode} onClick={()=>change(mode)}><Icon size={17}/>{name}</button>)}
     </div>
-    <Devices/>
+    {!devicesFirst && <Devices/>}
     <p className="help">当前会话将于 {timeAgo(session.expiresAt,true)} 到期</p>
     <button className="plain danger" disabled={!online} onClick={()=>show('signout')}><LogOut size={17}/>退出登录</button>
     {panel==='media' && <Sheet title="媒体库" close={()=>show(null)}><MediaGrid/></Sheet>}

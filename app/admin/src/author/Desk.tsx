@@ -73,6 +73,7 @@ export function Desk({book,session,archive,api,replies,theme,change,logout}:Acco
   const navigate=(next:Section|'new')=>{
     if(next==='new'){choose(true);return;}
     note('');
+    if(next!=='site' && location.hash==='#devices')history.replaceState(null,'',location.pathname+location.search);
     if(next===section)invalidate();
     select(next);
     if(scroll.current)scroll.current.scrollTop=0;
