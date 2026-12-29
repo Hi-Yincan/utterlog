@@ -20,6 +20,8 @@ test('作者页安全头不开放第三方脚本、访客插件、嵌入、权�
   expect(headers.has('access-control-allow-origin')).toBeFalse();
   expect(headers.has('access-control-allow-credentials')).toBeFalse();
   expect(headers.get('cache-control')).toContain('no-store');
+  expect(headers.get('cache-control')).toContain('no-transform');
+  expect(headers.get('cache-control')).not.toContain('public');
   expect(headers.get('referrer-policy')).toBe('no-referrer');
   expect(headers.get('cross-origin-resource-policy')).toBe('same-origin');
 });

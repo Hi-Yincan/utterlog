@@ -20,7 +20,8 @@ export function authorHeaders(response:Response,site:URL|null,html=false) {
   headers.set('cross-origin-opener-policy','same-origin');
   headers.set('permissions-policy','camera=(), microphone=(), geolocation=(), payment=()');
   headers.set('x-robots-tag','noindex, nofollow, noarchive');
-  headers.set('cache-control','private, no-store');
+  // Keep the private login page and event stream intact through intermediary proxies.
+  headers.set('cache-control','private, no-store, no-transform');
   for (const key of [...headers.keys()]) if (key.toLowerCase().startsWith('access-control-')) headers.delete(key);
   return new Response(response.body,{status:response.status,headers});
 }

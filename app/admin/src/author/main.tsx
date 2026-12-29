@@ -214,4 +214,11 @@ function Workspace({appearance}:{appearance:ReturnType<typeof useLayout>}){
   }}/>;
 }
 
+// Keep visualViewport as the fallback. Only opt in to keyboard-driven layout
+// resizing on engines that expose the virtual keyboard API.
+const viewportMeta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+if (viewportMeta && 'virtualKeyboard' in navigator && !viewportMeta.content.includes('interactive-widget=')) {
+  viewportMeta.content += ',interactive-widget=resizes-content';
+}
+
 createRoot(document.getElementById('root')!).render(<App/>);

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
-import { doc, get, integration, openSource, origin, put, request, save, unwrap, uuid, workspace } from './support/author';
-import { findOperation, library, listDevices, login, logout, removeDevice, saveDocument, session } from '../src/server/author';
+import { generateTotpCode } from '../src/backend/services/auth-security';
+import { appRequest, doc, get, integration, openSource, origin, put, request, save, unwrap, uuid, webHeaders, workspace } from './support/author';
+import { authorizeApp, findOperation, library, listDevices, login, logout, removeDevice, saveDocument, session } from '../src/server/author';
 import { createPost, deletePost, updatePost } from '../src/backend/services/posts';
 import { authenticateAuthor, authorized } from '../src/backend/author/sessions';
 import { commitOnce } from '../src/backend/author/operations';
@@ -133,5 +134,39 @@ integration('作者工作副本与设备', () => {
     expect((await session(request('session','GET',me.a))).ok).toBeTrue();
     await sql.unsafe(`update ${table('users')} set token_version=1 where id=$1`,[me.userId]);
     expect((await session(request('session','GET',me.a))).status).toBe(401);
+  });
+});
+
+integration('作者登录资格', () => {
+  const me = workspace();
+  test('网页、设备授权与撤销都检查两步验证。收回管理权限后已有会话和新登录都不可用', async () => {
+    const secret = 'JBSWY3DPEHPK3PXP'; // Synthetic fixture shared with auth-security.test.ts.
+    await sql.unsafe(`update ${table('users')} set totp_enabled=true, totp_secret=$2 where id=$1`, [me.userId, secret]);
+    const web = (code?: string) => login(request('session', 'POST', '', {
+      ...me.credentials, platform: 'web', code,
+    }, webHeaders));
+    const native = (code?: string) => authorizeApp(request('native/authorize', 'POST', '', {
+      ...me.credentials, request: appRequest().input, code,
+    }, webHeaders));
+    const revoke = (code?: string) => removeDevice(request('devices/' + me.idB + '/revoke', 'POST', me.a,
+      { password: me.credentials.password, label: '二号', code }), me.idB);
+    for (const action of [web, native, revoke]) {
+      const missing = await action();
+      expect(missing.status).toBe(401);
+      expect(missing.headers.has('set-cookie')).toBeFalse();
+      expect(await missing.json()).toMatchObject({ error: { code: 'TOTP_REQUIRED' } });
+    }
+    expect((await session(request('session', 'GET', me.b))).status).toBe(200);
+    const valid = await web(generateTotpCode(secret));
+    expect(valid.status).toBe(200);
+    const cookie = valid.headers.get('set-cookie')!.split(';')[0];
+    expect((await native(generateTotpCode(secret))).status).toBe(200);
+    expect((await revoke(generateTotpCode(secret))).status).toBe(200);
+    expect((await session(request('session', 'GET', me.b))).status).toBe(401);
+    await sql.unsafe(`update ${table('users')} set role='user' where id=$1`, [me.userId]);
+    expect((await session(request('session', 'GET', '', undefined, { ...webHeaders, cookie }))).status).toBe(401);
+    expect((await session(request('session', 'GET', me.a))).status).toBe(401);
+    expect((await web(generateTotpCode(secret))).status).toBe(403);
+    expect((await native(generateTotpCode(secret))).status).toBe(403);
   });
 });
