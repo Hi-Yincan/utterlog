@@ -76,6 +76,19 @@ class EditorState extends State<Editor> {
     titleFocus.addListener(_update);
     w.onChange = _update;
     w.onRevision = _replaceFromDraft;
+    if (draft.revision == 0 && !draft.content.any) {
+      // The new-draft dialog restores focus as it leaves. Target only the
+      // first field of a fresh desktop draft after it has joined the tree.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            w.frozen ||
+            Theme.of(context).platform != TargetPlatform.macOS ||
+            ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        (titleFocus.context == null ? focus : titleFocus).requestFocus();
+      });
+    }
   }
 
   @override
@@ -461,7 +474,8 @@ class EditorState extends State<Editor> {
       children: [
         Bar(
           (w.busy ||
-                  draft.dirty ||
+                  w.local != LocalState.saved ||
+                  draft.pending != null ||
                   w.frozen ||
                   w.error != null ||
                   w.conflict != null)
@@ -518,69 +532,75 @@ class EditorState extends State<Editor> {
                             constraints: BoxConstraints(
                               maxHeight: bodySize.maxHeight,
                             ),
-                            child: TextField(
-                              controller: title,
-                              focusNode: titleFocus,
-                              readOnly: locked,
-                              key: const ValueKey('title'),
-                              textInputAction: TextInputAction.next,
-                              onSubmitted: (_) {
-                                if (!composing) focus.requestFocus();
-                              },
-                              style: ctx.titleFace(tight ? 20 : 25),
-                              decoration: InputDecoration(
-                                hintText: '文章标题',
-                                hintStyle: ctx
-                                    .titleFace(tight ? 20 : 25)
-                                    .copyWith(color: ctx.quiet),
-                                isDense: true,
-                                filled: false,
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                contentPadding: EdgeInsets.only(
-                                  top: tight ? 6 : 20,
-                                  bottom: 10,
+                            child: Semantics(
+                              label: '文章标题',
+                              child: TextField(
+                                controller: title,
+                                focusNode: titleFocus,
+                                readOnly: locked,
+                                key: const ValueKey('title'),
+                                textInputAction: TextInputAction.next,
+                                onSubmitted: (_) {
+                                  if (!composing) focus.requestFocus();
+                                },
+                                style: ctx.titleFace(tight ? 20 : 25),
+                                decoration: InputDecoration(
+                                  hintText: '文章标题',
+                                  hintStyle: ctx
+                                      .titleFace(tight ? 20 : 25)
+                                      .copyWith(color: ctx.quiet),
+                                  isDense: true,
+                                  filled: false,
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  contentPadding: EdgeInsets.only(
+                                    top: tight ? 6 : 20,
+                                    bottom: 10,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         Expanded(
-                          child: TextField(
-                            controller: body,
-                            focusNode: focus,
-                            undoController: undo,
-                            scrollController: scroll,
-                            readOnly: locked,
-                            key: const ValueKey('body'),
-                            textAlignVertical: TextAlignVertical.top,
-                            keyboardType: TextInputType.multiline,
-                            textInputAction: TextInputAction.newline,
-                            maxLines: null,
-                            minLines: null,
-                            expands: true,
-                            smartDashesType: SmartDashesType.disabled,
-                            smartQuotesType: SmartQuotesType.disabled,
-                            autocorrect: false,
-                            style: TextStyle(
-                              fontSize: 17,
-                              height: 1.77,
-                              color: ctx.ink.onSurface,
-                            ),
-                            decoration: InputDecoration(
-                              hintText: post ? '写下正文…' : '这一刻，想记点什么？',
-                              hintMaxLines: 2,
-                              hintStyle: TextStyle(
-                                color: ctx.quiet,
-                                height: 1.77,
+                          child: Semantics(
+                            label: post ? '文章正文' : '说说正文',
+                            child: TextField(
+                              controller: body,
+                              focusNode: focus,
+                              undoController: undo,
+                              scrollController: scroll,
+                              readOnly: locked,
+                              key: const ValueKey('body'),
+                              textAlignVertical: TextAlignVertical.top,
+                              keyboardType: TextInputType.multiline,
+                              textInputAction: TextInputAction.newline,
+                              maxLines: null,
+                              minLines: null,
+                              expands: true,
+                              smartDashesType: SmartDashesType.disabled,
+                              smartQuotesType: SmartQuotesType.disabled,
+                              autocorrect: false,
+                              style: TextStyle(
                                 fontSize: 17,
+                                height: 1.77,
+                                color: ctx.ink.onSurface,
                               ),
-                              isDense: true,
-                              filled: false,
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              contentPadding: EdgeInsets.only(
-                                top: post ? 4 : 20,
-                                bottom: tight ? 8 : 32,
+                              decoration: InputDecoration(
+                                hintText: post ? '写下正文…' : '这一刻，想记点什么？',
+                                hintMaxLines: 2,
+                                hintStyle: TextStyle(
+                                  color: ctx.quiet,
+                                  height: 1.77,
+                                  fontSize: 17,
+                                ),
+                                isDense: true,
+                                filled: false,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                contentPadding: EdgeInsets.only(
+                                  top: post ? 4 : 20,
+                                  bottom: tight ? 8 : 32,
+                                ),
                               ),
                             ),
                           ),

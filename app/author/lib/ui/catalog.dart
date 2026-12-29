@@ -235,33 +235,37 @@ class CatalogState extends State<Catalog> {
       kind: filter.kind,
       status: filter.status,
       search: searchText,
+      editing: widget.work.selected,
       offline: !shelf.connected || problem != null,
     );
     return ColumnPage(
       [
         Text('内容', style: context.titleFace(28)),
         const SizedBox(height: 16),
-        TextField(
-          controller: query,
-          focusNode: focus,
-          style: const TextStyle(fontSize: 16),
-          maxLength: 100,
-          textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            hintText: '搜索标题和正文',
-            counterText: '',
-            prefixIcon: Tool('搜索', Icons.search, _submit),
-            suffixIcon: ValueListenableBuilder(
-              valueListenable: query,
-              builder: (_, v, child) => v.text.isEmpty && searchText.isEmpty
-                  ? const SizedBox.shrink()
-                  : Tool('清除搜索', Icons.close, () {
-                      query.clear();
-                      _submit();
-                    }),
+        Semantics(
+          label: '搜索内容',
+          child: TextField(
+            controller: query,
+            focusNode: focus,
+            style: const TextStyle(fontSize: 16),
+            maxLength: 100,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: '搜索标题和正文',
+              counterText: '',
+              prefixIcon: Tool('搜索', Icons.search, _submit),
+              suffixIcon: ValueListenableBuilder(
+                valueListenable: query,
+                builder: (_, v, child) => v.text.isEmpty && searchText.isEmpty
+                    ? const SizedBox.shrink()
+                    : Tool('清除搜索', Icons.close, () {
+                        query.clear();
+                        _submit();
+                      }),
+              ),
             ),
+            onSubmitted: (_) => _submit(),
           ),
-          onSubmitted: (_) => _submit(),
         ),
         const SizedBox(height: 6),
         Choices(

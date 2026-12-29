@@ -84,11 +84,14 @@ class _PropertiesState extends State<Properties> {
           Expanded(
             child: ColumnPage([
               const GroupTitle('标签'),
-              TextField(
-                controller: tags,
-                maxLines: null,
-                style: const TextStyle(fontSize: 16),
-                decoration: const InputDecoration(hintText: '随笔，旅行'),
+              Semantics(
+                label: '文章标签',
+                child: TextField(
+                  controller: tags,
+                  maxLines: null,
+                  style: const TextStyle(fontSize: 16),
+                  decoration: const InputDecoration(hintText: '随笔，旅行'),
+                ),
               ),
               const SizedBox(height: 8),
               Text('多个标签用逗号分开。', style: context.minor),

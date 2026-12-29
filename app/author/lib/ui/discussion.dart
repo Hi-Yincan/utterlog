@@ -418,15 +418,20 @@ class DiscussionState extends State<Discussion> {
               ] else ...[
                 if (mayReply) ...[
                   const GroupTitle('我的回复'),
-                  TextField(
-                    controller: body,
-                    readOnly: entry.locked,
-                    minLines: 4,
-                    maxLines: null,
-                    key: const ValueKey('reply-field'),
-                    textInputAction: TextInputAction.newline,
-                    style: const TextStyle(fontSize: 16, height: 1.6),
-                    decoration: const InputDecoration(hintText: '写下回复，暂存不会发送'),
+                  Semantics(
+                    label: '我的回复',
+                    child: TextField(
+                      controller: body,
+                      readOnly: entry.locked,
+                      minLines: 4,
+                      maxLines: null,
+                      key: const ValueKey('reply-field'),
+                      textInputAction: TextInputAction.newline,
+                      style: const TextStyle(fontSize: 16, height: 1.6),
+                      decoration: const InputDecoration(
+                        hintText: '写下回复，暂存不会发送',
+                      ),
+                    ),
                   ),
                   if (item['mayNotify'] == true)
                     CheckboxListTile(

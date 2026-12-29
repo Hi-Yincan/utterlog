@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:http/http.dart' as http;
@@ -62,6 +63,16 @@ class _AuthorAppState extends State<AuthorApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_run(_resume));
+  }
+
+  @override
+  Future<AppExitResponse> didRequestAppExit() async {
+    if (exiting) return AppExitResponse.cancel;
+    final page = desk.currentState;
+    if (page == null) return AppExitResponse.exit;
+    return await page.prepareExit()
+        ? AppExitResponse.exit
+        : AppExitResponse.cancel;
   }
 
   @override
@@ -319,6 +330,7 @@ class _AuthorAppState extends State<AuthorApp> with WidgetsBindingObserver {
         ? Builder(builder: (ctx) => _welcome(ctx))
         : Desk(
             key: desk,
+            commandsEnabled: !hidden && !exiting,
             shelf: shelf!,
             theme: theme,
             onTheme: _theme,

@@ -55,12 +55,21 @@ class Shelf {
     String? status,
     String search = '',
     bool offline = false,
+    String? editing,
   }) {
-    final ids = visible.where((d) => d.unsynced).map((d) => d.id).toSet();
+    // The server page may predate the active editor's last confirmed save.
+    // Only that draft and pending changes take priority over a live page.
+    final overlays = visible.where((d) => d.unsynced || d.id == editing);
+    final ids = overlays.map((d) => d.id).toSet();
     final query = search.trim().toLowerCase();
     final rows = <String, LibraryItem>{};
     for (final row in remote) {
-      if (status == 'published' && ids.contains(row.id)) {
+      if (!ids.contains(row.id)) {
+        rows[row.signature] = row;
+      } else if (status == 'published') {
+        // Never show unpublished edits under the title of a public original.
+        final draft = drafts[row.id]!;
+        if (!draft.unsynced && !draft.working) continue;
         rows[row.signature] = LibraryItem(
           row.id,
           row.sourceId,
@@ -70,26 +79,25 @@ class Shelf {
           row.updated,
           row.url,
           true,
-          local: true,
+          local: draft.unsynced,
         );
-      } else if (!ids.contains(row.id)) {
-        rows[row.signature] = row;
       }
     }
-    if (status != 'published') {
-      for (final d in visible) {
-        if (!offline && !d.unsynced) continue;
-        if (status == 'draft' && !d.working && !d.unsynced && d.url != null) {
-          continue;
-        }
-        if (kind != null && d.kind != kind) continue;
-        if (query.isNotEmpty &&
-            !d.content.text.toLowerCase().contains(query) &&
-            !d.content.title.toLowerCase().contains(query)) {
-          continue;
-        }
-        rows[d.id] = LibraryItem.fromDraft(d);
+    for (final d in offline ? visible : overlays) {
+      if (status == 'published' &&
+          (d.id != editing || d.unsynced || d.working || d.url == null)) {
+        continue;
       }
+      if (status == 'draft' && !d.working && !d.unsynced && d.url != null) {
+        continue;
+      }
+      if (kind != null && d.kind != kind) continue;
+      if (query.isNotEmpty &&
+          !d.content.text.toLowerCase().contains(query) &&
+          !d.content.title.toLowerCase().contains(query)) {
+        continue;
+      }
+      rows[d.id] = LibraryItem.fromDraft(d);
     }
     return rows.values.toList()..sort((a, b) => b.updated.compareTo(a.updated));
   }

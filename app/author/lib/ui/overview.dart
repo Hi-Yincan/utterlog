@@ -75,6 +75,7 @@ class _OverviewState extends State<Overview> {
     final recent = shelf.merge(
       drafts,
       status: 'draft',
+      editing: work.selected,
       offline: local || failure != null,
     );
     final latest = recent.firstOrNull;
@@ -123,55 +124,58 @@ class _OverviewState extends State<Overview> {
         if (latest != null)
           Material(
             color: context.paper,
-            child: InkWell(
-              onTap: () => work.open(latest),
-              child: Container(
-                padding: const EdgeInsets.all(21),
-                decoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(color: context.ink.primary, width: 3),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      latest.label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.titleFace(23),
+            child: Semantics(
+              button: true,
+              child: InkWell(
+                onTap: () => work.open(latest),
+                child: Container(
+                  padding: const EdgeInsets.all(21),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      left: BorderSide(color: context.ink.primary, width: 3),
                     ),
-                    if (latest.title.isNotEmpty &&
-                        latest.excerpt.trim().isNotEmpty) ...[
-                      const SizedBox(height: 10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                       Text(
-                        latest.excerpt.trim(),
-                        maxLines: 3,
+                        latest.label,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          height: 1.7,
-                          fontSize: 15,
-                          color: context.quiet,
-                        ),
+                        style: context.titleFace(23),
                       ),
-                    ],
-                    const SizedBox(height: 18),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${kindLabel(latest.kind)} · ${latest.local
-                                ? '本机草稿'
-                                : latest.changed && latest.url != null
-                                ? '修改待发布'
-                                : '已同步'}',
-                            style: context.minor,
+                      if (latest.title.isNotEmpty &&
+                          latest.excerpt.trim().isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          latest.excerpt.trim(),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            height: 1.7,
+                            fontSize: 15,
+                            color: context.quiet,
                           ),
                         ),
-                        Icon(Icons.arrow_forward, color: context.ink.primary),
                       ],
-                    ),
-                  ],
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${kindLabel(latest.kind)} · ${latest.local
+                                  ? '本机草稿'
+                                  : latest.changed && latest.url != null
+                                  ? '修改待发布'
+                                  : '已同步'}',
+                              style: context.minor,
+                            ),
+                          ),
+                          Icon(Icons.arrow_forward, color: context.ink.primary),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -225,7 +229,10 @@ class _OverviewState extends State<Overview> {
               child: const Text('全部原文'),
             ),
           ),
-          for (final item in published.take(3))
+          for (final item
+              in shelf
+                  .merge(published, status: 'published', editing: work.selected)
+                  .take(3))
             ShelfRow(
               item,
               work,

@@ -11,7 +11,14 @@ import 'shelf.dart';
 enum LocalState { writing, saved, failed }
 
 class Writer {
-  Writer(this.shelf, this.draft, {this.conflict, this.cached = false});
+  Writer(
+    this.shelf,
+    this.draft, {
+    this.conflict,
+    this.cached = false,
+    this.onPersisted,
+  });
+  final void Function(Draft)? onPersisted;
   final Shelf shelf;
   final Draft draft;
   final bool cached;
@@ -97,6 +104,9 @@ class Writer {
       rethrow;
     } finally {
       _notify();
+    }
+    if (_active && epoch == _epoch && identical(copy, draft.content)) {
+      onPersisted?.call(draft);
     }
   }
 

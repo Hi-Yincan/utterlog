@@ -84,6 +84,41 @@ void main() {
     await boot();
   }
 
+  test('前台稿件覆盖过时的返回行，查找与筛选仍按当前文字和状态进行', () async {
+    await w.flush();
+    final oldRow = LibraryItem.fromDraft(draft);
+    w.edit(const Content(title: '新的标题', text: '空山'));
+    handler = (req) async => ok(receipt(req, draft.id, 1));
+    await w.save();
+    expect(draft.unsynced, isFalse);
+    List<LibraryItem> current({String search = '', String? status}) => shelf
+        .merge([oldRow], editing: draft.id, status: status, search: search);
+    expect(current().single.title, '新的标题');
+    expect(current().single.local, isFalse);
+    expect(current(search: '春日'), isEmpty);
+    expect(current(search: '空山').single.id, draft.id);
+    expect(
+      shelf.merge([], editing: draft.id, status: 'draft').single.title,
+      '新的标题',
+    );
+    draft.working = false;
+    draft.url = '/notes/4';
+    expect(current(status: 'draft'), isEmpty);
+    expect(
+      shelf.merge([], editing: draft.id, status: 'published').single.url,
+      '/notes/4',
+    );
+    draft.working = true;
+    final published = LibraryItem.fromDraft(draft);
+    w.edit(v1);
+    final original = shelf
+        .merge([published], editing: draft.id, status: 'published')
+        .single;
+    expect(original.title, '新的标题');
+    expect(original.local, isTrue);
+    expect(calls, 1);
+  });
+
   test('在保存中修改正文，保留新的本机输入与最初提交的快照', () async {
     final sent = Completer<http.Request>();
     final late = Completer<http.Response>();

@@ -134,7 +134,14 @@ class Tool extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     tooltip: label,
     onPressed: action,
-    icon: Icon(symbol),
+    // iOS already appends Flutter's tooltip to the accessibility label.
+    // AppKit and Android need a name on the icon even without a visible tip.
+    icon: Icon(
+      symbol,
+      semanticLabel: Theme.of(context).platform == TargetPlatform.iOS
+          ? null
+          : label,
+    ),
     color: active ? context.ink.primary : context.ink.onSurface,
   );
 }

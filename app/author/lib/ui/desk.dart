@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/transport.dart';
@@ -15,6 +14,7 @@ import 'kit.dart';
 import 'navigation.dart';
 import 'overview.dart';
 import 'site.dart';
+import 'shortcuts.dart';
 import 'work.dart';
 
 class Desk extends StatefulWidget {
@@ -25,6 +25,7 @@ class Desk extends StatefulWidget {
     required this.theme,
     required this.onTheme,
     this.initialNote,
+    this.commandsEnabled = true,
     this.openLocal,
   });
   final Shelf shelf;
@@ -33,6 +34,7 @@ class Desk extends StatefulWidget {
   final Future<void> Function() onExit;
   final Future<Shelf> Function()? openLocal;
   final String? initialNote;
+  final bool commandsEnabled;
   @override
   State<Desk> createState() => DeskState();
 }
@@ -59,9 +61,56 @@ class DeskState extends State<Desk> {
     if (shelf.unreadable > 0) message = '有 ${shelf.unreadable} 份副本无法验证。已保留原文件。';
   }
 
+  // Rebuild the list beside this editor without refetching on every autosave.
+  void _saved(Draft draft) {
+    if (mounted && !changing && identical(writer?.draft, draft)) {
+      setState(() {});
+    }
+  }
+
   Future<void> persist() async {
     await editor.currentState?.persist();
     await reply?.flush();
+  }
+
+  /// An orderly desktop exit must not drop the last debounced edit or
+  /// silently accept uncommitted IME text. Never synchronize or publish here.
+  Future<bool> prepareExit() async {
+    if (!mounted || changing) return false;
+    try {
+      final current = writer;
+      final discussionEntry = reply;
+      if (current?.busy == true ||
+          discussionEntry?.busy == true ||
+          editor.currentState?.choosing == true) {
+        throw const Problem('操作尚未结束，请稍后再退出。');
+      }
+      editor.currentState?.capture();
+      discussion.currentState?.capture();
+      final copy = current?.draft.content;
+      final text = discussionEntry?.text;
+      await persist();
+      if (!mounted ||
+          changing ||
+          current != writer ||
+          discussionEntry != reply) {
+        return false;
+      }
+      editor.currentState?.capture();
+      discussion.currentState?.capture();
+      if (copy != writer?.draft.content ||
+          text != reply?.text ||
+          writer?.busy == true ||
+          reply?.busy == true) {
+        throw const Problem('稿件仍有改动，请稍后再退出。');
+      }
+      return true;
+    } catch (e) {
+      if (mounted) {
+        toast(context, e is Problem ? e.message : '本机保存失败，已取消退出。请重试或导出文字。');
+      }
+      return false;
+    }
   }
 
   void resumed() {
@@ -189,7 +238,7 @@ class DeskState extends State<Desk> {
           tab = 1;
           visited.add(1);
         }
-        writer = Writer(shelf, draft);
+        writer = Writer(shelf, draft, onPersisted: _saved);
         revision++;
       });
     }
@@ -205,6 +254,7 @@ class DeskState extends State<Desk> {
           shelf,
           loaded.draft,
           cached: loaded.cached,
+          onPersisted: _saved,
           conflict: loaded.conflict,
         );
         if (tab > 1) {
@@ -235,7 +285,7 @@ class DeskState extends State<Desk> {
     final next = await shelf.fork(active.draft, active.conflict!);
     if (mounted) {
       setState(() {
-        writer = Writer(shelf, next);
+        writer = Writer(shelf, next, onPersisted: _saved);
         revision++;
       });
     }
@@ -328,26 +378,20 @@ class DeskState extends State<Desk> {
       expanded: openRail,
       toggle: canExpand ? () => setState(() => expanded = !expanded) : null,
     );
-    final shortcuts = <ShortcutActivator, VoidCallback>{};
-    for (final mac in [false, true]) {
-      for (final item in <LogicalKeyboardKey, VoidCallback>{
-        LogicalKeyboardKey.keyN: _create,
-        LogicalKeyboardKey.keyF: _search,
-        if (writer != null || reply != null)
-          LogicalKeyboardKey.keyS: () {
-            editor.currentState?.save();
-            discussion.currentState?.save();
-          },
-        if (writer != null)
-          LogicalKeyboardKey.keyP: () => editor.currentState?.preview(),
-        if (canExpand)
-          LogicalKeyboardKey.backslash: () =>
-              setState(() => expanded = !expanded),
-      }.entries) {
-        shortcuts[SingleActivator(item.key, meta: mac, control: !mac)] =
-            item.value;
-      }
-    }
+    final commands = <AuthorCommand, VoidCallback>{
+      AuthorCommand.create: _create,
+      AuthorCommand.search: _search,
+      AuthorCommand.site: () => _tab(4),
+      if (detail)
+        AuthorCommand.save: () {
+          editor.currentState?.save();
+          discussion.currentState?.save();
+        },
+      if (writer != null)
+        AuthorCommand.preview: () => editor.currentState?.preview(),
+      if (canExpand)
+        AuthorCommand.sidebar: () => setState(() => expanded = !expanded),
+    };
     return PopScope(
       canPop: !detail && tab == 0,
       onPopInvokedWithResult: (popped, result) {
@@ -359,69 +403,66 @@ class DeskState extends State<Desk> {
           }
         }
       },
-      child: CallbackShortcuts(
-        bindings: shortcuts,
-        child: Focus(
-          autofocus: true,
-          child: Scaffold(
-            bottomNavigationBar:
-                !rail && !detail && metrics.viewInsets.bottom < 60
-                ? ColoredBox(
-                    color: context.paper,
-                    child: SafeArea(top: false, child: nav),
-                  )
-                : null,
-            body: SafeArea(
-              child: LayoutBuilder(
-                builder: (ctx, size) {
-                  final split =
-                      rail &&
-                      active != null &&
-                      size.maxWidth - (openRail ? 186 : 66) >= 820 &&
-                      ctx.scale < 1.65;
-                  return AbsorbPointer(
-                    absorbing: changing,
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (rail) nav,
-                              Expanded(
-                                flex: split ? 35 : 1,
-                                child: Offstage(
-                                  offstage: active != null && !split,
-                                  child: ExcludeFocus(
-                                    excluding: active != null && !split,
-                                    child: master,
-                                  ),
+      child: AuthorShortcuts(
+        commands: changing || !widget.commandsEnabled ? const {} : commands,
+        child: Scaffold(
+          bottomNavigationBar:
+              !rail && !detail && metrics.viewInsets.bottom < 60
+              ? ColoredBox(
+                  color: context.paper,
+                  child: SafeArea(top: false, child: nav),
+                )
+              : null,
+          body: SafeArea(
+            child: LayoutBuilder(
+              builder: (ctx, size) {
+                final split =
+                    rail &&
+                    active != null &&
+                    size.maxWidth - (openRail ? 186 : 66) >= 820 &&
+                    ctx.scale < 1.65;
+                return AbsorbPointer(
+                  absorbing: changing,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (rail) nav,
+                            Expanded(
+                              flex: split ? 35 : 1,
+                              child: Offstage(
+                                offstage: active != null && !split,
+                                child: ExcludeFocus(
+                                  excluding: active != null && !split,
+                                  child: master,
                                 ),
                               ),
-                              if (split) ...[
-                                const VerticalDivider(width: 1),
-                                Expanded(flex: 65, child: active),
-                              ],
+                            ),
+                            if (split) ...[
+                              const VerticalDivider(width: 1),
+                              Expanded(flex: 65, child: active),
                             ],
-                          ),
+                          ],
                         ),
-                        if (active != null && !split)
-                          Positioned.fill(
-                            left: rail ? (openRail ? 186 : 66) : 0,
-                            child: active,
-                          ),
-                        if (changing)
-                          const Positioned(
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            child: LinearProgressIndicator(minHeight: 2),
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              ),
+                      ),
+                      if (active != null && !split)
+                        Positioned.fill(
+                          left: rail ? (openRail ? 186 : 66) : 0,
+                          child: active,
+                        ),
+                      if (changing)
+                        const Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: LinearProgressIndicator(minHeight: 2),
+                        ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         ),
