@@ -213,6 +213,47 @@ void main() {
     session.close();
   });
 
+  test('公开图片读取超时会终止网络流，重试可正常读取', () async {
+    final aborted = Completer<void>();
+    var requests = 0;
+    final client = MockClient.streaming((request, body) async {
+      requests++;
+      if (requests > 1) {
+        return http.StreamedResponse(
+          Stream.value([12, 3]),
+          200,
+          headers: {'content-type': 'image/webp'},
+        );
+      }
+      if (request is http.AbortableRequest) {
+        request.abortTrigger!.then((_) => aborted.complete());
+      }
+      final stalled = StreamController<List<int>>();
+      aborted.future.then((_) => stalled.close());
+      return http.StreamedResponse(
+        stalled.stream,
+        200,
+        headers: {'content-type': 'image/webp'},
+      );
+    });
+    final transport = Transport(
+      issuer,
+      client,
+      timeout: const Duration(milliseconds: 20),
+    );
+    addTearDown(transport.close);
+    Future<List<int>> read() =>
+        transport.uploadAsset(Uri.parse(site), '/uploads/a.webp');
+    await expectLater(
+      read(),
+      throwsA(isA<Problem>().having((e) => e.code, 'code', 'NETWORK')),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(aborted.isCompleted, isTrue);
+    expect(await read(), [12, 3]);
+    expect(requests, 2);
+  });
+
   test('交换中断后绝不盲目使用旧刷新令牌，重启仍需登录', () async {
     final store = MemorySecrets();
     int clock = 4400, attempts = 0;

@@ -295,7 +295,9 @@ class Transport {
     if (!uri.path.startsWith('/uploads/') || uri.origin != site.origin) {
       throw const Problem.invalid();
     }
-    final req = http.Request('GET', uri)..followRedirects = false;
+    final abort = Completer<void>();
+    final req = http.AbortableRequest('GET', uri, abortTrigger: abort.future)
+      ..followRedirects = false;
     try {
       return await client
           .send(req)
@@ -319,9 +321,16 @@ class Transport {
               }
               result.add(chunk);
             }
+            if (result.isEmpty) throw const Problem('照片不可用。');
             return result.takeBytes();
           })
-          .timeout(timeout);
+          .timeout(
+            timeout,
+            onTimeout: () {
+              abort.complete();
+              throw const Problem.network();
+            },
+          );
     } on Problem {
       rethrow;
     } catch (_) {

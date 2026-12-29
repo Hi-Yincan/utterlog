@@ -42,7 +42,8 @@ const _themes = {
 class _SiteState extends State<Site> {
   bool busy = false;
   int serial = 0;
-  String? error;
+  String? reportError;
+  String? devicesError;
   List<Json> devices = [];
   Shelf get shelf => widget.work.shelf;
   @override
@@ -65,28 +66,39 @@ class _SiteState extends State<Site> {
     final id = ++serial;
     setState(() {
       busy = true;
-      error = null;
+      reportError = null;
+      devicesError = null;
+      devices = [];
     });
+    await Future.wait([_report(id), _devices(id)]);
+    if (mounted && id == serial) setState(() => busy = false);
+  }
+
+  Future<void> _report(int id) async {
+    String? failure;
     try {
-      final result = await Future.wait([
-        shelf.reports.refresh(),
-        shelf.api.call(Endpoint.devices),
-      ]);
+      await shelf.reports.refresh();
+    } catch (e) {
+      failure = explain(e);
+    }
+    if (mounted && id == serial) setState(() => reportError = failure);
+  }
+
+  Future<void> _devices(int id) async {
+    try {
+      final list = objects(await shelf.api.call(Endpoint.devices));
       if (!mounted || id != serial) return;
-      final list = objects(result[1]);
       for (final item in list) {
         idOf(item['id']);
         string(item['label']);
-        number(item['lastSeen']);
+        if (number(item['lastSeen']) > 253402300799) {
+          throw const Problem.invalid();
+        }
         flag(item['current']);
       }
-      setState(() {
-        devices = list;
-      });
+      setState(() => devices = list);
     } catch (e) {
-      if (mounted && id == serial) setState(() => error = explain(e));
-    } finally {
-      if (mounted && id == serial) setState(() => busy = false);
+      if (mounted && id == serial) setState(() => devicesError = explain(e));
     }
   }
 
@@ -192,11 +204,11 @@ class _SiteState extends State<Site> {
           style: context.minor,
         ),
         if (busy) const LinearProgressIndicator(minHeight: 2),
-        if (error != null)
+        if (reportError != null)
           Caption(
-            '${error!} ${report == null ? '' : '以下为上次读取的结果。'}',
+            '站点统计暂不可用。$reportError${report == null ? '' : '以下为上次读取的结果。'}',
             bad: true,
-            retry: _load,
+            retry: busy ? null : _load,
           ),
         if (report != null) ...[
           Text(
@@ -256,7 +268,12 @@ class _SiteState extends State<Site> {
           Text('稿件和照片加密保存在当前设备。连接私人站点后可导入，移除应用前请先导出或同步。', style: context.minor),
         ] else ...[
           const GroupTitle('已登录设备'),
-          if (error != null) Text('当前无法核实设备列表，联网后请刷新。', style: context.minor),
+          if (devicesError != null)
+            Caption(
+              '设备列表暂不可用。$devicesError',
+              bad: true,
+              retry: busy ? null : _load,
+            ),
           for (final d in devices)
             PaperRow(
               leading: Icon(

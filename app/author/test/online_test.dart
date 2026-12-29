@@ -29,6 +29,9 @@ class _Station {
 
   bool revoked = false;
   bool offline = false;
+  bool reportsDown = false;
+  bool devicesDown = false;
+  bool invalidDeviceTime = false;
   bool missing = false;
   Json? last;
   final comment = <String, dynamic>{
@@ -74,6 +77,7 @@ class _Station {
       case 'session':
         return ok(r.method == 'GET' ? access['session'] : null);
       case 'overview':
+        if (reportsDown) throw const Problem.network();
         return ok({
           'zone': 'Asia/Shanghai',
           'asOf': nowSeconds,
@@ -95,12 +99,13 @@ class _Station {
           ],
         });
       case 'devices':
+        if (devicesDown) throw const Problem.network();
         return ok([
           {
             'label': '自用手机',
             'current': true,
             'platform': 'ios',
-            'lastSeen': nowSeconds,
+            'lastSeen': invalidDeviceTime ? 1 << 60 : nowSeconds,
             'id': device,
           },
         ]);
@@ -415,6 +420,31 @@ void main() {
     await expectPage(t, find.textContaining('以下为上次读取的结果'));
     expect(find.text('浏览 280 次'), findsOneWidget);
     expect(find.textContaining('上次同步'), findsOneWidget);
+    await finish(t);
+  });
+  testWidgets('站点统计和登录设备独立刷新，列表不可核对时隐藏旧设备', (t) async {
+    await open(t, size: const Size(1024, 2300));
+    await nav(t, 4);
+    await expectPage(t, find.textContaining('自用手机'));
+    expect(find.text('浏览 280 次'), findsOneWidget);
+    server.devicesDown = true;
+    await tap(t, find.byTooltip('刷新站点'));
+    await expectPage(t, find.textContaining('设备列表暂不可用'));
+    expect(find.textContaining('自用手机'), findsNothing);
+    expect(find.textContaining('以下为上次读取的结果'), findsNothing);
+    expect(find.text('浏览 280 次'), findsOneWidget);
+    server.devicesDown = false;
+    server.reportsDown = true;
+    await tap(t, find.byTooltip('刷新站点'));
+    await expectPage(t, find.textContaining('以下为上次读取的结果'));
+    expect(find.textContaining('自用手机'), findsOneWidget);
+    expect(find.textContaining('设备列表暂不可用'), findsNothing);
+    server.reportsDown = false;
+    server.invalidDeviceTime = true;
+    await tap(t, find.byTooltip('刷新站点'));
+    await expectPage(t, find.textContaining('设备列表暂不可用'));
+    expect(find.textContaining('自用手机'), findsNothing);
+    expect(find.textContaining('以下为上次读取的结果'), findsNothing);
     await finish(t);
   });
   testWidgets('站点媒体库可以独立查看详情，不会新建稿件或附上图片', (t) async {
