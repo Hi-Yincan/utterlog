@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:utterlog_author/api/transport.dart';
 import 'package:utterlog_author/model/draft.dart';
 import 'package:utterlog_author/model/shelf.dart';
@@ -63,6 +64,42 @@ void main() {
     expect(calls, 1);
     expect(await local.picture(result!.content.photos.single.url), png);
   });
+  test('相册中断后没有可取回的文件，提示重新选择并结束本次请求', () async {
+    final a = Writer(local, Draft.fresh('moment'))
+      ..edit(const Content(text: '保留这一行'));
+    await picker.begin(a);
+    await a.close();
+    await expectLater(
+      picker.recover(local, () async => []),
+      throwsA(isA<Problem>().having((e) => e.message, '提示', contains('重新选择'))),
+    );
+    expect(a.draft.content.text, '保留这一行');
+    expect(await picker.recover(local, selected), isNull);
+    expect(calls, 0);
+  });
+
+  testWidgets('相册盖在应用上时不提前读数据，前台可接收异步返回的图片', (tester) async {
+    final binding = tester.binding;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    List<XFile>? result;
+    readPickerResult(() async {
+      if (calls == 0) {
+        calls++;
+        return <XFile>[];
+      }
+      return selected();
+    }).then((files) => result = files);
+    await tester.pump(const Duration(seconds: 10));
+    expect(calls, 0);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    for (var i = 0; i < 10 && result == null; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(result, hasLength(1));
+    expect(await result!.single.readAsBytes(), png);
+    expect(calls, 2);
+  });
+
   test('系统选图属于最后一次请求，另一工作区不能取走或清除结果', () async {
     final a = Writer(local, Draft.fresh('post'))
       ..edit(const Content(title: '本机'));

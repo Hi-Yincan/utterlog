@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -150,7 +151,10 @@ class PickerRecovery {
         throw const Problem('稿件状态已改变，请重新选择照片。');
       }
       final files = await read();
-      if (files.isEmpty || await store.read(_ticket) != token) return null;
+      if (await store.read(_ticket) != token) return null;
+      if (files.isEmpty) {
+        throw const Problem('未收到上次选图的结果，请重新选择照片。');
+      }
       final draft =
           existing ??
           Draft(
@@ -193,11 +197,43 @@ Future<void> pick(Writer w) async {
   }
 }
 
+/// Android can recreate our activity behind a still-open photo picker. A
+/// plugin result may arrive a little later than focus, after copying files.
+/// Do not consume the recovery ticket while the user is still picking.
+Future<List<XFile>> readPickerResult(
+  Future<List<XFile>> Function() read,
+) async {
+  final binding = WidgetsBinding.instance;
+  for (final wait in const [0, 100, 200, 400, 800, 1600]) {
+    if (binding.lifecycleState != AppLifecycleState.resumed) {
+      final resumed = Completer<void>();
+      final listener = AppLifecycleListener(
+        onResume: () {
+          if (!resumed.isCompleted) resumed.complete();
+        },
+      );
+      try {
+        await resumed.future;
+      } finally {
+        listener.dispose();
+      }
+    }
+    if (wait > 0) await Future<void>.delayed(Duration(milliseconds: wait));
+    if (binding.lifecycleState != AppLifecycleState.resumed) continue;
+    final files = await read();
+    if (files.isNotEmpty) return files;
+  }
+  return const [];
+}
+
 Future<Draft?> recoverImages(Shelf shelf, Secrets store) async {
   if (!Platform.isAndroid) return null;
-  return PickerRecovery(store).recover(shelf, () async {
-    final result = await ImagePicker().retrieveLostData();
-    if (result.exception != null) throw const Problem('相册中断，请重新选择照片。');
-    return result.files ?? const <XFile>[];
-  });
+  return PickerRecovery(store).recover(
+    shelf,
+    () => readPickerResult(() async {
+      final result = await ImagePicker().retrieveLostData();
+      if (result.exception != null) throw const Problem('相册中断，请重新选择照片。');
+      return result.files ?? const <XFile>[];
+    }),
+  );
 }
