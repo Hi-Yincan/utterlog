@@ -75,11 +75,14 @@ Future<Session> authenticated(
   MockClientHandler user, {
   MemorySecrets? store,
   int Function()? time,
+  bool review = false,
 }) async {
   final client = MockClient((req) async {
     if (req.url.path.endsWith('/native/token') &&
         jsonDecode(req.body)['grant_type'] == 'authorization_code') {
-      return ok(credentials());
+      final payload = credentials();
+      payload['session']['review'] = review;
+      return ok(payload);
     }
     return user(req);
   });

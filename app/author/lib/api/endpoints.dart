@@ -20,7 +20,13 @@ enum Endpoint {
   detail('GET', 'comments/{kind}/{id}'),
   draftReply('PUT', 'comments/{kind}/{id}/draft'),
   decision('POST', 'comments/{kind}/{id}/preview'),
-  moderate('POST', 'comments/{kind}/{id}/commit');
+  moderate('POST', 'comments/{kind}/{id}/commit'),
+  startRun('POST', 'runs'),
+  runs('GET', 'runs'),
+  run('GET', 'runs/{id}'),
+  events('GET', 'runs/{id}/events'),
+  suggestion('GET', 'runs/{id}/proposal'),
+  stopRun('POST', 'runs/{id}/stop');
 
   const Endpoint(this.method, this.template);
   final String method;

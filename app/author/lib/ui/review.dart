@@ -1,0 +1,270 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../api/transport.dart';
+import '../model/review.dart';
+import '../model/writer.dart';
+import 'kit.dart';
+
+/// Deliberately distinct from preview and publishing. Suggestions come back
+/// as plain text and an explicit decision only affects the working copy.
+class ReviewPage extends StatefulWidget {
+  const ReviewPage(this.writer, this.selection, {super.key});
+  final Writer writer;
+  final TextSelection selection;
+  @override
+  State<ReviewPage> createState() => _ReviewPageState();
+}
+
+class _ReviewPageState extends State<ReviewPage> {
+  late final proof = Proofreader(widget.writer);
+  final scroll = ScrollController();
+  Review? current;
+  String? progress, stoppable, problem, info;
+  String? selection, selectionHint;
+  int epoch = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final range = widget.selection;
+    try {
+      selection = selectedText(
+        widget.writer.draft.content.text,
+        range.start,
+        range.end,
+      );
+    } on Problem catch (e) {
+      selectionHint = e.message;
+    }
+  }
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void _top() {
+    if (scroll.hasClients) scroll.jumpTo(0);
+  }
+
+  Future<void> _act(
+    String label,
+    Future<Review?> Function(ReviewProgress notify) task, {
+    String? success,
+    bool canStop = false,
+  }) async {
+    final id = ++epoch;
+    setState(() {
+      progress = label;
+      stoppable = problem = info = null;
+    });
+    _top();
+    try {
+      final next = await task((runId, label) {
+        if (!mounted || epoch != id) return;
+        setState(() {
+          progress = label;
+          if (canStop) stoppable = runId;
+        });
+      });
+      if (!mounted || epoch != id) return;
+      if (success != null) {
+        Navigator.pop(context, success);
+        return;
+      }
+      current = next;
+      if (next == null) info = '没有找到这篇稿件的校稿记录。';
+    } catch (e) {
+      if (!mounted || epoch != id) return;
+      if (widget.writer.conflict != null ||
+          widget.writer.draft.pending != null ||
+          widget.writer.local == LocalState.failed) {
+        Navigator.pop(context, explain(e));
+        return;
+      }
+      problem = explain(e);
+    } finally {
+      if (mounted && epoch == id) {
+        setState(() {
+          progress = stoppable = null;
+        });
+      }
+    }
+  }
+
+  void _start() {
+    final range = widget.selection;
+    _act(
+      proof.synced ? '正在提交选段' : '正在同步私有草稿',
+      (notify) => proof.start(range.start, range.end, progress: notify),
+      canStop: true,
+    );
+  }
+
+  void _stop(String id) => _act('正在停止检查', (_) => proof.stop(id));
+
+  void _edit(Review? ready) =>
+      _act(ready == null ? '正在撤销校稿' : '正在核实修改', (_) async {
+        if (ready == null) {
+          await proof.undo();
+        } else {
+          await proof.apply(ready);
+        }
+        return null;
+      }, success: ready == null ? '已恢复原句' : '选段已替换');
+
+  List<Widget> _begin(BuildContext context) {
+    final undo = widget.writer.draft.undoReview;
+    return [
+      if (undo != null) ...[
+        const GroupTitle('上次修改'),
+        Text(undo.before, style: context.minor),
+        const SizedBox(height: 8),
+        Text('恢复为「${undo.after}」'),
+        const SizedBox(height: 12),
+        OutlinedButton(
+          onPressed: () => _edit(null),
+          child: const Text('撤销上次校稿'),
+        ),
+      ],
+      if (proof.enabled) ...[
+        if (proof.synced)
+          TextButton(
+            onPressed: () => _act('正在查找校稿记录', (_) => proof.latest()),
+            child: const Text('查看上次校稿'),
+          ),
+        const GroupTitle('正文选段'),
+        if (selection == null)
+          Text(selectionHint!, style: context.minor)
+        else ...[
+          Text(selection!, style: const TextStyle(fontSize: 17, height: 1.7)),
+          const SizedBox(height: 18),
+          Text(
+            proof.synced
+                ? '仅用站内规则检查选段，不调用外部模型。'
+                : '先将整份私有草稿和图片同步到本站，再用站内规则检查选段。不调用外部模型。',
+            style: context.minor,
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: _start,
+            child: Text(proof.synced ? '检查选段' : '同步并检查'),
+          ),
+        ],
+      ],
+    ];
+  }
+
+  List<Widget> _result(BuildContext context, Review task) {
+    final run = task.run;
+    final edit = task.change;
+    return [
+      Text('第 ${run.revision} 版 · ${run.status}', style: context.minor),
+      if (run.phase == 'running') ...[
+        const SizedBox(height: 12),
+        OutlinedButton(
+          onPressed: () => _act('正在读取进度', (_) => proof.refresh(run.id)),
+          child: const Text('刷新进度'),
+        ),
+        TextButton(onPressed: () => _stop(run.id), child: const Text('停止检查')),
+      ],
+      if (edit != null) ...[
+        const GroupTitle('原句'),
+        Text(edit.before, style: const TextStyle(fontSize: 17, height: 1.65)),
+        const GroupTitle('建议'),
+        Text(
+          edit.after,
+          style: TextStyle(
+            fontSize: 17,
+            height: 1.65,
+            color: context.ink.primary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(task.reason!, style: context.minor),
+        const SizedBox(height: 20),
+        if (!task.applicable)
+          const Caption('这条建议不能直接替换，请返回正文手动修改。')
+        else if (task.waiting)
+          FilledButton(
+            onPressed: () => _act(
+              '正在带回建议',
+              (notify) => proof.choose(task, bringBack: true, progress: notify),
+            ),
+            child: const Text('带回编辑器'),
+          )
+        else if (task.ready)
+          FilledButton(
+            onPressed: () => _edit(task),
+            child: const Text('只替换选段'),
+          ),
+        if (task.waiting)
+          TextButton(
+            onPressed: () => _act(
+              '正在保留原句',
+              (notify) =>
+                  proof.choose(task, bringBack: false, progress: notify),
+            ),
+            child: const Text('保留原句'),
+          ),
+      ],
+      if (run.phase != 'running')
+        TextButton(
+          onPressed: () {
+            setState(() {
+              current = null;
+              problem = null;
+            });
+            _top();
+          },
+          child: const Text('回到当前选段'),
+        ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = progress != null;
+    return PopScope(
+      canPop: !busy,
+      child: Scaffold(
+        backgroundColor: context.paper,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Bar(
+                '选段校稿',
+                leading: Tool(
+                  '返回写作',
+                  Icons.arrow_back,
+                  busy ? null : () => Navigator.pop(context),
+                ),
+              ),
+              if (busy) const LinearProgressIndicator(minHeight: 2),
+              Expanded(
+                child: ColumnPage(width: 660, controller: scroll, [
+                  if (busy) ...[
+                    Caption(progress!),
+                    if (stoppable != null)
+                      TextButton(
+                        onPressed: () => _stop(stoppable!),
+                        child: const Text('停止检查'),
+                      ),
+                  ] else ...[
+                    if (problem != null) Caption(problem!, bad: true),
+                    if (info != null) Caption(info!),
+                    if (current == null)
+                      ..._begin(context)
+                    else
+                      ..._result(context, current!),
+                  ],
+                ]),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

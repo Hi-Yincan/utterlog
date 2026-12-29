@@ -7,6 +7,10 @@ import 'package:http/http.dart' as http;
 import 'endpoints.dart';
 
 typedef Json = Map<String, dynamic>;
+typedef ProgressFeed = ({
+  int after,
+  Future<void> Function(Stream<List<int>>) receive,
+});
 
 Json object(Object? value) {
   if (value is! Json) throw const Problem.invalid();
@@ -92,6 +96,15 @@ extension on Uri {
       scheme == 'https' || scheme == 'http' ? origin : '';
 }
 
+String? _contentType(http.StreamedResponse response) {
+  // Field names are case insensitive, including in wrapped HTTP clients.
+  final values = response.headers.entries.where(
+    (e) => e.key.toLowerCase() == 'content-type',
+  );
+  if (values.length != 1) return null;
+  return values.single.value.split(';').first.trim().toLowerCase();
+}
+
 /// Never send credentials to a redirect, public image, or link from a draft.
 class Transport {
   Transport(
@@ -113,15 +126,29 @@ class Transport {
     String? mime,
     String? etag,
     String? key,
+    ProgressFeed? feed,
   }) async {
     if ((endpoint == Endpoint.token) != (token == null)) {
       throw const Problem.expired();
     }
     final uri = endpoint.resolve(origin, params, query);
-    final req = http.Request(endpoint.method, uri)..followRedirects = false;
+    final streaming =
+        endpoint == Endpoint.startRun || endpoint == Endpoint.events;
+    if (streaming != (feed != null)) throw const Problem.invalid();
+    final abort = Completer<void>();
+    final req = http.AbortableRequest(
+      endpoint.method,
+      uri,
+      abortTrigger: abort.future,
+    )..followRedirects = false;
     req.headers.addAll({
       'X-Utterlog-Client': 'native',
-      'Accept': endpoint == Endpoint.image ? 'image/webp' : 'application/json',
+      'Accept': streaming
+          ? 'text/event-stream'
+          : endpoint == Endpoint.image
+          ? 'image/webp'
+          : 'application/json',
+      if (endpoint == Endpoint.events) 'Last-Event-ID': feed!.after.toString(),
       if (token != null) 'Authorization': 'Bearer $token',
       if (key != null) 'Idempotency-Key': idOf(key),
       if (etag == '*') 'If-None-Match': '*',
@@ -137,9 +164,13 @@ class Transport {
     try {
       final receive = client
           .send(req)
-          .then((r) => _decode(r, endpoint == Endpoint.image));
+          .then((r) => _decode(r, endpoint == Endpoint.image, feed));
       return await receive.timeout(
         bytes == null ? timeout : const Duration(seconds: 90),
+        onTimeout: () {
+          abort.complete();
+          throw const Problem.network();
+        },
       );
     } on Problem {
       rethrow;
@@ -150,14 +181,22 @@ class Transport {
     }
   }
 
-  Future<Object?> _decode(http.StreamedResponse response, bool binary) async {
+  Future<Object?> _decode(
+    http.StreamedResponse response,
+    bool binary,
+    ProgressFeed? feed,
+  ) async {
     final status = response.statusCode;
     final ok = status >= 200 && status < 300;
-    final type = response.headers['content-type']
-        ?.toLowerCase()
-        .split(';')
-        .first
-        .trim();
+    final type = _contentType(response);
+    if (ok && feed != null) {
+      if (type != 'text/event-stream') {
+        await response.stream.listen(null).cancel();
+        throw const Problem.invalid();
+      }
+      await feed.receive(response.stream);
+      return null;
+    }
     final limit = !ok
         ? 64 * 1024
         : binary
@@ -197,6 +236,10 @@ class Transport {
 
   Problem _safeError(int status, String code) {
     final text = switch (code) {
+      'SELECTION_INVALID' ||
+      'SELECTION_REQUIRED' => '请选中一段完整文字，最长 3,000 个 UTF-16 代码单元。',
+      'PROPOSAL_EXPIRED' => '建议已过期，请重新检查。',
+      'NOT_PENDING' || 'NOT_APPROVED' => '这项建议已处理或不能直接采纳，请刷新进度。',
       'DEVICE_LIMIT' => '请在网页工作区移除不使用的设备，然后重新登录。',
       'INVALID_GRANT' => '授权已失效，请在系统浏览器重新登录。',
       'SESSION_EXPIRED' => '登录已失效，请重新登录。',
@@ -264,11 +307,7 @@ class Transport {
               'image/gif',
               'image/avif',
             };
-            final type = res.headers['content-type']
-                ?.split(';')
-                .first
-                .trim()
-                .toLowerCase();
+            final type = _contentType(res);
             if (res.statusCode != 200 || !types.contains(type)) {
               await res.stream.listen(null).cancel();
               throw const Problem('照片不可用。');

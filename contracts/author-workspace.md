@@ -55,7 +55,7 @@
 4. `RUN_FINISHED` 的 `outcome.type=interrupt` 表示等待选择。接续沿用 threadId，使用新 runId。`resume` 中的一项携带 interruptId、`status=resolved` 和 `payload.choice=editor` 或 `keep`。取消用 `status=cancelled`。只有「带回编辑器」允许下一步复核，不执行写入。拒绝、重复应答、选择已过期都不能应用。
 5. 进入编辑器后，用独立的条件写入提交 `applyProposal`。仅原稿未变时允许撤销，撤销也创建一个版本。工作副本只保留最近一次采纳需要的原句和位置，下一次保存清除。完整后台保存时可带 `work_copy` 进行乐观锁检查，并使草稿转正、关联和修订在一个事务完成。
 
-后端使用 `@ag-ui/core` 与 `@ag-ui/encoder` 校验和编码，升级依赖时重跑 `app/start/test/author-runs.integration.test.ts`。浏览器仅映射固定进度文字并重取服务器状态，不执行事件里的代码、任意补丁或链接。`X-Accel-Buffering: no` 需与反向代理关闭流式缓冲配合，实际部署后再验证断线恢复。
+后端使用 `@ag-ui/core` 与 `@ag-ui/encoder` 校验和编码，升级依赖时重跑 `app/start/test/author-runs.integration.test.ts`。浏览器和原生作者端仅映射固定进度文字并重取服务器状态，不执行事件里的代码、任意补丁或链接。`X-Accel-Buffering: no` 需与反向代理关闭流式缓冲配合，实际部署后再验证断线恢复。
 
 ## 文章阅读变化
 

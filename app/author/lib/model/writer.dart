@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import '../api/endpoints.dart';
 import '../api/transport.dart';
 import 'draft.dart';
+import 'edit.dart';
 import 'photo.dart';
 import 'shelf.dart';
 
@@ -25,15 +26,20 @@ class Writer {
   int _epoch = 0;
   Timer? _timer;
   void Function()? onChange;
+  void Function()? onRevision;
   void _notify() {
     if (_active) onChange?.call();
   }
 
   bool get frozen =>
-      draft.pending?.publishing == true || published != null || !_active;
+      draft.pending?.publishing == true ||
+      draft.pending?.change != null ||
+      published != null ||
+      !_active;
   String get status {
     if (local == LocalState.failed) return '本机保存失败';
     if (draft.pending?.publishing == true) return '发布待核实';
+    if (draft.pending?.change != null) return busy ? '核对中' : '校稿待核实';
     if (conflict != null) return '有新版';
     if (busy) return '同步中';
     if (draft.pending != null) return '同步待核实';
@@ -58,6 +64,7 @@ class Writer {
   void edit(Content value) {
     if (frozen) return;
     draft.content = value;
+    draft.undoReview = null;
     draft.touched = nowMillis;
     draft.dirty = true;
     draft.working = true;
@@ -178,7 +185,7 @@ class Writer {
   Future<void> upload(String id) => _run(() => _upload(idOf(id)));
 
   Future<void> _accept(Pending op, Json receipt) async {
-    if (receipt['action'] != (op.publishing ? 'publish' : 'save') ||
+    if (receipt['action'] != op.action ||
         receipt['operationKey'] != op.key ||
         receipt['documentId'] != draft.id ||
         receipt['revision'] != op.revision + 1) {
@@ -193,11 +200,43 @@ class Writer {
       draft.sourceId = receipt['sourceId'] as int;
       published = original.toString();
     }
+    final change = op.change;
+    if (change != null) {
+      // The receipt alone cannot replace text. Verify the signed-in owner's
+      // exact revision against the expected single splice before displaying it.
+      final expected = op.snapshot.copy(text: change.replace(op.snapshot.text));
+      final remote = await shelf.document(draft.id);
+      final copy = Draft.remote(remote);
+      if (copy.kind != draft.kind || copy.revision < op.revision + 1) {
+        throw const Problem.invalid();
+      }
+      if (!draft.content.same(op.snapshot) ||
+          copy.revision != op.revision + 1 ||
+          flag(remote['conflict']) ||
+          !expected.same(copy.content) ||
+          remote['undoProposalId'] != (change.undo ? null : change.id)) {
+        conflict = remote;
+        draft.dirty = true;
+        draft.pending = null;
+        draft.undoReview = null;
+        await flush();
+        throw const Problem('校稿已提交，站点内容又有变化。已保留本机原文，请核对版本。');
+      }
+      draft.content = expected;
+      draft.anchor = change.start;
+      draft.focus = change.insertedEnd;
+      draft.touched = nowMillis;
+      draft.undoReview = change.undo ? null : change.inverse;
+      draft.dirty = false;
+    } else {
+      draft.undoReview = null;
+      draft.dirty = !draft.content.same(op.snapshot);
+    }
     draft.revision = op.revision + 1;
-    draft.dirty = !draft.content.same(op.snapshot);
     draft.working = !op.publishing || draft.dirty;
     draft.pending = null;
     preview = null;
+    if (change != null) onRevision?.call();
     await flush();
   }
 
@@ -221,11 +260,12 @@ class Writer {
           key: op.key,
           body: op.publishing
               ? {'confirmation': plan!.confirmation}
-              : {
-                  'edit': 'save',
-                  'kind': draft.kind,
-                  'draft': op.snapshot.toJson(),
-                },
+              : op.change?.request ??
+                    {
+                      'edit': 'save',
+                      'kind': draft.kind,
+                      'draft': op.snapshot.toJson(),
+                    },
         ),
       );
     } on Problem catch (e) {
@@ -233,7 +273,9 @@ class Writer {
         try {
           if (await _check(op)) return;
         } catch (_) {
-          /* Keep the original operation key. */
+          // A verified receipt may have already settled the operation with
+          // a conflict or local storage error. Preserve that diagnosis.
+          if (draft.pending != op) rethrow;
         }
         throw Problem(
           op.publishing ? '发布结果暂时未知，请核对回执。' : '同步结果暂时未知，请核对回执。',
@@ -250,7 +292,7 @@ class Writer {
   }
 
   Future<void> _save() async {
-    if (frozen) throw const Problem('请先核实上一次发布。');
+    if (frozen) throw const Problem('请先核实上一次操作。');
     if (conflict != null) throw const Problem('请先核对新版。');
     await flush();
     if (!shelf.connected) return;
@@ -278,6 +320,31 @@ class Writer {
   }
 
   Future<void> save() => _run(_save);
+
+  Future<void> revise(ReviewEdit edit, int revision) => _run(() async {
+    if (frozen ||
+        draft.unsynced ||
+        !shelf.connected ||
+        conflict != null ||
+        draft.revision != revision ||
+        (!edit.undo && shelf.api.account?.review != true) ||
+        (edit.undo && draft.undoReview != edit)) {
+      throw const Problem('这份建议与当前稿件不符，请重新检查。');
+    }
+    edit.replace(draft.content.text);
+    await _submit(Pending(newKey(), revision, draft.content, change: edit));
+  });
+
+  Future<void> retryReview() => _run(() async {
+    final prior = draft.pending;
+    if (prior == null ||
+        prior.change == null ||
+        prior.publishing ||
+        !draft.content.same(prior.snapshot)) {
+      throw const Problem.invalid();
+    }
+    if (!await _check(prior)) await _submit(prior);
+  });
 
   Future<Publication> prepare() => _run(() async {
     if (!shelf.connected) throw const Problem('本机工作区不会公开内容。');
@@ -321,7 +388,7 @@ class Writer {
     final pending = draft.pending;
     if (pending == null) return true;
     if (await _check(pending)) return true;
-    throw const Problem('站点暂无这次操作的回执，请稍后再核对。');
+    throw const Problem('站点暂无这次操作的回执，请稍后再核对。', code: 'NO_RECEIPT');
   });
 
   /// A new preview on the same version invalidates the previous confirmation
@@ -345,5 +412,6 @@ class Writer {
     _active = false;
     _timer?.cancel();
     onChange = null;
+    onRevision = null;
   }
 }

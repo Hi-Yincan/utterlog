@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:uuid/uuid.dart';
 
 import '../api/transport.dart';
+import 'edit.dart';
 
 String newKey() => const Uuid().v4();
 int get nowMillis => DateTime.now().millisecondsSinceEpoch;
@@ -131,23 +132,35 @@ class Content {
 /// A document can have local edits newer than an in-flight save. Keep the
 /// immutable operation snapshot until its receipt is known.
 class Pending {
-  const Pending(this.key, this.revision, this.snapshot, {this.until = 0});
+  const Pending(
+    this.key,
+    this.revision,
+    this.snapshot, {
+    this.until = 0,
+    this.change,
+  });
   factory Pending.read(Json data) => Pending(
     idOf(data['key']),
     number(data['revision']),
     Content.read(object(data['snapshot'])),
     until: number(data['until']),
+    change: data['change'] == null
+        ? null
+        : ReviewEdit.read(object(data['change'])),
   );
   final String key;
   final int revision;
   final Content snapshot;
   final int until;
+  final ReviewEdit? change;
+  String get action => change?.action ?? (publishing ? 'publish' : 'save');
   bool get publishing => until != 0;
   Json toJson() => {
     'key': key,
     'revision': revision,
     'snapshot': snapshot.toJson(),
     'until': until,
+    if (change != null) 'change': change!.toJson(),
   };
 }
 
@@ -163,6 +176,7 @@ class Draft {
     this.url,
     this.sourceId,
     this.pending,
+    this.undoReview,
     this.anchor = 0,
     this.focus = 0,
     this.scroll = 0,
@@ -186,6 +200,9 @@ class Draft {
     anchor: number(data['anchor']),
     focus: number(data['focus']),
     scroll: (data['scroll'] as num).toDouble(),
+    undoReview: data['undoReview'] == null
+        ? null
+        : ReviewEdit.read(object(data['undoReview'])),
     pending: data['pending'] == null
         ? null
         : Pending.read(object(data['pending'])),
@@ -214,6 +231,7 @@ class Draft {
   String? url;
   int? sourceId;
   Pending? pending;
+  ReviewEdit? undoReview;
   int anchor;
   int focus;
   double scroll;
@@ -245,6 +263,7 @@ class Draft {
     'url': url,
     'sourceId': sourceId,
     'pending': pending?.toJson(),
+    if (undoReview != null) 'undoReview': undoReview!.toJson(),
     'anchor': anchor,
     'focus': focus,
     'scroll': scroll,

@@ -10,6 +10,7 @@ import 'package:utterlog_author/storage/archive.dart';
 import 'package:utterlog_author/model/draft.dart';
 import 'package:utterlog_author/model/writer.dart';
 import 'package:utterlog_author/model/reply.dart';
+import 'package:utterlog_author/model/review.dart';
 import 'package:utterlog_author/model/shelf.dart';
 
 import '../test/support.dart' show MemorySecrets;
@@ -163,6 +164,55 @@ Future<void> run() async {
   );
   await stale.close();
   await writer.close();
+  // Start on one device, answer on another, and verify both revisions on
+  // the first device. Only one of two identical sentences may change.
+  const phrase = '在经过反复尝试之后';
+  final fullDraft =
+      '$phrase\n\n${'风吹过山谷。\n\n' * 1270}$phrase，窗前的叶子绿了。\n\n[^note]: 尾注不变';
+  final offset = fullDraft.lastIndexOf(phrase);
+  final first = Writer(a, Draft.fresh('post'))
+    ..edit(Content(title: '校稿', text: fullDraft));
+  final labels = <String>[];
+  final job = await Proofreader(first).start(
+    offset,
+    offset + phrase.length,
+    progress: (_, msg) => labels.add(msg),
+  );
+  check(job.waiting && labels.contains('正在检查选段'), 'native AG-UI interrupt');
+  final second = Writer(b, Draft.remote(await b.document(first.draft.id)));
+  final proof = Proofreader(second);
+  final shared = await proof.latest();
+  check(
+    shared?.run.id == job.run.id && shared?.change?.before == phrase,
+    'shared review',
+  );
+  final decision = await proof.choose(shared!, bringBack: true);
+  check(
+    decision.ready &&
+        second.draft.revision == 1 &&
+        second.draft.content.text == fullDraft,
+    'resume did not write',
+  );
+  await proof.apply(decision);
+  final edited = Draft.remote(await a.document(first.draft.id));
+  check(
+    edited.revision == 2 &&
+        edited.content.text ==
+            fullDraft.replaceRange(offset, offset + phrase.length, '经过反复尝试后'),
+    'one exact splice',
+  );
+  await proof.undo();
+  final restored = Draft.remote(await a.document(first.draft.id));
+  check(
+    restored.revision == 3 &&
+        restored.content.text == fullDraft &&
+        restored.sourceId == null,
+    'undo and preserve private draft',
+  );
+  final stopped = await proof.start(0, phrase.length);
+  check((await proof.stop(stopped.run.id)).run.phase == 'stopped', 'stop');
+  await first.close();
+  await second.close();
   final id = number(fixture['commentId'], minimum: 1);
   final review = await Reply.open(a, ThreadId('post', id));
   final other = await Reply.open(b, ThreadId('moment', id));

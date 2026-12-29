@@ -170,6 +170,7 @@ class Session {
     String? mime,
     String? key,
     String? etag,
+    ProgressFeed? feed,
   }) async {
     final generation = _generation;
     final value = await _valid();
@@ -187,6 +188,7 @@ class Session {
         key: key,
         etag: etag,
         token: value.bearer,
+        feed: feed,
       );
       if (_closed || generation != _generation) throw const Problem.expired();
       return result;

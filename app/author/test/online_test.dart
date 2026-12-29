@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,6 +11,7 @@ import 'package:utterlog_author/api/transport.dart';
 import 'package:utterlog_author/main.dart';
 import 'package:utterlog_author/ui/desk.dart';
 
+import 'review_station.dart';
 import 'support.dart';
 import 'ui_helpers.dart';
 
@@ -18,6 +20,13 @@ import 'ui_helpers.dart';
 class _Station {
   final store = MemorySecrets();
   final writes = <String>[];
+  ReviewStation? review;
+  Json get access {
+    final payload = credentials();
+    payload['session']['review'] = review != null;
+    return payload;
+  }
+
   bool revoked = false;
   bool missing = false;
   Json? last;
@@ -45,11 +54,15 @@ class _Station {
   }
 
   Future<http.Response> send(http.Request r) async {
-    if (r.url.path.endsWith('/native/token')) return ok(credentials());
+    if (r.url.path.endsWith('/native/token')) return ok(access);
     expect(r.url.origin, issuer.origin);
     expect(r.headers['Authorization'], isNotNull);
     if (revoked) return error(401, 'SESSION_EXPIRED');
     final path = r.url.pathSegments.skip(3).toList();
+    if (review != null &&
+        ['runs', 'operations', 'documents'].contains(path.first)) {
+      return review!.send(r);
+    }
     final payload = r.bodyBytes.isEmpty
         ? <String, dynamic>{}
         : object(jsonDecode(utf8.decode(r.bodyBytes)));
@@ -57,7 +70,7 @@ class _Station {
     if (r.method != 'GET') writes.add('${r.method} ${path.last}');
     switch (path.first) {
       case 'session':
-        return ok(r.method == 'GET' ? credentials()['session'] : null);
+        return ok(r.method == 'GET' ? access['session'] : null);
       case 'overview':
         return ok({
           'zone': 'Asia/Shanghai',
@@ -233,11 +246,87 @@ void main() {
     expect(t.takeException(), isNull);
   }
 
+  Future<void> reviewDraft(WidgetTester t) async {
+    server.review = ReviewStation();
+    await open(t);
+    await create(t, 'post');
+    await t.enterText(key('title'), '初春');
+    await t.enterText(key('body'), excerpt);
+    await t.pump();
+  }
+
+  Future<void> selectPassage(WidgetTester t) async {
+    input(t, 'body').selection = TextSelection(
+      baseOffset: offset + phrase.length,
+      extentOffset: offset,
+    );
+    await t.pump();
+    await tap(t, find.byTooltip('选段校稿'));
+    await expectPage(t, find.text('同步并检查'));
+  }
+
+  testWidgets('空选区无请求，反向选择第二处，带回建议后明确替换与撤销', (t) async {
+    await reviewDraft(t);
+    await tap(t, find.byTooltip('选段校稿'));
+    await expectPage(t, find.textContaining('请在正文中选中'));
+    expect(find.text('同步并检查'), findsNothing);
+    expect(server.review!.starts, 0);
+    await tap(t, find.byTooltip('返回写作'));
+    await expectPage(t, key('body'));
+    await selectPassage(t);
+    await tap(t, find.text('同步并检查'));
+    await expectPage(t, find.text('带回编辑器'));
+    expect(find.text(suggestion), findsOneWidget);
+    expect(server.review!.keys, isEmpty);
+    await tap(t, find.text('带回编辑器'));
+    await expectPage(t, find.text('只替换选段'));
+    expect(server.review!.keys, isEmpty);
+    await tap(t, find.text('只替换选段'));
+    await expectPage(t, key('body'));
+    final controller = input(t, 'body');
+    expect(controller.text, revised);
+    expect(controller.selection.textInside(controller.text), suggestion);
+    expect(controller.selection.start, offset);
+    await tap(t, find.byTooltip('选段校稿'));
+    await expectPage(t, find.text('撤销上次校稿'));
+    await tap(t, find.text('撤销上次校稿'));
+    await expectPage(t, key('body'));
+    expect(controller.text, excerpt);
+    expect(controller.selection.start, offset);
+    expect(controller.selection.textInside(controller.text), phrase);
+    expect(server.review!.keys, hasLength(2));
+    await finish(t);
+  });
+  testWidgets('停止任务以后，迟到的校稿响应不能重新展示建议', (t) async {
+    await reviewDraft(t);
+    await selectPassage(t);
+    final api = server.review!;
+    api.waiting = Completer<void>();
+    await tap(t, find.text('同步并检查'));
+    for (int i = 0; i < 180 && find.text('停止检查').evaluate().isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 15)),
+      );
+    }
+    expect(find.text('停止检查'), findsOneWidget);
+    expect(api.replays, 0);
+    await tap(t, find.text('停止检查'));
+    await expectPage(t, find.textContaining('本次检查已停止'));
+    api.phase = 'pending';
+    api.waiting!.complete();
+    await t.pumpAndSettle();
+    expect(find.text('带回编辑器'), findsNothing);
+    expect(api.keys, isEmpty);
+    await finish(t);
+  });
+
   testWidgets('浏览器登录、预览取消和再次确认，只公开一次', (t) async {
     await open(t);
     await create(t, 'post');
     await t.enterText(key('title'), '风从何处来');
     await t.enterText(key('body'), '窗台上的花');
+    expect(find.byTooltip('选段校稿'), findsNothing);
     await tap(t, find.byTooltip('预览'));
     await expectPage(t, find.text('发布'));
     expect(server.last?['content'], '窗台上的花');

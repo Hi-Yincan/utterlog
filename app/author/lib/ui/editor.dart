@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -12,6 +13,7 @@ import 'kit.dart';
 import 'photos.dart';
 import 'properties.dart';
 import 'reader.dart';
+import 'review.dart';
 
 class Editor extends StatefulWidget {
   const Editor({
@@ -36,6 +38,16 @@ class EditorState extends State<Editor> {
   final focus = FocusNode();
   final titleFocus = FocusNode();
   final undo = UndoHistoryController();
+  Timer? _fade;
+  String? _feedback;
+  void _report(String message) {
+    _fade?.cancel();
+    setState(() => _feedback = message);
+    _fade = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _feedback = null);
+    });
+  }
+
   bool dragging = false;
   bool choosing = false;
   bool get composing =>
@@ -63,11 +75,14 @@ class EditorState extends State<Editor> {
     focus.addListener(_update);
     titleFocus.addListener(_update);
     w.onChange = _update;
+    w.onRevision = _replaceFromDraft;
   }
 
   @override
   void dispose() {
+    _fade?.cancel();
     w.onChange = null;
+    w.onRevision = null;
     title.dispose();
     body.dispose();
     scroll.dispose();
@@ -75,6 +90,23 @@ class EditorState extends State<Editor> {
     titleFocus.dispose();
     undo.dispose();
     super.dispose();
+  }
+
+  void _replaceFromDraft() {
+    if (!mounted) return;
+    final offset = scroll.hasClients ? scroll.offset : draft.scroll;
+    body.value = TextEditingValue(
+      text: draft.content.text,
+      selection: TextSelection(
+        baseOffset: draft.anchor,
+        extentOffset: draft.focus,
+      ),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && scroll.hasClients) {
+        scroll.jumpTo(offset.clamp(0, scroll.position.maxScrollExtent));
+      }
+    });
   }
 
   void _update() {
@@ -97,6 +129,7 @@ class EditorState extends State<Editor> {
     if (composing || w.frozen) return;
     final content = draft.content;
     if (content.title != title.text || content.text != body.text) {
+      _feedback = null;
       w.edit(content.copy(title: title.text, text: body.text));
     }
     _remember();
@@ -116,8 +149,7 @@ class EditorState extends State<Editor> {
     capture();
     await w.save();
     if (mounted) {
-      toast(
-        context,
+      _report(
         w.shelf.connected
             ? (draft.dirty ? '已同步提交时的版本，后续编辑仍在本机。' : '草稿已同步')
             : '已保存在本机',
@@ -201,13 +233,40 @@ class EditorState extends State<Editor> {
     if (mounted && fork == true) widget.fork();
   }
 
+  bool get _withReview =>
+      !w.frozen &&
+      w.conflict == null &&
+      draft.pending == null &&
+      (w.shelf.session?.account?.review == true || draft.undoReview != null);
+  void _review([TextSelection? saved]) => attempt(context, () async {
+    capture();
+    if (choosing || w.busy || !_withReview) return;
+    final selection = saved ?? body.selection;
+    await w.flush();
+    if (!mounted || !_withReview) return;
+    FocusScope.of(context).unfocus();
+    final result = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => ReviewPage(w, selection)),
+    );
+    if (mounted &&
+        result != null &&
+        w.conflict == null &&
+        draft.pending == null &&
+        w.local != LocalState.failed) {
+      _report(result);
+    }
+  });
+
   void _more() => attempt(context, () async {
     capture();
     _remember();
     final url = w.shelf.original(draft.url);
+    final selection = body.selection;
     final actions = <String, (IconData, String)>{
       if (post && !w.frozen) 'details': (Icons.sell_outlined, '分类与标签'),
       if (!w.frozen) 'photos': (Icons.photo_library_outlined, '图片与封面'),
+      if (_withReview && !w.busy) 'review': (Icons.spellcheck_outlined, '选段校稿'),
       'check': (Icons.menu_book_outlined, '本机文本校阅'),
       if (url != null) 'original': (Icons.open_in_new, '查看已发布原文'),
       'copy': (Icons.copy, '复制 Markdown'),
@@ -243,6 +302,8 @@ class EditorState extends State<Editor> {
           context,
           MaterialPageRoute(builder: (_) => Properties(w)),
         );
+      case 'review':
+        _review(selection);
       case 'check':
         preview(local: true);
       case 'original':
@@ -278,6 +339,27 @@ class EditorState extends State<Editor> {
       );
     }
     final op = draft.pending;
+    if (op?.change != null && !w.busy) {
+      return Caption(
+        '上次校稿结果待核实，已保留原文。',
+        bad: true,
+        action: '核对回执',
+        retry: () => attempt(context, () async {
+          try {
+            await w.check();
+          } on Problem catch (e) {
+            if (e.code != 'NO_RECEIPT' || !mounted) rethrow;
+            final retry = await confirmAction(
+              context,
+              '仍未收到回执',
+              const Text('可以稍后再查，或使用同一操作编号重试上次校稿。重试只会修改当时的私有草稿。'),
+              '重试上次校稿',
+            );
+            if (mounted && retry && draft.pending == op) await w.retryReview();
+          }
+        }),
+      );
+    }
     if (op != null && !w.busy) {
       final retry = op.publishing && op.until <= nowSeconds;
       return Caption(
@@ -315,6 +397,12 @@ class EditorState extends State<Editor> {
               Icons.add_photo_alternate_outlined,
               choosing || w.busy ? null : () => attempt(ctx, _choose),
             ),
+            if (_withReview)
+              Tool(
+                '选段校稿',
+                Icons.spellcheck_outlined,
+                choosing || w.busy ? null : () => _review(),
+              ),
             if (draft.content.photos.isNotEmpty)
               TextButton.icon(
                 onPressed: w.busy || choosing ? null : _album,
@@ -372,7 +460,13 @@ class EditorState extends State<Editor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Bar(
-          w.status,
+          (w.busy ||
+                  draft.dirty ||
+                  w.frozen ||
+                  w.error != null ||
+                  w.conflict != null)
+              ? w.status
+              : _feedback ?? w.status,
           leading: Tool(
             '返回列表',
             Icons.arrow_back,

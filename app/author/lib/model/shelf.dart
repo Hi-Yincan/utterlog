@@ -157,6 +157,12 @@ class Shelf {
       ..focus = latest?.focus ?? 0
       ..anchor = latest?.anchor ?? 0
       ..scroll = latest?.scroll ?? 0;
+    if (latest != null &&
+        latest.revision == next.revision &&
+        latest.undoReview?.id == remote['undoProposalId'] &&
+        latest.content.same(next.content)) {
+      next.undoReview = latest.undoReview;
+    }
     await persist(next);
     return (
       draft: next,
@@ -168,7 +174,10 @@ class Shelf {
   /// Saving the fork precedes replacing the original. It stays safe even if
   /// the device runs out of storage between these two writes.
   Future<Draft> fork(Draft previous, Json conflict) async {
-    if (previous.pending?.publishing == true) throw const Problem('请先核对发布结果。');
+    if (previous.pending?.publishing == true ||
+        previous.pending?.change != null) {
+      throw const Problem('请先核对上次操作。');
+    }
     final fresh = previous.fork();
     final newer = Draft.remote(conflict);
     if (newer.id != previous.id || newer.kind != previous.kind) {
