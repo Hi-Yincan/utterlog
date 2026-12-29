@@ -1,6 +1,6 @@
 import type {
   AuthorDocument, AuthorLogin, AuthorSession, AuthorRevoke, Device, DocumentWrite, LibraryPage, OperationState,
-  Receipt, ReviewInput, ReviewProposal, RunSnapshot,
+  Receipt, ReviewInput, ReviewProposal, RunSnapshot, MediaPage, AuthorMedia, PublishIntent, Categories,
 } from '../../../shared/api/author';
 
 export class AuthorFailure extends Error {
@@ -8,8 +8,9 @@ export class AuthorFailure extends Error {
 }
 export const messageOf = (error: unknown) => error instanceof AuthorFailure ? error.message : '连接中断，请稍后重试';
 export const newKey = () => crypto.randomUUID() as string;
+const revisionTag = (id:string, revision:number)=>`"${id}.r${revision}"`;
 const condition = (id: string, revision: number, key: string) => ({
-  'Idempotency-Key': key, ...(revision ? { 'If-Match': `"${id}.r${revision}"` } : { 'If-None-Match': '*' }),
+  'Idempotency-Key': key, ...(revision ? { 'If-Match': revisionTag(id,revision) } : { 'If-None-Match': '*' }),
 });
 type Params = { method?: string; data?: unknown; headers?: HeadersInit; signal?: AbortSignal; timeout?: number };
 
@@ -24,13 +25,14 @@ export class AuthorClient {
     const headers = new Headers(params.headers);
     headers.set('X-Utterlog-Client', this.adminToken ? 'admin' : 'web');
     if (this.adminToken) headers.set('Authorization', 'Bearer ' + (this.adminToken() || ''));
-    else if (this.csrf && method !== 'GET') headers.set('X-Utterlog-CSRF', this.csrf);
+    else if (this.csrf) headers.set('X-Utterlog-CSRF', this.csrf);
     const time = AbortSignal.timeout(timeout);
-    if (data !== undefined && !(data instanceof FormData)) headers.set('Content-Type','application/json');
+    const binary=data instanceof Blob || data instanceof FormData;
+    if (data!==undefined && !binary) headers.set('Content-Type','application/json');
     const response = await fetch(this.base + path, {
       method, headers, credentials: this.adminToken ? 'omit' : 'same-origin', cache: 'no-store', redirect: 'error',
       referrerPolicy: 'same-origin', signal: params.signal ? AbortSignal.any([params.signal,time]) : time,
-      ...(data !== undefined ? { body: data instanceof FormData ? data : JSON.stringify(data) } : {}),
+      ...(data !== undefined ? { body: binary ? data : JSON.stringify(data) } : {}),
     });
     if (!response.ok) {
       const body = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
@@ -77,6 +79,20 @@ export class AuthorClient {
   }
   save(id: string, revision: number, data: DocumentWrite, key = newKey()) {
     return this.submit('documents/' + id, { method: 'PUT', data, headers: condition(id,revision,key) }, key);
+  }
+  categories = () => this.json<Categories>('categories');
+  media = (page:number) => this.json<MediaPage>('media?page='+page);
+  async picture(id:string,signal:AbortSignal) {
+    return (await this.send('media/'+id,{signal,timeout:45_000})).blob();
+  }
+  upload = (id:string,file:Blob) => this.json<AuthorMedia>('media/'+id,{method:'PUT',data:file,timeout:60_000});
+  preview = (id:string,revision:number) => this.json<PublishIntent>('documents/'+id+'/preview',{
+    method:'POST',headers:{'If-Match':revisionTag(id,revision)},
+  });
+  publish(id:string,revision:number,confirmation:string,key:string) {
+    return this.submit('documents/'+id+'/publish',{
+      method:'POST',data:{confirmation},headers:condition(id,revision,key),
+    },key);
   }
   runs = (id: string) => this.json<RunSnapshot[]>('runs?documentId='+encodeURIComponent(id));
   snapshot = (id: string) => this.json<RunSnapshot>('runs/'+id);

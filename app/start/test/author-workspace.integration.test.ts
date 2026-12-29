@@ -58,6 +58,8 @@ integration('作者工作副本与设备', () => {
     expect(setCookie).toContain('__Host-utterlog-author=');
     for (const attr of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/']) expect(setCookie).toContain(attr);
     const cookie = setCookie.split(';')[0];
+    expect((await session(request('session','GET','',undefined,{ ...web, cookie,'x-utterlog-csrf':info.csrf! }))).status).toBe(200);
+    expect((await session(request('session','GET','',undefined,{ ...web, cookie,'x-utterlog-csrf':'previous-account' }))).status).toBe(401);
     expect((await logout(request('session','DELETE','',undefined,{ ...web, cookie }))).status).toBe(403);
     expect((await logout(request('session','DELETE','',undefined,{ ...web, cookie,'x-utterlog-csrf':info.csrf! }))).status).toBe(200);
     expect((await session(request('session','GET','',undefined,{ ...web, cookie }))).status).toBe(401);

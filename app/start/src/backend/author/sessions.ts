@@ -106,7 +106,11 @@ export async function authenticateAuthor(request: Request): Promise<Actor> {
       if (matches.length !== 1) expired();
       token = matches[0].slice(prefix.length);
       csrf = csrfFor(token);
-      if (isWrite(request.method) && request.headers.get('x-utterlog-csrf') !== csrf) denied();
+      const binding = request.headers.get('x-utterlog-csrf');
+      // A second tab may have signed in to a different account. Pin authenticated reads
+      // from an already opened author workspace to its existing session as well.
+      if (!isWrite(request.method) && binding !== null && binding !== csrf) expired();
+      if (isWrite(request.method) && binding !== csrf) denied();
     }
     if (!/^ua_[A-Za-z0-9_-]{43}$/.test(token)) expired();
     row = await one<Account>(`select ${account}, s.id as device_id, s.expires_at, s.last_seen

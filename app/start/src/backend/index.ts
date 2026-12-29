@@ -12,7 +12,8 @@ import { startBackupScheduler } from './routes/backup';
 import { startAiQueueRecovery } from './ai/comments';
 import { handleStartRequest, preloadStartServer, warmStartFrontend } from './web/start';
 import { legacyArchiveRedirect } from './http/legacy-redirect';
-import { authorSettings, isAuthorHost, isAuthorPath } from './author/policy';
+import { authorEntry } from './author/entry';
+import { isAuthorHost } from './author/policy';
 import { uploadsResponse } from './static/uploads';
 import { applyContentSecurityPolicy, buildContentSecurityPolicy, cspForPathname, extractInjectedOrigins } from '../server/csp';
 import { optionValue } from './db/options';
@@ -97,14 +98,7 @@ const server = Bun.serve({
     // 进度条拖不动），流也收不干净。找不到文件时回落到路由处理。
     const pathname = new URL(request.url).pathname;
     if (isAuthorHost(request)) {
-      if (!authorSettings().enabled || !isAuthorPath(pathname) || !/^\/api\/v1\/author\/[a-z0-9\-/]+$/i.test(pathname)) {
-        return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
-      }
-      const reply = await handleStartRequest(request);
-      if (!reply || reply.headers.get('content-type')?.includes('text/html') || reply.headers.has('location')) {
-        return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
-      }
-      return withRequestId(reply, requestId);
+      return withRequestId(await authorEntry(request,handleStartRequest),requestId);
     }
     if (pathname.startsWith('/uploads/')) {
       const direct = await uploadsResponse(request, pathname);

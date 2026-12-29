@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && bun run build:author",
+    "build:author": "vite build --config vite.author.config.ts",
     "preview": "vite preview"
   },
   "dependencies": {

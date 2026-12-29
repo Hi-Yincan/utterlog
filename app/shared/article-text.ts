@@ -28,7 +28,7 @@ export function processGithubRepoLinks(text: string): string {
 
     const xMatch = line.match(xPostLinePattern);
     if (xMatch) {
-      return `\n<div data-x-post-embed data-url="${escapeAttr(xMatch[1])}"></div>\n`;
+      return `\n<div data-x-post-embed data-url="${escapeAttr(xMatch[1]!)}"></div>\n`;
     }
 
     return line;
@@ -55,7 +55,7 @@ function processImageGrids(text: string): string {
       result.push('');
     } else if (group.length === 1) {
       // Single image — keep as markdown
-      result.push(`![${group[0].alt}](${group[0].src})`);
+      result.push(`![${group[0]!.alt}](${group[0]!.src})`);
       if (pendingBlankAfterGroup > 0) result.push('');
     }
     group = [];
@@ -65,7 +65,7 @@ function processImageGrids(text: string): string {
   for (const line of lines) {
     const match = line.match(imgPattern);
     if (match) {
-      group.push({ alt: match[1], src: match[2] });
+      group.push({ alt: match[1]!, src: match[2]! });
       pendingBlankAfterGroup = 0;
     } else if (line.trim() === '' && group.length > 0) {
       // Allow blank lines between consecutive images
@@ -140,7 +140,7 @@ function processShortcodes(text: string): string {
     const images: { alt: string; src: string }[] = [];
     let m;
     while ((m = imgRe.exec(body)) !== null) {
-      images.push({ alt: m[1], src: m[2] });
+      images.push({ alt: m[1]!, src: m[2]! });
     }
     if (images.length === 0) return '';
     const colsAttr = cols ? ` data-cols="${cols}"` : '';
