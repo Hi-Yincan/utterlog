@@ -215,7 +215,7 @@ nav button[aria-current] svg{stroke-width:2.5}
 .reading :is(th,td){border:1px solid var(--hair);padding:5px 11px}
 .reading .embed{display:block;color:var(--muted);background:var(--tint);padding:16px;font-size:.85rem}
 .reading .gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:8px}
-.reading .gallery img{aspect-ratio:1;object-fit:cover;width:100%}
+.reading .gallery :is(img,.photo-wait){aspect-ratio:1;object-fit:cover;width:100%}
 .preserve{white-space:pre-wrap}
 
 /* Dialogs, metadata and attachments */
@@ -292,6 +292,16 @@ nav button[aria-current] svg{stroke-width:2.5}
   .sheet header,.sheet footer{padding-inline:14px}
   .sheet footer{gap:5px}
   .action,.primary{padding-inline:12px}
+}
+/* Short Safari viewports still have to accommodate both browser bars. Keep
+   the four fields and the primary action full size, trim only whitespace. */
+@media (max-height:680px){
+  .centered{padding-block:calc(12px + var(--top)) calc(12px + var(--bottom))}
+  .signin .brand{margin-bottom:1rem}
+  .signin .muted{margin:.1em 0 .9em}
+  .signin .fields{gap:10px}
+  .signin .fields label input{margin-top:2px}
+  .signin .fields .primary{margin-top:0}
 }
 @media (max-height:460px){
   .desk nav,.tools,.editor-top,.sheet header,.sheet footer{padding-block:2px}

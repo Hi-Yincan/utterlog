@@ -64,11 +64,31 @@ function useLayout(){
       document.documentElement.style.setProperty('--screen',viewport.height+'px');
       document.documentElement.style.setProperty('--offset',viewport.offsetTop+'px');
     };
+    // Safari can reveal a control before the keyboard has finished shrinking
+    // its scroll area. Recheck the field after layout, never on manual scroll.
+    let frame=0;
+    const reveal=()=>{
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(()=>{
+        const field=document.activeElement;
+        if(viewport.scale!==1 || !(field instanceof HTMLInputElement) || !field.matches('.fields input'))return;
+        const area=field.closest<HTMLElement>('.centered, .sheet-body');
+        if(!area || area.scrollHeight<=area.clientHeight)return;
+        const top=field.getBoundingClientRect().top-area.getBoundingClientRect().top;
+        // Leave its label above the field and room for the next one below.
+        const offset=Math.max(0,(area.clientHeight-field.offsetHeight)*.28);
+        area.scrollTop+=top-offset;
+      });
+    };
+    const resize=()=>{fit();reveal();};
     fit();
-    viewport.addEventListener('resize',fit);
+    document.addEventListener('focusin',reveal);
+    viewport.addEventListener('resize',resize);
     viewport.addEventListener('scroll',fit);
     return ()=>{
-      viewport.removeEventListener('resize',fit);
+      cancelAnimationFrame(frame);
+      document.removeEventListener('focusin',reveal);
+      viewport.removeEventListener('resize',resize);
       viewport.removeEventListener('scroll',fit);
     };
   },[]);

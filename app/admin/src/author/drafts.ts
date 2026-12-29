@@ -59,7 +59,7 @@ type Client=Pick<AuthorClient,'document'|'receipt'|'save'|'upload'|'preview'|'pu
 type State={
   copy:Copy; saving:boolean;local:'pending'|'ok'|'failed';error:string;
   conflict:AuthorDocument|null; published:Receipt|null; locked:boolean;
-  uploads:Record<string,string>; blocked:boolean;
+  uploads:Record<string,string>; reading:number; blocked:boolean;
 };
 function fail(code:string,message:string):never {throw new AuthorFailure(409,code,message);}
 export const cacheKey=(id:string)=>'draft/'+id;
@@ -82,10 +82,15 @@ export class Writer {
   private active=true;
   private saving:Promise<void>|null=null;
   private online=()=>typeof navigator==='undefined' || navigator.onLine!==false;
+  private intake={tail:Promise.resolve()};
+  private uploading=new Set<string>();
+  private uploadQueue:Array<()=>void>=[];
+  private retired=new Set<string>();
+  // Only keep an extra in-memory copy if writing the photo to the archive failed.
   readonly blobs=new Map<string,Blob>();
   constructor(readonly api:Client,readonly archive:Archive,copy:Copy,private onChange:(copy:Copy)=>void,
     initialConflict:AuthorDocument|null=null) {
-    this.state={copy,saving:false,local:archive.available?'ok':'failed',error:'',conflict:initialConflict,published:null,locked:false,uploads:{},blocked:false};
+    this.state={copy,saving:false,local:archive.available?'ok':'failed',error:'',conflict:initialConflict,published:null,locked:false,uploads:{},reading:0,blocked:false};
   }
   get copy(){return this.state.copy;}
   snapshot=()=>this.state;
@@ -95,7 +100,17 @@ export class Writer {
     this.listeners.forEach(fn=>fn());
   }
   private store(copy:Copy,immediately=false) {
-    this.patch({copy,local:this.archive.available?'pending':'failed'});
+    if(this.copy.draft.images!==copy.draft.images) {
+      const remaining=new Set(copy.draft.images.map(i=>i.url));
+      for(const {url} of this.copy.draft.images){
+        const id=localPhoto(url);
+        if(id && !remaining.has(url)){
+          this.blobs.delete(id);
+          this.retired.add(id);
+        }
+      }
+    }
+    this.patch({copy,local:this.archive.available && !this.blobs.size?'pending':'failed'});
     this.onChange(copy);
     if(this.timer) clearTimeout(this.timer);
     this.timer=null;
@@ -108,13 +123,19 @@ export class Writer {
     this.timer=null;
     const copy=this.copy;
     const generation=++this.generation;
-    if (!copy.revision && !hasText(copy) && !copy.sending) {
-      await this.archive.remove(cacheKey(copy.id)).catch(()=>{});
-      return;
-    }
     try {
-      await this.archive.write(cacheKey(copy.id),copy);
-      if(generation===this.generation && copy===this.copy) this.patch({local:this.archive.available?'ok':'failed'});
+      if (!copy.revision && !hasText(copy) && !copy.sending) await this.archive.remove(cacheKey(copy.id));
+      else await this.archive.write(cacheKey(copy.id),copy);
+      if(generation!==this.generation || copy!==this.copy)return;
+      this.patch({local:this.archive.available && !this.blobs.size?'ok':'failed'});
+      // A failed or superseded draft write can leave the old reference on
+      // disk. Only the latest successful write may retire its local bytes.
+      for(const id of this.retired) {
+        if(generation!==this.generation || copy!==this.copy)break;
+        if(!copy.draft.images.some(i=>i.url==='local:'+id)){
+          await this.archive.remove('photo/'+id).then(()=>this.retired.delete(id),()=>{});
+        }
+      }
     } catch {
       if(generation===this.generation) this.patch({local:'failed'});
     }
@@ -211,50 +232,89 @@ export class Writer {
     this.patch({conflict:actual.conflict ? actual : null,blocked:false,error:''});
     await this.store(fromServer(actual),true);
   }
+  cancelPhotos() {
+    // An OS-backed File can take time to download. Discard late bytes and leave
+    // any photos already saved with the draft alone.
+    this.intake={tail:Promise.resolve()};
+    this.patch({reading:0});
+  }
   async choosePhoto(file:File){
-    if(this.copy.draft.images.length>=maxPictures) fail('MAX_PHOTOS','每篇最多添加 20 张图片');
-    const blob=asPhoto(file,file.name);
-    const id=newKey();
-    this.blobs.set(id,blob);
-    this.edit({images:[...this.copy.draft.images,{url:'local:'+id,alt:'',cover:false}]});
-    // Retain original bytes locally only while upload is pending.
-    await this.archive.putPhoto(id,blob).catch(()=>{
-      this.patch({uploads:{...this.state.uploads,[id]:'未能保存在本机，请保持页面打开'}});
+    if(!this.active || this.state.locked || this.copy.publishing || this.state.published)return;
+    if(this.copy.draft.images.length+this.state.reading>=maxPictures) fail('MAX_PHOTOS','每篇最多添加 20 张图片');
+    const {type}=asPhoto(file,file.name);
+    const batch=this.intake;
+    const current=()=>this.active && batch===this.intake;
+    this.patch({reading:this.state.reading+1});
+    // Read in picker order, one original at a time. Never persist a local:
+    // reference to a missing file or retain a provider-owned handle for retry.
+    const staged=batch.tail.then(async()=>{
+      if(!current())return;
+      const bytes=await file.arrayBuffer().catch(()=>null);
+      if(!current())return;
+      if(!bytes?.byteLength || bytes.byteLength!==file.size) {
+        throw new AuthorFailure(422,'PHOTO_READ','无法读取这张照片，请下载原图后重新选择。');
+      }
+      const blob=new Blob([bytes],{type});
+      const id=newKey();
+      const stored=await this.archive.putPhoto(id,blob).then(()=>true,()=>false);
+      if(!current()){
+        if(stored)await this.archive.remove('photo/'+id).catch(()=>{});
+        return;
+      }
+      if(!stored){
+        this.blobs.set(id,blob);
+        this.patch({uploads:{...this.state.uploads,[id]:'未能保存在本机，请保持页面打开'}});
+      }
+      this.edit({images:[...this.copy.draft.images,{url:'local:'+id,alt:'',cover:false}]});
+      await this.flushLocal();
+      return id;
+    }).finally(()=>{
+      if(current())this.patch({reading:this.state.reading-1});
     });
-    if(this.online() && this.active) await this.upload(id);
+    batch.tail=staged.then(()=>{},()=>{});
+    const id=await staged;
+    if(id && this.active && this.online()) await this.upload(id);
   }
   async upload(id:string) {
-    if(this.state.uploads[id]==='上传中' || !this.online()) return;
-    this.patch({uploads:{...this.state.uploads,[id]:'上传中'}});
+    const url='local:'+id;
+    const needed=()=>this.active && this.online() && this.copy.draft.images.some(i=>i.url===url);
+    if(this.uploading.has(id) || !needed()) return;
+    // Bound decrypted image bodies on mobile, including after an offline restart.
+    this.uploading.add(id);
+    let message='';
     try {
-      const blob=this.blobs.get(id)??await this.archive.photo(id);
-      if(!blob) fail('PHOTO_GONE','请移除此项并重新选图');
-      if(!this.active) return;
-      const photo=await this.api.upload(id,blob);
-      // A new instance may have reopened the same draft. It can retry with the same image ID.
-      if(!this.active) return;
-      const url='local:'+id;
-      if(this.copy.draft.images.some(i=>i.url===url)) {
-        this.edit({images:this.copy.draft.images.map(i=>i.url===url?{...i,url:photo.url}:i)});
-        await this.flushLocal();
+      if(this.uploading.size>2) {
+        this.patch({uploads:{...this.state.uploads,[id]:'排队中'}});
+        await new Promise<void>(resume=>this.uploadQueue.push(resume));
+        if(!needed())return;
       }
-      this.blobs.delete(id);
-      await this.archive.remove('photo/'+id).catch(()=>{});
-      this.patch({uploads:{...this.state.uploads,[id]:''}});
-    } catch(error) {this.patch({uploads:{...this.state.uploads,[id]:messageOf(error)}});}
-  }
-  images(images:AuthorImage[]) {
-    const remaining=new Set(images.map(i=>i.url));
-    for(const {url} of this.copy.draft.images) {
-      const id=localPhoto(url);
-      if(id && !remaining.has(url)) {
-        this.blobs.delete(id);
-        void this.archive.remove('photo/'+id).catch(()=>{});
+      this.patch({uploads:{...this.state.uploads,[id]:'上传中'}});
+      const blob=this.blobs.get(id)??await this.archive.photo(id);
+      if(!needed())return;
+      if(!blob) fail('PHOTO_GONE','请移除此项并重新选图');
+      const photo=await this.api.upload(id,blob);
+      // A newly opened writer can retry with the same ID. It still needs the bytes.
+      if(!this.active || !this.copy.draft.images.some(i=>i.url===url)) return;
+      this.edit({images:this.copy.draft.images.map(i=>i.url===url?{...i,url:photo.url}:i)});
+      await this.flushLocal();
+    } catch(error) {
+      message=messageOf(error);
+    } finally {
+      this.uploading.delete(id);
+      this.uploadQueue.shift()?.();
+      if(this.active){
+        const uploads={...this.state.uploads};
+        if(message && this.copy.draft.images.some(i=>i.url===url)) uploads[id]=message;
+        else delete uploads[id];
+        this.patch({uploads});
       }
     }
+  }
+  images(images:AuthorImage[]) {
     this.edit({images});
   }
   async requestConfirmation() {
+    if(this.state.reading) fail('PHOTO_READING','正在读取图片，请稍后核对');
     if (this.state.locked || this.state.published || this.copy.publishing) fail('BUSY','正在核对');
     this.patch({locked:true,error:''});
     try {
@@ -276,7 +336,7 @@ export class Writer {
     this.patch({published:receipt,error:''});
   }
   async publish(plan:PublishIntent) {
-    if(this.state.locked || this.state.saving || dirty(this.copy) || this.state.conflict || this.state.published ||
+    if(this.state.reading || this.state.locked || this.state.saving || dirty(this.copy) || this.state.conflict || this.state.published ||
         plan.documentId!==this.copy.id || plan.revision!==this.copy.revision) return;
     if(!this.online()) fail('OFFLINE','联网后请重新核对');
     const key=newKey();
@@ -328,8 +388,9 @@ export class Writer {
     } finally {this.patch({locked:false});}
   }
   async close() {
-    await this.flushLocal();
     this.active=false;
+    this.cancelPhotos();
+    await this.flushLocal();
     if(this.saving) await this.saving.catch(()=>{});
     await this.flushLocal();
   }

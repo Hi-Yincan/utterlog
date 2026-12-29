@@ -39,11 +39,13 @@ export async function authorEntry(request:Request,serve:(request:Request)=>Promi
     return authorHeaders(reply,site);
   }
   const page=path==='/' || (path==='/connect' && native);
-  if(!['GET','HEAD'].includes(request.method) || (!page && !asset.test(path))) return reject();
+  const icon=path==='/apple-touch-icon.png' || path==='/favicon.ico';
+  if(!['GET','HEAD'].includes(request.method) || (!page && !icon && !asset.test(path))) return reject();
   const dir=join(config.adminDistDir,'..','author');
-  const response=await fileResponse(join(dir,page?'index.html':path.slice(1)),request.headers.get('accept-encoding')||'');
+  const file=page?'index.html':icon?'apple-touch-icon.png':path.slice(1);
+  const response=await fileResponse(join(dir,file),request.headers.get('accept-encoding')||'');
   if(!response) return reject();
   const secured=authorHeaders(response,site,page);
-  if (!page) secured.headers.set('cache-control','private, max-age=31536000, immutable');
+  if (!page && !icon) secured.headers.set('cache-control','private, max-age=31536000, immutable');
   return request.method==='HEAD' ? new Response(null,{headers:secured.headers}) : secured;
 }

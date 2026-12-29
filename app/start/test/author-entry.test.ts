@@ -1,4 +1,8 @@
 import { expect, test } from 'bun:test';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { config } from '../src/backend/config';
 import { authorEntry, authorHeaders } from '../src/backend/author/entry';
 
 test('作者页安全头不开放第三方脚本、访客插件、嵌入、权限或外部连接',()=>{
@@ -41,5 +45,43 @@ test('受控源只服务作者路由。主题、管理台、媒体、跨站跳�
   } finally {
     if(initial===undefined)delete process.env.AUTHOR_WORKSPACE;
     else process.env.AUTHOR_WORKSPACE=initial;
+  }
+});
+
+test('作者端桌面图标只服务固定 PNG，停用后与其他作者资源一同关闭',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'utterlog-author-icon-'));
+  const original=config.adminDistDir;
+  const initial=process.env.AUTHOR_WORKSPACE;
+  const get=(path:string,method='GET')=>authorEntry(
+    new Request('https://author.test'+path,{method}), async()=>{throw Error('unexpected SSR')},
+  );
+  try {
+    const dir=join(root,'author');
+    mkdirSync(dir);
+    const icon=Buffer.from([137,80,78,71,13,10,26,10]);
+    writeFileSync(join(dir,'apple-touch-icon.png'),icon);
+    writeFileSync(join(dir,'private.png'),icon);
+    config.adminDistDir=join(root,'client');
+    process.env.AUTHOR_WORKSPACE='1';
+    for(const path of ['/apple-touch-icon.png','/favicon.ico']){
+      const response=await get(path);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe('image/png');
+      expect(response.headers.get('cache-control')).toContain('no-store');
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array(icon));
+      const head=await get(path,'HEAD');
+      expect(head.status).toBe(200);
+      expect(head.body).toBeNull();
+      expect((await get(path,'POST')).status).toBe(404);
+    }
+    expect((await get('/private.png')).status).toBe(404);
+    process.env.AUTHOR_WORKSPACE='0';
+    expect((await get('/apple-touch-icon.png')).status).toBe(404);
+    expect((await get('/favicon.ico')).status).toBe(404);
+  } finally {
+    config.adminDistDir=original;
+    if(initial===undefined)delete process.env.AUTHOR_WORKSPACE;
+    else process.env.AUTHOR_WORKSPACE=initial;
+    rmSync(root,{recursive:true,force:true});
   }
 });

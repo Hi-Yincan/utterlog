@@ -40,6 +40,8 @@ for (const platform of ['ios','macos'] as const) {
     seen.add(filename);
   }
 }
+// The blog build does not ship the Flutter project or require Flutter.
+await icon('ios',180,join(root,'../admin/src/author/icons/apple-touch-icon.png'));
 for (const [bucket,size] of Object.entries({mdpi:48,hdpi:72,xhdpi:96,xxhdpi:144,xxxhdpi:192})) {
   await icon('android',size,join(android,'mipmap-'+bucket,'ic_launcher.png'));
 }

@@ -39,7 +39,7 @@ bundle_fingerprint() {
     find "${dirs[@]}" -type f \
       \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' \
          -o -name '*.css' -o -name '*.json' -o -name '*.mjs' -o -name '*.html' \
-         -o -name 'bun.lock' -o -name 'bunfig.toml' \) \
+         -o -path 'app/admin/src/author/icons/apple-touch-icon.png' -o -name 'bun.lock' -o -name 'bunfig.toml' \) \
       -not -path '*/node_modules/*' \
       -not -path 'app/start/src/web/public/*' \
       -exec "$hash_bin" {} + \

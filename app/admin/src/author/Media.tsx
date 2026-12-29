@@ -18,6 +18,7 @@ export function Photo({url,alt,writer}:{url:string;alt:string;writer?:Writer}){
   const {archive,api,session}=useWorkspace();
   const [entry,set]=useState<{url:string;src:string}|null>(null);
   const [failed,fail]=useState('');
+  const waiting=useRef<HTMLSpanElement>(null);
   const src=entry?.url===url?entry.src:'';
   useEffect(()=>{
     let address='';
@@ -34,15 +35,31 @@ export function Photo({url,alt,writer}:{url:string;alt:string;writer?:Writer}){
       if(src) set({url,src});
       else fail(url);
     }
-    void load().catch(()=>{if(!ctrl.signal.aborted)fail(url);});
+    // Native loading="lazy" only defers the final <img>. The private fetch or
+    // local decryption must wait for the surrounding scroll area as well.
+    const start=()=>{
+      if(!ctrl.signal.aborted)void load().catch(()=>{if(!ctrl.signal.aborted)fail(url);});
+    };
+    const placeholder=waiting.current;
+    let observer:IntersectionObserver|undefined;
+    if(placeholder && typeof IntersectionObserver!=='undefined'){
+      observer=new IntersectionObserver(entries=>{
+        if(!observer || !entries.some(e=>e.isIntersecting))return;
+        observer.disconnect();
+        observer=undefined;
+        start();
+      },{root:placeholder.closest('.sheet-body,.scroll'),rootMargin:'96px 0px'});
+      observer.observe(placeholder);
+    } else start();
     return ()=>{
+      observer?.disconnect();
       ctrl.abort();
       if(address) URL.revokeObjectURL(address);
     };
   },[api,archive,session.site,url,writer]);
   if(failed===url) return <span className="missing-photo"><ImageOff size={18}/>{alt || '图片未载入'}</span>;
   return src?<img alt={alt} src={src} loading="lazy" referrerPolicy="no-referrer" onError={()=>fail(url)}/>:
-    <span className="photo-wait" role="status">载入中</span>;
+    <span className="photo-wait" ref={waiting} role="img" aria-hidden={!alt} aria-label={alt}>载入中</span>;
 }
 
 export function MediaGrid({pick}:{pick?:(image:AuthorMedia)=>void}){
@@ -80,7 +97,7 @@ export function MediaGrid({pick}:{pick?:(image:AuthorMedia)=>void}){
 
 export function ImagesPanel({writer,close}:{writer:Writer;close:()=>void}){
   const {online}=useWorkspace();
-  const {copy,uploads}=useSyncExternalStore(writer.subscribe,writer.snapshot);
+  const {copy,uploads,reading}=useSyncExternalStore(writer.subscribe,writer.snapshot);
   const [library,browse]=useState(false);
   const [note,say]=useState('');
   const picker=useRef<HTMLInputElement>(null);
@@ -97,11 +114,20 @@ export function ImagesPanel({writer,close}:{writer:Writer;close:()=>void}){
   }
   const change=(index:number,fields:Partial<AuthorImage>)=>writer.images(images.map((p,i)=>i===index?
     {...p,...fields}:fields.cover ? {...p,cover:false}:p));
-  function choose(file:File){
-    void writer.choosePhoto(file).catch(e=>say(messageOf(e)));
+  const done=library?()=>browse(false):close;
+  function choose(files:FileList|null){
+    if(!files?.length)return;
+    const room=maxPictures-images.length;
+    say(files.length>room?'每篇最多 20 张，本次只读取前 '+room+' 张。':'');
+    for(let i=0;i<Math.min(room,files.length);i++) {
+      void writer.choosePhoto(files[i]!).catch(e=>say(messageOf(e)));
+    }
   }
   return <Sheet title={library?'从媒体库选择':'图片 · '+images.length+' / '+maxPictures}
-    close={library?()=>browse(false):close} footer={<button className="primary" onClick={library?()=>browse(false):close}>{library?'返回图片':'完成'}</button>}>
+    close={done} locked={reading>0} footer={reading>0 ? <>
+      <span role="status">正在读取图片，剩余 {reading} 张</span>
+      <button className="action" onClick={()=>writer.cancelPhotos()}>停止读取</button>
+    </> : <button className="primary" onClick={done}>{library?'返回图片':'完成'}</button>}>
     {note && <Problem text={note}/>}
     {library ? <MediaGrid pick={photo=>{
       if(images.some(item=>item.url===photo.url)){say('这张图已经添加了');return;}
@@ -111,13 +137,9 @@ export function ImagesPanel({writer,close}:{writer:Writer;close:()=>void}){
     }}/> : <>
       <div className="actions">
         <input ref={picker} type="file" hidden multiple accept="image/jpeg,image/webp,image/png,image/heic,image/heif,.heic,.heif" aria-label="从设备选择图片"
-          onChange={e=>{
-            say('');
-            Array.from(e.currentTarget.files??[]).forEach(choose);
-            e.currentTarget.value='';
-          }}/>
-        <button className="action" onClick={()=>picker.current?.click()} disabled={atLimit}><ImagePlus size={18}/>选照片</button>
-        <button className="action" onClick={()=>browse(true)} disabled={!online || atLimit}><Images size={18}/>媒体库</button>
+          onChange={e=>choose(e.currentTarget.files)} onClick={e=>{e.currentTarget.value='';}}/>
+        <button className="action" onClick={()=>picker.current?.click()} disabled={atLimit || reading>0}><ImagePlus size={18}/>选照片</button>
+        <button className="action" onClick={()=>browse(true)} disabled={!online || atLimit || reading>0}><Images size={18}/>媒体库</button>
       </div>
       <p className="help">每张最多 16 MB。上传时校正方向，去除定位信息，最长边缩至 2560 像素。HEIC 无法处理时请改用 JPEG。</p>
       {images.map(({url,alt,cover},i)=>{
@@ -131,7 +153,7 @@ export function ImagesPanel({writer,close}:{writer:Writer;close:()=>void}){
           </label>
           <div className="photo-actions">
             {post && <button aria-pressed={cover} onClick={()=>change(i,{cover:!cover})}>{cover?<><Check size={16}/>封面</>:'设为封面'}</button>}
-            {local && status!=='上传中' && <button disabled={!online} onClick={()=>void writer.upload(local)}>重试上传</button>}
+            {local && status!=='上传中' && status!=='排队中' && <button disabled={!online} onClick={()=>void writer.upload(local)}>重试上传</button>}
             <span className="push"/>
             <button aria-label={'图片 '+(i+1)+' 上移'} className="icon" disabled={i===0} onClick={()=>move(i,i-1)}><ArrowUp size={17}/></button>
             <button aria-label={'图片 '+(i+1)+' 下移'} className="icon" disabled={i+1===images.length} onClick={()=>move(i,i+1)}><ArrowDown size={17}/></button>

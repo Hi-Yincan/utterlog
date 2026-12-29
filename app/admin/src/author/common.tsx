@@ -98,7 +98,12 @@ export function Sheet({title,children,close,locked=false,footer}:{title:string;c
     };
   },[]);
   return <dialog className="sheet" ref={ref} aria-labelledby={label}
-    onCancel={e=>{e.preventDefault();if(!locked)close();}}
+    onCancel={e=>{
+      // A cancelled file picker also emits cancel. Keep the photo sheet open.
+      if(e.target!==e.currentTarget)return;
+      e.preventDefault();
+      if(!locked)close();
+    }}
     onClick={e=>{
       const rect=e.currentTarget.getBoundingClientRect();
       if(!locked && e.target===e.currentTarget && (e.clientY<rect.top || e.clientY>rect.bottom ||

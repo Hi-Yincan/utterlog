@@ -349,11 +349,11 @@ describe('源码指纹', () => {
     try {
       sourceTree(base, 'v1');
       mkdirSync(join(base, 'app/shared'), { recursive: true });
-      mkdirSync(join(base, 'app/admin/src/author'), { recursive: true });
+      mkdirSync(join(base, 'app/admin/src/author/icons'), { recursive: true });
       mkdirSync(join(base, 'app/author/build'), { recursive: true });
       const fingerprint = () => runScript(FINGERPRINT_SCRIPT, [base]).stdout.trim();
       let prior = fingerprint();
-      for (const path of ['app/shared/review.ts', 'app/admin/src/author/index.html', 'app/admin/vite.author.config.ts', 'bun.lock']) {
+      for (const path of ['app/shared/review.ts', 'app/admin/src/author/index.html', 'app/admin/src/author/icons/apple-touch-icon.png', 'app/admin/vite.author.config.ts', 'bun.lock']) {
         writeFileSync(join(base, path), 'new');
         const next = fingerprint();
         expect(next).not.toBe(prior);

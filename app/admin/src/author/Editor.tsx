@@ -37,7 +37,7 @@ export function Editor({writer,exit,fork}:{writer:Writer;exit:()=>Promise<void>;
   const history=useRef(new EditHistory());
   const restore=useRef(copy.position);
   const conflict=!!state.conflict || state.blocked;
-  const waiting=pendingPhotos(copy);
+  const waiting=pendingPhotos(copy) || state.reading>0;
   const frozen=locked || !!copy.publishing || closing;
   const post=copy.kind==='post';
   const label=statusLabel(copy,saving,conflict,local,error);
@@ -60,8 +60,8 @@ export function Editor({writer,exit,fork}:{writer:Writer;exit:()=>Promise<void>;
     const flush=()=>{void writer.flushLocal();};
     const visibility=()=>{if(document.hidden) flush();};
     const caution=(e:BeforeUnloadEvent)=>{
-      const {copy,local}=writer.snapshot();
-      if((dirty(copy) && hasText(copy) && local!=='ok') || copy.publishing) {e.preventDefault();e.returnValue=true;}
+      const {copy,local,reading}=writer.snapshot();
+      if(reading || (dirty(copy) && hasText(copy) && local!=='ok') || copy.publishing) {e.preventDefault();e.returnValue=true;}
     };
     window.addEventListener('beforeunload',caution);
     window.addEventListener('pagehide',flush);

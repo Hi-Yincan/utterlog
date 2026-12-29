@@ -41,7 +41,8 @@ const checkEntry: Plugin = {
 export default defineConfig({
   root: resolve(import.meta.dirname,'src/author'),
   base:'/',
-  publicDir:false,
+  // Only the standalone launcher icon. The server never serves the admin public directory.
+  publicDir:'icons',
   plugins:[react(),checkEntry,compression({algorithm:'gzip',threshold:1024,deleteOriginalAssets:false})],
   build:{
     outDir:resolve(import.meta.dirname,'dist/author'),

@@ -55,7 +55,6 @@ export class Manuscripts {
     const next=newCopy(kind);
     next.draft={...draft,images:[]};
     next.position={...position};
-    const localBlobs=new Map<string,Blob>();
     // Independent local references prevent removing a pending picture in one copy from
     // breaking another. Uploaded media remains a reusable site reference.
     for(const image of draft.images) {
@@ -64,15 +63,12 @@ export class Manuscripts {
       const data=original.blobs.get(key)??await this.archive.photo(key);
       if(!data)throw new AuthorFailure(409,'MISSING_IMAGE','有一张待上传照片无法读取，请先补充或移除');
       const id=newKey();
-      localBlobs.set(id,data);
       await this.archive.putPhoto(id,data);
       next.draft.images.push({...image,url:'local:'+id});
     }
     await this.archive.write(cacheKey(next.id),next);
     await original.close();
-    const writer=this.edit(next);
-    for (const [key,blob] of localBlobs)writer.blobs.set(key,blob);
-    return writer;
+    return this.edit(next);
   }
   async close(){
     await this.current?.close();

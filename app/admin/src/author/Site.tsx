@@ -59,7 +59,7 @@ function Devices(){
             <small>{item.platform} · {item.current?'当前设备':timeAgo(item.lastSeen)+'使用'}</small>
             <small>登录于 {timeAgo(item.issuedAt,true)}</small>
           </div>
-          {!item.current && <button className="plain danger" disabled={!online} onClick={()=>choose(item)}>撤销</button>}
+          {!item.current && <button className="plain danger" disabled={!online} aria-label={`撤销 ${item.label} 的登录`} onClick={()=>choose(item)}>撤销</button>}
         </div>
       </li>)}
     </ul>
