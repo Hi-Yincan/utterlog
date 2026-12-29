@@ -1,0 +1,33 @@
+name: utterlog_author
+description: Private author workspace for Utterlog.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: '>=3.50.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cryptography: ^2.9.0
+  desktop_drop: ^0.8.4
+  flutter_secure_storage: ^11.2.0
+  flutter_web_auth_2: ^6.1.0
+  http: ^1.6.0
+  image_picker: ^1.2.4
+  path_provider: ^2.1.7
+  share_plus: ^13.3.1
+  url_launcher: ^6.3.3
+  uuid: ^4.6.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

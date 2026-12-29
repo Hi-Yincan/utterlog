@@ -63,6 +63,10 @@ bun run dev
 
 从 [API 架构与操作目录](contracts/README.md) 查找接口和使用方。新增或调整接口前，请阅读 [API 开发规范](contracts/development.md)。完整 OpenAPI 和作者端接入说明随仓库一起维护。
 
+### 私有作者工作区
+
+[手机网页及站内校稿](contracts/author-workspace.md)和 [Flutter 客户端](app/author/README.md)共用同一份稿件、版本与操作回执。默认关闭。可以先在本机写一篇文章，再用独立测试站验证跨端接续、发布和撤销设备。正式站点配置及客户端分发单独决定。
+
 ## 运维
 
 ```bash

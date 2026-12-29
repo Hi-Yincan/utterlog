@@ -1,0 +1,3 @@
+PRODUCT_NAME = Utterlog
+PRODUCT_BUNDLE_IDENTIFIER = org.utterlog.author
+PRODUCT_COPYRIGHT =

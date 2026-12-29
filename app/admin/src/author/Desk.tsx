@@ -21,7 +21,7 @@ type Section=Exclude<(typeof sections)[number][0],'new'>;
 export function Desk({book,session,archive,api,replies,theme,change,logout}:Account&{
   theme:Theme;change:(theme:Theme)=>void;logout:()=>Promise<void>;
 }){
-  const [section,select]=useState<Section>('today');
+  const [section,select]=useState<Section>(()=>location.hash==='#devices'?'site':'today');
   const [sheet,choose]=useState(false);
   const [filter,selectFilter]=useState<Filter>('');
   const [bucket,selectBucket]=useState<InboxView>('pending');
