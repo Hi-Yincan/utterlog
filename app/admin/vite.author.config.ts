@@ -28,6 +28,12 @@ const checkEntry: Plugin = {
     for (const chunk of Object.values(bundle)) {
       if (chunk.type === 'chunk' && chunk.isEntry) inspect(chunk.fileName);
     }
+    // Keep an inventory outside the HTTP allowlist, so an upgrade can carry
+    // exactly the previous tab's imports without retaining its predecessors.
+    const files = Object.keys(bundle)
+      .filter(file => /^assets\/[\w-]+\.(js|css)$/.test(file))
+      .map(file => file.slice('assets/'.length)).sort();
+    this.emitFile({ type: 'asset', fileName: 'current-assets.txt', source: files.join('\n') + '\n' });
   },
 };
 

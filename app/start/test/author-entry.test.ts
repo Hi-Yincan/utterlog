@@ -27,7 +27,7 @@ test('受控源只服务作者路由。主题、管理台、媒体、跨站跳�
     const request=(path:string)=>new Request('https://author.test'+path);
     let attempts=0;
     const fetchPage=async()=>{attempts++;return new Response('public');};
-    for(const path of ['/admin','/api/v1/posts','/api/v1/author//devices','/uploads/a.html','/assets/blah.js','/worker.js','/assets/mock-abcdef.js.map']){
+    for(const path of ['/admin','/api/v1/posts','/api/v1/author//devices','/uploads/a.html','/assets/blah.js','/worker.js','/current-assets.txt','/assets/mock-abcdef.js.map']){
       expect((await authorEntry(request(path),fetchPage)).status).toBe(404);
     }
     expect(attempts).toBe(0);

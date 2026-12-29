@@ -9,6 +9,9 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
+  symlinkSync,
+  utimesSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -176,6 +179,7 @@ function buildTree(tree: string) {
   cpSync(DEPLOY_SCRIPT, join(tree, 'scripts/deploy-utterlog-bun.sh'));
   cpSync(FINGERPRINT_SCRIPT, join(tree, 'scripts/bundle-fingerprint.sh'));
   cpSync(join(SCRIPTS, 'update-bun.sh'), join(tree, 'scripts/update-bun.sh'));
+  cpSync(join(SCRIPTS, 'author-assets.sh'), join(tree, 'scripts/author-assets.sh'));
 
   mkdirSync(join(tree, 'app/start/src/backend'), { recursive: true });
   writeFileSync(join(tree, 'app/start/src/backend/index.ts'), 'export const build = 1;\n');
@@ -184,6 +188,12 @@ function buildTree(tree: string) {
   writeFileSync(join(tree, 'app/admin/src/app.tsx'), 'export const Admin = 1;\n');
   mkdirSync(join(tree, 'app/admin/dist/client'), { recursive: true });
   writeFileSync(join(tree, 'app/admin/dist/client/index.html'), '<!doctype html><title>admin</title>\n');
+
+  mkdirSync(join(tree, 'app/admin/dist/author/assets'), { recursive: true });
+  writeFileSync(join(tree, 'app/admin/dist/author/index.html'), '<!doctype html><title>author</title>\n');
+  writeFileSync(join(tree, 'app/admin/dist/author/assets/Reader-aabbccdd.js'), 'new chunk');
+  mkdirSync(join(tree, 'app/author/build'), { recursive: true });
+  writeFileSync(join(tree, 'app/author/build/local-only'), 'not a server artifact');
 
   writeFileSync(join(tree, 'package.json'), '{"name":"utterlog-deploy-fixture","private":true}\n');
   writeFileSync(join(tree, 'bun.lock'), '{}\n');
@@ -334,6 +344,28 @@ describe('源码指纹', () => {
     rmSync(base, { recursive: true, force: true });
   });
 
+  test('共享逻辑、作者页入口和构建配置参与指纹，Flutter 缓存不参与', () => {
+    const base = mkdtempSync(join(tmpdir(), 'utterlog-fingerprint-'));
+    try {
+      sourceTree(base, 'v1');
+      mkdirSync(join(base, 'app/shared'), { recursive: true });
+      mkdirSync(join(base, 'app/admin/src/author'), { recursive: true });
+      mkdirSync(join(base, 'app/author/build'), { recursive: true });
+      const fingerprint = () => runScript(FINGERPRINT_SCRIPT, [base]).stdout.trim();
+      let prior = fingerprint();
+      for (const path of ['app/shared/review.ts', 'app/admin/src/author/index.html', 'app/admin/vite.author.config.ts', 'bun.lock']) {
+        writeFileSync(join(base, path), 'new');
+        const next = fingerprint();
+        expect(next).not.toBe(prior);
+        prior = next;
+      }
+      writeFileSync(join(base, 'app/author/build/cache.js'), 'native');
+      expect(fingerprint()).toBe(prior);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
   test('同一棵树算两次，结果一样', () => {
     const base = mkdtempSync(join(tmpdir(), 'utterlog-fingerprint-'));
     sourceTree(base, 'v1');
@@ -399,6 +431,21 @@ describe('--no-build 的构建戳拦截', () => {
     rmSync(harness.base, { recursive: true, force: true });
   });
 
+  test('指纹正确但作者网页入口丢失时也不能复用旧构建', () => {
+    const harness = makeHarness();
+    try {
+      stampTree(harness.tree);
+      rmSync(join(harness.tree, 'app/admin/dist/author/index.html'));
+      const result = runScript(deployScriptPath(harness.tree), ['--no-build', '--dry-run'], {
+        cwd: harness.tree, env: harness.env,
+      });
+      expect(result.code).not.toBe(0);
+      expect(result.stdout + result.stderr).toContain('app/admin/dist/author');
+    } finally {
+      rmSync(harness.base, { recursive: true, force: true });
+    }
+  });
+
   test('没有构建戳：--no-build 直接拒绝', () => {
     const harness = makeHarness();
 
@@ -415,6 +462,66 @@ describe('--no-build 的构建戳拦截', () => {
 });
 
 // ── 3. 发布锁 ───────────────────────────────────────────────────────
+
+describe('保留上一个作者网页的按需资源', () => {
+  const helper = join(SCRIPTS, 'author-assets.sh');
+  test('一键升级复制当前资源与压缩文件，保留新版，不夹带旧版本或链接', () => {
+    const root = mkdtempSync(join(tmpdir(), 'utterlog-author-upgrade-'));
+    try {
+      const old = join(root, 'old');
+      const stage = join(root, 'stage');
+      for (const dir of [old,stage]) mkdirSync(join(dir,'assets'), {recursive:true});
+      const oldFile = (name:string) => join(old,'assets',name);
+      const staged = (name:string) => join(stage,'assets',name);
+      const list = join(old,'current-assets.txt');
+      writeFileSync(list,'Reader-11223344.js\nindex-66778899.css\nConnect-22334455.js\n');
+      writeFileSync(oldFile('Reader-11223344.js'),'current reader');
+      writeFileSync(oldFile('Reader-11223344.js.br'),'compressed');
+      writeFileSync(oldFile('Reader-ff11bb99.js'),'obsolete');
+      writeFileSync(oldFile('index-66778899.css'),'old theme');
+      writeFileSync(staged('index-66778899.css'),'new theme');
+      symlinkSync(list,oldFile('Connect-22334455.js'));
+      const result = runScript(helper,[old,stage]);
+      expect(result.code).toBe(0);
+      expect(readdirSync(join(stage,'assets')).sort()).toEqual(['Reader-11223344.js','Reader-11223344.js.br','index-66778899.css']);
+      expect(readFileSync(staged('index-66778899.css'),'utf8')).toBe('new theme');
+      expect(readFileSync(staged('Reader-11223344.js'),'utf8')).toBe('current reader');
+      // 新清单不含上次继承的内容，再升级不继续复制两版前的文件。
+      const next = join(root, 'next');
+      mkdirSync(join(next,'assets'), {recursive:true});
+      writeFileSync(join(stage,'current-assets.txt'),'index-66778899.css\n');
+      expect(runScript(helper,[stage,next]).code).toBe(0);
+      expect(readdirSync(join(next,'assets'))).toEqual(['index-66778899.css']);
+    } finally {
+      rmSync(root, {recursive:true, force:true});
+    }
+  });
+
+  test('同步前清理过期非活动资源。缺失、损坏的清单和非构建文件均原样保留', () => {
+    const base = mkdtempSync(join(tmpdir(), 'utterlog-author-assets-'));
+    try {
+      const dir = join(base,'assets');
+      const manifest = join(base,'current-assets.txt');
+      mkdirSync(dir);
+      for (const name of ['Reader-11223344.js','Reader-11223344.js.gz','Connect-22334455.js','sentinel']) {
+        const file = join(dir,name);
+        writeFileSync(file,'old');
+        utimesSync(file, 1, 1);
+      }
+      writeFileSync(join(dir,'Reader-8899aabb.js'),'fresh');
+      expect(runScript(helper,[base]).code).toBe(0);
+      expect(readdirSync(dir)).toHaveLength(5);
+      writeFileSync(manifest,'Reader-11223344.js\n../Connect-22334455.js\n');
+      expect(runScript(helper,[base]).code).toBe(0);
+      expect(readdirSync(dir)).toHaveLength(5);
+      writeFileSync(manifest,'Reader-11223344.js\n');
+      expect(runScript(helper,[base]).code).toBe(0);
+      expect(readdirSync(dir).sort()).toEqual(['Reader-11223344.js','Reader-11223344.js.gz','Reader-8899aabb.js','sentinel']);
+    } finally {
+      rmSync(base, {recursive:true, force:true});
+    }
+  });
+});
 
 describe('发布锁', () => {
   test('第二个部署进程被挡在锁外', async () => {
@@ -455,6 +562,9 @@ describe('健康检查失败后的回滚', () => {
     stampTree(harness.tree);
     // 新版本带一个自己的标记文件，和上一版的标记文件区分开。
     writeFileSync(join(harness.tree, 'app/new-marker.txt'), 'new version\n');
+    const authorAssets = 'admin/dist/author/assets';
+    mkdirSync(join(harness.remote, 'app', authorAssets), { recursive: true });
+    writeFileSync(join(harness.remote, 'app', authorAssets, 'Reader-11223344.js'), 'previous reader');
 
     const result = runScript(deployScriptPath(harness.tree), ['--no-build'], {
       cwd: harness.tree,
@@ -476,7 +586,12 @@ describe('健康检查失败后的回滚', () => {
     // 回滚点是被「搬」走的，不是被复制走的：还在就说明用的是 cp。
     expect(rollbackEntries.filter((name) => name.startsWith('app-prev-'))).toEqual([]);
     // 失败的那一份留在了 app-failed-* 里。
-    expect(rollbackEntries.some((name) => name.startsWith('app-failed-'))).toBe(true);
+    const attempted = rollbackEntries.find((name) => name.startsWith('app-failed-'));
+    expect(attempted).toBeTruthy();
+    const upload = join(rollbackDir, attempted!);
+    expect(existsSync(join(upload, 'author/build/local-only'))).toBe(false);
+    expect(existsSync(join(upload, authorAssets, 'Reader-aabbccdd.js'))).toBe(true);
+    expect(existsSync(join(upload, authorAssets, 'Reader-11223344.js'))).toBe(true);
 
     rmSync(harness.base, { recursive: true, force: true });
   }, 60000);

@@ -206,6 +206,7 @@ else
   ok "dist 构建戳与当前源码一致（${fingerprint:0:12}）"
 fi
 [ -f app/admin/dist/client/index.html ] || err "缺少 app/admin/dist（先构建，别带 --no-build）"
+[ -f app/admin/dist/author/index.html ] || err "缺少 app/admin/dist/author（请重新构建作者网页）"
 [ -d app/start/dist ]                   || err "缺少 app/start/dist（先构建）"
 ok "构建产物就绪"
 
@@ -250,7 +251,7 @@ acquire_lock
 log "rsync 根依赖清单文件"
 # CHANGELOG.md 一起带上：服务器上那份以前不跟着更新，会一直落后于仓库。
 rsync -az --no-owner --no-group -e "$RSYNC_SSH" package.json bun.lock bunfig.toml CHANGELOG.md "${USER}@${HOST}:${REMOTE_PATH}/"
-rsync -az --no-owner --no-group -e "$RSYNC_SSH" scripts/update-bun.sh "${USER}@${HOST}:${REMOTE_PATH}/scripts/"
+rsync -az --no-owner --no-group -e "$RSYNC_SSH" scripts/update-bun.sh scripts/author-assets.sh "${USER}@${HOST}:${REMOTE_PATH}/scripts/"
 # systemd 单元模板也带上：后台「一键升级」靠 utterlog-update.path 监听升级请求
 # 文件，模板改了不在服务器上重渲染，单元就会和仓库对不上。
 rsync -az --no-owner --no-group -e "$RSYNC_SSH" deploy/systemd/ "${USER}@${HOST}:${REMOTE_PATH}/deploy/systemd/"
@@ -280,6 +281,7 @@ ${REMOTE_PRELUDE}
 chown "\$app_user:\$app_group" package.json bun.lock bunfig.toml CHANGELOG.md
 chown -R "\$app_user:\$app_group" scripts
 run_app ${REMOTE_BUN} install --frozen-lockfile
+run_app bash scripts/author-assets.sh app/admin/dist/author
 EOF
 ok "依赖就绪"
 
@@ -310,8 +312,11 @@ find .rollback -maxdepth 1 -name 'bun.lock-prev-*' -mtime +3 -delete 2>/dev/null
 find .rollback -maxdepth 1 -name 'app-failed-*' -mtime +3 -exec rm -rf -- {} + 2>/dev/null || true
 EOF
 
-log "rsync app/（含 dist，排除 node_modules）"
+# app/author 是独立的 Flutter 工程。调试包、SDK 路径和签名文件不得跟随站点同步。
+log "rsync app/（含网页 dist，排除 Flutter 和 node_modules）"
 rsync -az --no-owner --no-group --delete -e "$RSYNC_SSH" --exclude node_modules --exclude .DS_Store \
+  --exclude='/author/' \
+  --filter='protect /admin/dist/author/assets/**' \
   --filter='protect /start/dist/client/assets/**' \
   --filter='protect /admin/dist/client/assets/**' \
   app/ "${USER}@${HOST}:${REMOTE_PATH}/app/"

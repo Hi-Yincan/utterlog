@@ -25,15 +25,21 @@ bundle_fingerprint() {
   (
     cd "$root" || exit 0
     local dirs=()
-    for d in app/start/src app/admin/src; do
+    for d in app/start/src app/admin/src app/shared; do
       [ -d "$d" ] && dirs+=("$d")
     done
     [ "${#dirs[@]}" -gt 0 ] || { printf '\n'; exit 0; }
+    # 只加入影响两个站点和作者网页的构建输入。Flutter 安装包独立构建。
+    local source
+    for source in package.json bun.lock bunfig.toml app/{admin,start}/{vite*.config.ts,tsconfig.json,package.json}; do
+      [ -f "$source" ] && dirs+=("$source")
+    done
     # app/start/src/web/public 是 sync:themes 的产物（prebuild 每次都会重新生成
     # 它），算进指纹会让每次构建的指纹都不同 —— 所以排除掉。
     find "${dirs[@]}" -type f \
       \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' \
-         -o -name '*.css' -o -name '*.json' -o -name '*.mjs' \) \
+         -o -name '*.css' -o -name '*.json' -o -name '*.mjs' -o -name '*.html' \
+         -o -name 'bun.lock' -o -name 'bunfig.toml' \) \
       -not -path '*/node_modules/*' \
       -not -path 'app/start/src/web/public/*' \
       -exec "$hash_bin" {} + \

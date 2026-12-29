@@ -38,6 +38,9 @@ case "$1 $2" in
       mkdir -p "$dir"
       cp version "$dir/version"
     done
+    mkdir -p app/admin/dist/author/assets
+    echo Reader-aabbccdd.js > app/admin/dist/author/current-assets.txt
+    echo new > app/admin/dist/author/assets/Reader-aabbccdd.js
     # 只让暂存区的第三个目录无法移出，触发真实的 mv 权限错误。
     if [ -f "$UTTERLOG_INSTALL_DIR/.runtime/reject-switch" ]; then chmod 555 app/admin; fi ;;
   *) exit 2 ;;
@@ -63,6 +66,8 @@ echo old > "$origin/version"
 git -C "$origin" add .
 git -C "$origin" commit -qm old
 git clone -q "$origin" "$site"
+cp "$project/scripts/author-assets.sh" "$origin/scripts/author-assets.sh"
+git -C "$origin" add scripts/author-assets.sh
 echo new > "$origin/version"
 echo new > "$origin/bun.lock"
 echo '{}' > "$origin/app/start/package.json"
@@ -82,6 +87,10 @@ for dir in "${dirs[@]}"; do
   mkdir -p "$dir"
   cp version "$dir/version"
 done
+mkdir -p app/admin/dist/author/assets
+echo Reader-11223344.js > app/admin/dist/author/current-assets.txt
+echo old > app/admin/dist/author/assets/Reader-11223344.js
+echo obsolete > app/admin/dist/author/assets/Reader-99887766.js
 chown -R nobody .runtime node_modules app package.json bun.lock
 protected_paths=(. .git .env uploads content backups uploads/sentinel content/sentinel backups/sentinel)
 protected="$(stat -c '%u:%g:%a' "${protected_paths[@]}")"
@@ -95,6 +104,14 @@ verify_release() {
   grep -qx 'PORT=9260' .env
   test "$(stat -c %U bun.lock)" = nobody
   test "$(stat -c %U app/start/package.json)" = nobody
+  grep -qx old app/admin/dist/author/assets/Reader-11223344.js
+  if [ "$rev" = "$new" ]; then
+    grep -qx new app/admin/dist/author/assets/Reader-aabbccdd.js
+    test ! -e app/admin/dist/author/assets/Reader-99887766.js
+    test "$(stat -c %U app/admin/dist/author/assets/Reader-11223344.js)" = nobody
+  else
+    test ! -e app/admin/dist/author/assets/Reader-aabbccdd.js
+  fi
   for dir in uploads content backups; do grep -qx keep "$dir/sentinel"; done
   for dir in "${dirs[@]}"; do
     cmp version "$dir/version"

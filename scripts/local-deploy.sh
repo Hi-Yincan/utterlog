@@ -90,6 +90,8 @@ REMOTE_REAL=$($SSH_CMD "$SERVER" "readlink -f '$REMOTE_DIR'")
 echo "  远端目标: $REMOTE_REAL"
 LOCK_REMOTE_BEFORE=$($SSH_CMD "$SERVER" "md5sum '$REMOTE_REAL/bun.lock' 2>/dev/null | cut -d' ' -f1" || echo none)
 [ -n "$LOCK_REMOTE_BEFORE" ] || LOCK_REMOTE_BEFORE=none
+# 在覆盖网页构建清单前，按本次部署的规则清理更早的旧作者资源。
+$SSH_CMD "$SERVER" sudo -u utterlog bash -s -- "$REMOTE_REAL/app/admin/dist/author" < scripts/author-assets.sh
 # --delete 的排除与保护清单：
 #   .env / .runtime —— 服务器专属文件（符号链接与运行时目录），本地仓库没有，
 #                      不加排除会被 --delete 删掉导致服务起不来。
@@ -103,6 +105,8 @@ rsync -az --delete \
   --exclude node_modules --exclude .git --exclude .bun --exclude backups \
   --exclude .env --exclude .runtime \
   --exclude uploads --exclude content \
+  --exclude='/app/author/' \
+  --filter='protect /app/admin/dist/author/assets/**' \
   --filter='protect /app/start/dist/client/assets/**' \
   --filter='protect /app/admin/dist/client/assets/**' \
   -e "$RSYNC_SSH" ./ "$SERVER:$REMOTE_REAL/"

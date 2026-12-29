@@ -331,6 +331,10 @@ log '在独立目录安装依赖、构建和验证'
 (cd "$STAGE" && run_as_app "$BUN_BIN" install --frozen-lockfile && \
   run_as_app env UTTERLOG_INTEGRATION_DB=0 UTTERLOG_RESTORE_INTEGRATION_DB=0 "$BUN_BIN" run verify) || failed $?
 for path in "${ARTIFACTS[@]}"; do [ -d "$STAGE/$path" ]; done
+# 服务用户只向本次暂存目录复制在用的作者网页资源。旧版本没有清单时跳过。
+if [ -f "$STAGE/scripts/author-assets.sh" ]; then
+  run_as_app bash "$STAGE/scripts/author-assets.sh" "$ROOT/app/admin/dist/author" "$STAGE/app/admin/dist/author"
+fi
 
 PREVIOUS="$(mktemp -d "$ROOT/.runtime/previous.XXXXXX")"
 chown -R "$APP_USER:$APP_GROUP" "$PREVIOUS"
